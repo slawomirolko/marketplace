@@ -182,7 +182,7 @@ Owner directives; they apply to every project that uses this skill.
 - Read state names, enum `Name`s, and formatting from the production type that owns them.
 
 ### One shared builder per slice
-- Build request/entity input with one shared internal test-data builder per feature slice, exposed to the test project through `InternalsVisibleTo` when it lives in production or in the test setup folder when it is test-only.
+- Build request/entity input with one shared internal `<Type>TestBuilder` per feature slice, exposed to the test project through `InternalsVisibleTo` when it lives in production or in the test setup folder when it is test-only.
 - Give every builder parameter a named default so a test names only the field it varies.
 - Never write inline static factories, `ForEach` request mutators, or per-test duplicated object graphs when a builder covers the shape.
 - Name the builder `<Type>TestBuilder` and its entry point `Create` (for example `WeatherMemoryFeedbackTestBuilder.Create(regionId, ruleId, MarketReactionHorizon.OneHour)`); a `private static` helper in a test class that builds an entity or DTO is a violation even when only one test uses it.
