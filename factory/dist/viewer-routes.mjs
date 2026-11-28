@@ -15314,22 +15314,31 @@ function parseTierModelsEnv(value) {
 	}
 	return pickModels(raw, false);
 }
-/** The tiers set for this device: `models.json` in the factory home, overridden by `FACTORY_TIER_MODELS`. Never throws: a broken file must not stop a run. */
-function readTierModels(file = modelsFile()) {
-	const fromEnv = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
+/** The tiers stored in the file alone, without the environment: a broken file reads as empty. Never throws. */
+function storedTierModels(file) {
 	try {
-		return {
-			...pickModels(JSON.parse(fs.readFileSync(file, "utf8"))?.tiers, false),
-			...fromEnv
-		};
+		return pickModels(JSON.parse(fs.readFileSync(file, "utf8"))?.tiers, false);
 	} catch {
-		return fromEnv;
+		return {};
 	}
 }
-/** Stores the tiers of this device and returns what was kept; an unknown tier or a bad model id is refused. */
+/** The tiers set for this device: `models.json` in the factory home, overridden by `FACTORY_TIER_MODELS`. Never throws: a broken file must not stop a run. */
+function readTierModels(file = modelsFile()) {
+	return {
+		...storedTierModels(file),
+		...parseTierModelsEnv(process.env.FACTORY_TIER_MODELS)
+	};
+}
+/**
+* Stores the tiers of this device and returns the whole map; a tier left out keeps what the file already has, so a
+* save of one changed tier never drops the others. An unknown tier or a bad model id is refused.
+*/
 function saveTierModels(tiers, file = modelsFile()) {
 	if (!tiers || typeof tiers !== "object" || Array.isArray(tiers)) throw new Error("tiers must be an object with low, medium and high");
-	const kept = pickModels(tiers, true);
+	const kept = {
+		...storedTierModels(file),
+		...pickModels(tiers, true)
+	};
 	writeFileAtomic(file, `${JSON.stringify({
 		schemaVersion: 1,
 		tiers: kept
