@@ -389,7 +389,7 @@
     {
       "name": "olko-docker-style",
       "category": "docker",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Check Dockerfile, .dockerignore, and Docker Compose conventions for changed container files with marketplace defaults. Reads project docs/adapters, verifies multi-stage .NET Dockerfiles, pinned base images, layer caching, non-root runtime users, healthchecks, exec-form entrypoints, minimal runtime images, build-context exclusions, compose secrets, healthchecks, restart policies, volumes, networking, and reports violations with rule sources. Use when validating Docker/container changes, before commit/test gates, or when olko-commit-style/olko-test delegates Docker checks.",
       "tags": [
         "docker",
@@ -405,6 +405,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-docker-conventions.md",
         "workflow.md"
       ],
       "loading": {
@@ -454,7 +455,7 @@
     {
       "name": "olko-dotnet-architecture",
       "category": "dotnet",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Check .NET architecture compliance for changed C# projects. Reads project docs and adapters, maps changed .cs/.csproj files to source projects, verifies layer boundaries, dependency direction, contracts ownership, architecture-test availability, and reports violations with rule sources. Use when validating .NET architecture, before commit/test gates, during plan review, or when olko-commit-style/olko-test/olko-plan-editor delegates .NET architecture checks.",
       "tags": [
         "dotnet",
@@ -471,6 +472,8 @@
         "examples.md",
         "overview.md",
         "references/aspnet-core.md",
+        "SKILL-integration-and-model-rules.md",
+        "SKILL-module-and-host-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -589,7 +592,7 @@
     {
       "name": "olko-dotnet-testing",
       "category": "dotnet",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "description": "Check .NET test conventions for changed C# projects with marketplace defaults. Reads project docs/adapters, maps source changes to test projects, verifies InternalsVisibleTo usage, test visibility boundaries, required Arrange/Act/Assert markers, production-type reuse over local DTO duplicates, internal test-data builders, two-underscore naming, smart enum coverage, saga JSON/ErrorOr assertion conventions, performance validation expectations, and reports violations with rule sources. Use when validating .NET tests, before commit/test gates, or when olko-test delegates .NET test-convention checks.",
       "tags": [
         "dotnet",
@@ -853,7 +856,7 @@
     {
       "name": "olko-kotlin-architecture",
       "category": "kotlin",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Check Kotlin/Android architecture compliance for changed Kotlin projects with marketplace defaults. Reads project docs and adapters, maps changed .kt/.kts files to Gradle module roots, verifies source-set layout, module boundaries, dependency direction, MVVM/ViewModel-StateFlow separation, networking singleton ownership, Gradle dependency configuration, build/dependency management, API boundary DTO mapping, external-service client configuration, and reports violations with rule sources. Use when validating Kotlin/Android architecture, before commit/test gates, during plan review, or when olko-commit-style/olko-test/olko-plan-editor delegates Kotlin architecture checks.",
       "tags": [
         "kotlin",
@@ -869,6 +872,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-architecture-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -918,7 +922,7 @@
     {
       "name": "olko-kotlin-style",
       "category": "kotlin",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "description": "Check Kotlin/Android style compliance for changed Kotlin files with marketplace defaults. Reads project docs and adapters, maps .kt/.kts files to Gradle module roots, runs documented format/lint commands such as ktlint/detekt when configured, checks common Kotlin style expectations that docs enable (naming, formatting, imports, classes, value classes, extension/scope functions, collection ops, nullability, coroutines/Flow, Compose, networking, English-only runtime text and localized UI copy), and reports violations with rule sources. Use when validating Kotlin style, linting Kotlin changes, before commit/test gates, or when olko-commit-style delegates Kotlin style checks.",
       "tags": [
         "kotlin",
@@ -934,6 +938,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-style-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -950,7 +955,7 @@
     {
       "name": "olko-kotlin-testing",
       "category": "kotlin",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Check Kotlin/Android test conventions for changed Kotlin projects with marketplace defaults. Reads project docs/adapters, maps source changes to test files, verifies instrumentation vs unit tier rules, Gradle harness conventions, no-skip/no-silent-pass policy, MockK/fake test-double boundaries, parametrization, fixture reuse, shared internal test builders, English-only self-explanatory test names with zero comments, Compose UI testing conventions, Windows Gradle hang handling, new-component test requirements, cross-boundary contract tests, and reports violations with rule sources. Use when validating Kotlin/Android tests, before commit/test gates, or when olko-test/olko-commit-style delegates Kotlin test-convention checks.",
       "tags": [
         "kotlin",
@@ -966,6 +971,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-test-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -1258,7 +1264,7 @@
     {
       "name": "olko-project-architecture",
       "category": "project",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Check whole-monorepo architecture compliance for a project with marketplace defaults. Discover app/service/platform surfaces and workspace packages; verify top-level separation, DDD module boundaries, dependency direction, shared-code ownership, independent buildability, React Native workspace/package/Metro/native-linking boundaries, and AI context layout. Use when reviewing monorepo architecture, onboarding a surface/module, or checking repository structure for drift.",
       "tags": [
         "project",
@@ -1274,6 +1280,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-project-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -1322,7 +1329,7 @@
     {
       "name": "olko-python-style",
       "category": "python",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Check Python style compliance for changed Python files with marketplace defaults. Reads project docs and adapters, maps .py files to pyproject.toml roots, runs documented format/lint/type commands such as ruff/mypy/pyright when configured, checks common Python style expectations that docs enable (English-only runtime text included), and reports violations with rule sources. Use when validating Python style, linting Python changes, before commit/test gates, or when olko-commit-style delegates Python style checks.",
       "tags": [
         "python",
@@ -1338,6 +1345,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-style-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -1354,7 +1362,7 @@
     {
       "name": "olko-python-testing",
       "category": "python",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Check Python test conventions for changed Python projects with marketplace defaults. Reads project docs/adapters, maps source changes to test files, verifies integration vs unit tier rules, pytest harness conventions, no-skip/no-silent-pass policy, monkeypatch/unit-only doubles, parametrization, fixture reuse, English-only self-explanatory test names with zero comments, integration boundary rules, new-component test requirements, contract tests, and reports violations with rule sources. Use when validating Python tests, before commit/test gates, or when olko-test/olko-commit-style delegates Python test-convention checks.",
       "tags": [
         "python",
@@ -1370,6 +1378,7 @@
         "edge-cases.md",
         "examples.md",
         "overview.md",
+        "SKILL-test-rules.md",
         "workflow.md"
       ],
       "loading": {
@@ -1516,7 +1525,7 @@
       "name": "vercel-react-view-transitions",
       "category": "react",
       "origin": "vendored",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Guide for implementing smooth, native-feeling animations using React's View Transition API (`<ViewTransition>` component, `addTransitionType`, and CSS view transition pseudo-elements). Use this skill whenever the user wants to add page transitions, animate route changes, create shared element animations, animate enter/exit of components, animate list reorder, implement directional (forward/back) navigation animations, or integrate view transitions in Next.js. Also use when the user mentions view transitions, `startViewTransition`, `ViewTransition`, transition types, or asks about animating between UI states in React without third-party animation libraries.",
       "tags": [
         "react",
@@ -1530,13 +1539,21 @@
       "cost": 3,
       "files": [
         "SKILL.md",
+        "AGENTS-core-reference.md",
+        "AGENTS-css-recipes.md",
+        "AGENTS-implementation-workflow.md",
+        "AGENTS-nextjs.md",
+        "AGENTS-patterns-and-guidelines.md",
+        "AGENTS-shared-elements-and-patterns.md",
         "AGENTS.md",
         "metadata.json",
         "README.md",
         "references/css-recipes.md",
         "references/implementation.md",
         "references/nextjs.md",
-        "references/patterns.md"
+        "references/patterns.md",
+        "SKILL-core-concepts.md",
+        "SKILL-patterns.md"
       ]
     },
     {
@@ -1789,7 +1806,7 @@
       "name": "grill-with-docs",
       "category": "workflow",
       "origin": "vendored",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "description": "A grilling session that stress-tests a plan against the project's documented domain model — sharpens fuzzy terminology, challenges it against the existing glossary, cross-references it with the code, and updates documentation (CONTEXT.md, ADRs) inline as decisions crystallize. The domain-aware variant of grill-me — use this instead when the repo has (or should have) a CONTEXT.md glossary or docs/adr/ decision records. Triggers include \"grill with docs\", \"stress-test this against our domain model\", \"does this match our language\", \"check this against our glossary\", \"grill this and update the docs\", or any time a non-trivial plan needs to be reconciled with the project's documented decisions.",
       "tags": [
         "workflow",
@@ -1804,7 +1821,8 @@
       "files": [
         "SKILL.md",
         "ADR-FORMAT.md",
-        "CONTEXT-FORMAT.md"
+        "CONTEXT-FORMAT.md",
+        "SKILL-domain-and-session.md"
       ]
     },
     {
