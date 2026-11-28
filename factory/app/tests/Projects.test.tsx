@@ -555,6 +555,7 @@ describe("Projects", () => {
           available: ["opencode/sample-free"],
           missing: ["low", "medium", "high"],
           cliModels: { low: "anthropic/claude-haiku-5-5", medium: "anthropic/claude-haiku-5-5", high: "anthropic/claude-haiku-5-5" },
+          envPinned: [],
         }),
       ),
       http.post(API.models, async ({ request }) => {
@@ -563,7 +564,7 @@ describe("Projects", () => {
         }
         const body = (await request.json()) as { tiers: Record<string, string> };
         posted.push(body);
-        return HttpResponse.json({ cli: "opencode", tiers: body.tiers, saved: body.tiers, configured: true, available: ["opencode/sample-free"], missing: [], cliModels: body.tiers });
+        return HttpResponse.json({ cli: "opencode", tiers: body.tiers, saved: body.tiers, configured: true, available: ["opencode/sample-free"], missing: [], cliModels: body.tiers, envPinned: [] });
       }),
     );
     const user = userEvent.setup();

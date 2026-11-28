@@ -18301,6 +18301,75 @@ function hostExec(command, args, options = {}) {
 		}));
 	});
 }
+// src/model-discovery.ts
+/** How long a discovered model list is reused: a CLI lists the same models between runs. */
+var CACHE_MS = 3e4;
+/** How long a CLI may take to list its models before the discovery gives up. */
+var DISCOVERY_TIMEOUT_MS = 5e3;
+var cache = /* @__PURE__ */ new Map();
+var inFlight = /* @__PURE__ */ new Map();
+/** Lists the models of one CLI. It never waits on stdin, never outlives the timeout, and a failure is null, not a crash. */
+var hostModels = (command, args) => new Promise((resolve) => {
+	const child = spawn(command, args, {
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		shell: false
+	});
+	let stdout = "";
+	let settled = false;
+	const finish = (result) => {
+		if (settled) return;
+		settled = true;
+		clearTimeout(timer);
+		resolve(result);
+	};
+	const timer = setTimeout(() => {
+		child.kill("SIGKILL");
+		finish({
+			code: null,
+			stdout
+		});
+	}, DISCOVERY_TIMEOUT_MS);
+	child.stdout.on("data", (chunk) => stdout += chunk);
+	child.on("error", () => finish({
+		code: -1,
+		stdout
+	}));
+	child.on("close", (code) => finish({
+		code,
+		stdout
+	}));
+});
+/**
+* The model ids the CLI of a backend lists, or null when it cannot list them (an older CLI, a signed-out
+* install, a backend without discovery). Null means "cannot check", never "nothing available"; an empty list
+* means the CLI answered that it knows no model.
+*/
+async function availableModels(cli, exec = hostModels) {
+	if (cli !== "opencode" && cli !== "claude") return null;
+	const cached = cache.get(cli);
+	if (cached && Date.now() - cached.at < CACHE_MS) return cached.models;
+	const running = inFlight.get(cli);
+	if (running) return running;
+	const request = (async () => {
+		const result = cli === "opencode" ? await exec("opencode", ["models"]) : {
+			code: 1,
+			stdout: ""
+		};
+		const models = result.code === 0 ? [...new Set(result.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))].sort() : null;
+		cache.set(cli, {
+			at: Date.now(),
+			models
+		});
+		inFlight.delete(cli);
+		return models;
+	})();
+	inFlight.set(cli, request);
+	return request;
+}
 // src/csp.ts
 var NONCE_PLACEHOLDER = "FACTORYCSPNONCEPLACEHOLD";
 function createNonce() {
@@ -18995,75 +19064,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		console.log(`${Object.keys(lock).length} workflows locked against ${marketplace} at ${commit} in ${LOCK_FILE}`);
 	}
 }
-// src/model-discovery.ts
-/** How long a discovered model list is reused: a CLI lists the same models between runs. */
-var CACHE_MS = 3e4;
-/** How long a CLI may take to list its models before the discovery gives up. */
-var DISCOVERY_TIMEOUT_MS = 5e3;
-var cache = /* @__PURE__ */ new Map();
-var inFlight = /* @__PURE__ */ new Map();
-/** Lists the models of one CLI. It never waits on stdin, never outlives the timeout, and a failure is null, not a crash. */
-var hostModels = (command, args) => new Promise((resolve) => {
-	const child = spawn(command, args, {
-		stdio: [
-			"ignore",
-			"pipe",
-			"pipe"
-		],
-		shell: false
-	});
-	let stdout = "";
-	let settled = false;
-	const finish = (result) => {
-		if (settled) return;
-		settled = true;
-		clearTimeout(timer);
-		resolve(result);
-	};
-	const timer = setTimeout(() => {
-		child.kill("SIGKILL");
-		finish({
-			code: null,
-			stdout
-		});
-	}, DISCOVERY_TIMEOUT_MS);
-	child.stdout.on("data", (chunk) => stdout += chunk);
-	child.on("error", () => finish({
-		code: -1,
-		stdout
-	}));
-	child.on("close", (code) => finish({
-		code,
-		stdout
-	}));
-});
-/**
-* The model ids the CLI of a backend lists, or null when it cannot list them (an older CLI, a signed-out
-* install, a backend without discovery). Null means "cannot check", never "nothing available"; an empty list
-* means the CLI answered that it knows no model.
-*/
-async function availableModels(cli, exec = hostModels) {
-	if (cli !== "opencode" && cli !== "claude") return null;
-	const cached = cache.get(cli);
-	if (cached && Date.now() - cached.at < CACHE_MS) return cached.models;
-	const running = inFlight.get(cli);
-	if (running) return running;
-	const request = (async () => {
-		const result = cli === "opencode" ? await exec("opencode", ["models"]) : {
-			code: 1,
-			stdout: ""
-		};
-		const models = result.code === 0 ? [...new Set(result.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))].sort() : null;
-		cache.set(cli, {
-			at: Date.now(),
-			models
-		});
-		inFlight.delete(cli);
-		return models;
-	})();
-	inFlight.set(cli, request);
-	return request;
-}
 // src/viewer-data.ts
 var RUN_ID = /^r-[a-f0-9]{8}$/;
 /** The report of one run as the viewer shows it, with subgraph costs for the graph of the run's own workflow. */
@@ -19367,7 +19367,11 @@ function createDataApi(options) {
 		},
 		async saveModels(body) {
 			if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
-			saveTierModels(body.tiers);
+			const tiers = body.tiers;
+			const pinned = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
+			const blocked = tiers && typeof tiers === "object" && !Array.isArray(tiers) ? TIERS.filter((tier) => tier in tiers && pinned[tier] !== void 0) : [];
+			if (blocked.length > 0) throw new Error(`FACTORY_TIER_MODELS sets ${blocked.join(", ")} on this machine, so the page cannot change ${blocked.length === 1 ? "it" : "them"}. Change the variable in ~/.skill-factory/.env or the environment instead.`);
+			saveTierModels(tiers);
 			return modelsView();
 		}
 	};
@@ -19382,6 +19386,8 @@ function createDataApi(options) {
 		const available = await listModels(cli);
 		const missing = available ? TIERS.filter((tier) => !available.includes(cliModels[tier])) : [];
 		const saved = readTierModels();
+		const pinnedEnv = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
+		const envPinned = TIERS.filter((tier) => pinnedEnv[tier] !== void 0);
 		return {
 			cli,
 			tiers,
@@ -19389,7 +19395,8 @@ function createDataApi(options) {
 			configured: Object.keys(saved).length > 0,
 			available,
 			missing,
-			cliModels
+			cliModels,
+			envPinned
 		};
 	}
 	/**
@@ -19565,7 +19572,10 @@ function apiMiddleware(api, allowedHosts) {
 			if (url.pathname === "/api/agents") return send(200, api.agents());
 			if (url.pathname === "/api/config") return send(200, api.config());
 			if (url.pathname === "/api/projects") return send(200, api.projects());
-			if (url.pathname === "/api/models") return send(200, await api.models());
+			if (url.pathname === "/api/models") {
+				if (!isViewerAction(req, "models", allowedHosts)) return send(403, { error: "models needs the viewer's own request" });
+				return send(200, await api.models());
+			}
 			const projectMatch = url.pathname.match(/^\/api\/projects\/([a-z0-9][a-z0-9-]*)\/status$/);
 			if (projectMatch?.[1] !== void 0) {
 				const status = api.projectStatus(projectMatch[1]);
@@ -19686,4 +19696,4 @@ function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHost
 		return true;
 	};
 }
-export { __toESM as A, FACTORY_DIR as C, registerDataSource as D, longPath as E, viewerOptions as O, DEFAULT_VIEWER_PORT as S, defaultDataDir as T, loadFactoryConfig as _, listProjects as a, mustache as b, definedFields as c, Factory as d, parseBackend as f, errorMessage as g, marketplaceDir as h, viewerUrlFor as i, writeFileAtomic as k, cliExecutor as l, loadedWorkflows as m, failRequest as n, projectScopedInput as o, parseCli as p, viewerHandler as r, projectsAction as s, allowedHostsFor as t, hostExec as u, require_dist as v, VIEWER_HEALTH as w, homeEnvNote as x, require_ajv as y };
+export { viewerOptions as A, homeEnvNote as C, defaultDataDir as D, VIEWER_HEALTH as E, __toESM as M, longPath as O, mustache as S, FACTORY_DIR as T, marketplaceDir as _, listProjects as a, require_dist as b, definedFields as c, cliModelId as d, hostExec as f, loadedWorkflows as g, parseCli as h, viewerUrlFor as i, writeFileAtomic as j, registerDataSource as k, availableModels as l, parseBackend as m, failRequest as n, projectScopedInput as o, Factory as p, viewerHandler as r, projectsAction as s, allowedHostsFor as t, cliExecutor as u, errorMessage as v, DEFAULT_VIEWER_PORT as w, require_ajv as x, loadFactoryConfig as y };

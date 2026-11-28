@@ -44,7 +44,7 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
       setNote(messageOf(error));
     }
     try {
-      setModels(await getJson<TierModelsView>("/models"));
+      setModels(await getJson<TierModelsView>("/models", { "x-factory-action": "models" }));
     } catch {
       // An older viewer has no models route; the section stays hidden.
       setModels(null);

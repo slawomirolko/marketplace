@@ -5,6 +5,11 @@ import { z } from "zod";
 import { loadedWorkflows } from "./engine.ts";
 import { errorMessage } from "./errors.ts";
 import type { Factory } from "./engine.ts";
+import type { ConfirmOverrides } from "./types.ts";
+import { cliModelId } from "./cli-backend.ts";
+import { loadFactoryConfig } from "./config.ts";
+import { availableModels } from "./model-discovery.ts";
+import type { Tier } from "./types.ts";
 import { viewerUrlFor } from "./viewer-routes.ts";
 import { HARNESSES, installGuide } from "./install-guide.ts";
 import { projectScopedInput, projectsAction } from "./projects.ts";
@@ -39,7 +44,12 @@ function startDescription(): string {
   return inputs.length === 0 ? START_DESCRIPTION : `${START_DESCRIPTION}\nInputs by workflow:\n${inputs.join("\n")}`;
 }
 
-export function createFactoryTools(factory: Factory, publicUrl: string): FactoryTools {
+export interface FactoryToolsOptions {
+  /** The model discovery of a CLI; the tests pass a stub instead of running one. */
+  listModels?: (cli: string) => Promise<string[] | null>;
+}
+
+export function createFactoryTools(factory: Factory, publicUrl: string, options: FactoryToolsOptions = {}): FactoryTools {
   const lastStatusAt = new Map<string, number>();
   let statusCalls = 0;
   const lastIdleWaitAt = new Map<string, number>();
@@ -47,6 +57,34 @@ export function createFactoryTools(factory: Factory, publicUrl: string): Factory
   let waitCalls = 0;
   let throttledWaitCalls = 0;
   let failedCalls = 0;
+
+  const listModels = options.listModels ?? availableModels;
+
+  /**
+   * Refuses to confirm a run that the factory itself will execute with a CLI model that CLI does not list: the run
+   * would stop at its first model call. Delegate runs are not checked, because the client resolves its own models.
+   */
+  async function assertConfirmModels(runId: string, overrides?: ConfirmOverrides): Promise<void> {
+    const run = factory.get(runId);
+    if (run.status !== "needs_confirmation") return;
+    const backend = { ...run.proposal.backend, ...(overrides?.backend ?? {}) };
+    if (backend.kind !== "cli" || !backend.cli) return;
+    const cli = backend.cli;
+    const available = await listModels(cli);
+    if (!available) return;
+    if (available.length === 0) {
+      throw new Error(`The ${cli} CLI lists no models here, so the run would stop at its first model call. Sign in or add a provider, then confirm again.`);
+    }
+    const roles = { ...run.proposal.roles, ...(overrides?.roles ?? {}) };
+    const tiers = { ...run.proposal.tiers, ...(overrides?.tierModels ?? {}) };
+    const used = new Set<Tier>(Object.values(roles) as Tier[]);
+    const config = loadFactoryConfig();
+    if (config.supervisor) used.add((config.roles.supervisor as Tier | undefined) ?? "low");
+    const missing = [...used].filter((tier) => !available.includes(cliModelId(cli, tiers[tier])));
+    if (missing.length === 0) return;
+    const detail = missing.map((tier) => `${tier} uses ${cliModelId(cli, tiers[tier])}`).join(", ");
+    throw new Error(`The ${cli} CLI does not list ${missing.length === 1 ? "the model of a tier this run uses" : "the models of tiers this run uses"}: ${detail}. Change the tier models (factory_confirm overrides.tierModels) or the device setting, then confirm again.`);
+  }
 
   async function delayIfTooSoon(lastCallAt: Map<string, number>, runId: string): Promise<boolean> {
     const now = Date.now();
@@ -132,7 +170,10 @@ export function createFactoryTools(factory: Factory, publicUrl: string): Factory
             .optional(),
         },
       },
-      guarded("factory_confirm", ({ runId, overrides }) => factory.status(factory.confirm(runId, overrides))),
+      guarded("factory_confirm", async ({ runId, overrides }) => {
+        await assertConfirmModels(runId, overrides);
+        return factory.status(factory.confirm(runId, overrides));
+      }),
     );
 
     server.registerTool(

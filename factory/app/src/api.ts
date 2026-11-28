@@ -49,8 +49,8 @@ export async function requestJson<T>(url: string, label: string, init?: RequestI
   return (await response.json()) as T;
 }
 
-export function getJson<T>(path: string): Promise<T> {
-  return requestJson<T>(`${API}${path}`, path);
+export function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
+  return requestJson<T>(`${API}${path}`, path, headers ? { headers } : undefined);
 }
 
 /** A viewer action: a POST with the `x-factory-action` header the server requires from its own page. */

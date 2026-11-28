@@ -369,11 +369,13 @@ test("the viewer shows the tier models, saves them, and refuses a run whose mode
 
   await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_TIER_MODELS: "" }, async () => {
     const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels }));
-    const first = (await call("GET", "/api/models")).body as { configured: boolean; tiers: Record<string, string>; missing: string[]; available: string[] | null };
+    assert.equal((await call("GET", "/api/models")).status, 403, "the model list needs the viewer's own request");
+    const first = (await call("GET", "/api/models", { headers: modelsHeaders })).body as { configured: boolean; tiers: Record<string, string>; missing: string[]; available: string[] | null; envPinned: string[] };
     assert.equal(first.configured, false, "the factory still proposes its defaults");
     assert.deepEqual(first.missing, [], "the default models are listed");
     assert.equal(first.tiers.low, "claude-haiku-5-5");
     assert.deepEqual(first.available, ["anthropic/claude-haiku-5-5", "opencode/deepseek-v4.1-flash-free"]);
+    assert.deepEqual(first.envPinned, []);
 
     const saved = await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { low: "opencode/deepseek-v4.1-flash-free" } } });
     assert.equal(saved.status, 200);
@@ -389,6 +391,17 @@ test("the viewer shows the tier models, saves them, and refuses a run whose mode
     assert.equal((await call("POST", "/api/models", { headers: { ...modelsHeaders, origin: "https://example.com" }, body: { tiers: {} } })).status, 403, "a foreign origin is refused");
     assert.equal((await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { low: "not a model" } } })).status, 400);
     assert.equal((await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: "low" } })).status, 400);
+  });
+
+  await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_TIER_MODELS: "low=opencode/from-env" }, async () => {
+    const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels }));
+    const view = (await call("GET", "/api/models", { headers: modelsHeaders })).body as { envPinned: string[]; tiers: Record<string, string> };
+    assert.deepEqual(view.envPinned, ["low"], "the page is told which tier the environment pins");
+    assert.equal(view.tiers.low, "opencode/from-env", "the environment wins over the saved file");
+    const refused = await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { low: "opencode/a", high: "opencode/h" } } });
+    assert.equal(refused.status, 400);
+    assert.match((refused.body as { error: string }).error, /FACTORY_TIER_MODELS sets low/);
+    assert.equal((await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { high: "opencode/h" } } })).status, 200, "a tier that is not pinned still saves");
   });
 
   const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => [] }));

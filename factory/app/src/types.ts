@@ -439,6 +439,8 @@ export interface TierModelsView {
   missing: string[];
   /** The id the CLI receives for each tier after the alias mapping. */
   cliModels: Record<string, string>;
+  /** The tiers `FACTORY_TIER_MODELS` pins on this machine; the page cannot change them. */
+  envPinned: string[];
 }
 
 export interface ProjectArtifact {
