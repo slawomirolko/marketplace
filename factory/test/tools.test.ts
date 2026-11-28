@@ -59,3 +59,24 @@ test("a tool call that fails is counted in the metrics and logged with the tool 
   assert.equal(tools.metrics().failedCalls, 1);
   assert.deepEqual(lines.filter((line) => line.includes("factory_cancel")), ["tool factory_cancel failed: unknown runId r-missing"]);
 });
+
+test("factory_confirm refuses a CLI run whose tier model the CLI does not list", async () => {
+  const factory = new Factory(tempDir("factory-tools-"), { backend: "delegate", executors: { opencode: (async () => ({ ok: true, text: "{}", turns: 1 })) as never } });
+  const server = createFactoryTools(factory, "http://127.0.0.1:7340", { listModels: async () => ["opencode/a"] }).buildServer();
+  const client = new Client({ name: "tools-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const { run } = factory.start("status", undefined, { workflow: "olko-project-status" });
+    const refused = await client.callTool({ name: "factory_confirm", arguments: { runId: run.runId, overrides: { backend: { kind: "cli", cli: "opencode" }, tierModels: { low: "opencode/not-listed" } } } });
+    assert.equal(refused.isError, true);
+    assert.match(JSON.stringify(refused.content), /opencode\/not-listed/);
+    assert.equal(factory.get(run.runId).status, "needs_confirmation", "the run is not started");
+
+    const accepted = await client.callTool({ name: "factory_confirm", arguments: { runId: run.runId, overrides: { backend: { kind: "cli", cli: "opencode" }, tierModels: { low: "opencode/a" } } } });
+    assert.notEqual(accepted.isError, true);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});

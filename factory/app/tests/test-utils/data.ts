@@ -68,6 +68,7 @@ export const tierModels = {
   available: ["anthropic/claude-haiku-5-5", "opencode/sample-free"],
   missing: [],
   cliModels: { low: "anthropic/claude-haiku-5-5", medium: "anthropic/claude-haiku-5-5", high: "anthropic/claude-haiku-5-5" },
+  envPinned: [],
 };
 
 export const RUN_ID = "r-0000aaaa";

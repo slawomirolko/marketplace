@@ -11,6 +11,7 @@ function view(overrides: Partial<TierModelsView> = {}): TierModelsView {
     available: ["opencode/a", "opencode/b"],
     missing: [],
     cliModels: { low: "opencode/a", medium: "opencode/a", high: "opencode/a" },
+    envPinned: [],
     ...overrides,
   };
 }
@@ -53,7 +54,7 @@ describe("TierModels", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "low tier model" }), "opencode/b");
     await user.click(screen.getByTestId("save-models"));
 
-    expect(saved).toEqual([{ low: "opencode/b", medium: "opencode/a", high: "opencode/a" }]);
+    expect(saved).toEqual([{ low: "opencode/b" }]);
   });
 
   test("Save stays disabled until a tier changes, and again once the server has that change", async () => {
@@ -67,7 +68,7 @@ describe("TierModels", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "low tier model" }), "opencode/b");
     expect(save).toBeEnabled();
     await user.click(save);
-    expect(saved).toEqual([{ low: "opencode/b", medium: "opencode/a", high: "opencode/a" }]);
+    expect(saved).toEqual([{ low: "opencode/b" }]);
 
     rerender(<TierModels models={view({ configured: true, saved: { low: "opencode/b" }, tiers: { low: "opencode/b", medium: "opencode/a", high: "opencode/a" } })} busy={false} onSave={() => {}} />);
     expect(screen.getByTestId("save-models")).toBeDisabled();
@@ -97,6 +98,13 @@ describe("TierModels", () => {
     rerender(<TierModels models={view({ available: null })} busy onSave={() => {}} />);
     expect(screen.getByRole("combobox", { name: "low tier model" })).toBeDisabled();
     expect(screen.getByTestId("save-models")).toBeDisabled();
+  });
+
+  test("a tier pinned by FACTORY_TIER_MODELS cannot be changed in the page", () => {
+    render(<TierModels models={view({ envPinned: ["low"] })} busy={false} onSave={() => {}} />);
+    expect(screen.getByRole("note")).toHaveTextContent("FACTORY_TIER_MODELS sets low on this machine, so the page cannot change it.");
+    expect(screen.getByRole("combobox", { name: "low tier model" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "medium tier model" })).toBeEnabled();
   });
 
   test("shows the saved choice when the device already set some tiers", () => {

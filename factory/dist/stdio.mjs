@@ -1,4 +1,4 @@
-import { A as __toESM, C as FACTORY_DIR, D as registerDataSource, E as longPath, T as defaultDataDir, c as definedFields, d as Factory, f as parseBackend, g as errorMessage, i as viewerUrlFor, l as cliExecutor, m as loadedWorkflows, o as projectScopedInput, p as parseCli, s as projectsAction, u as hostExec, v as require_dist, x as homeEnvNote, y as require_ajv } from "./viewer-routes.mjs";
+import { C as homeEnvNote, D as defaultDataDir, M as __toESM, O as longPath, T as FACTORY_DIR, b as require_dist, c as definedFields, d as cliModelId, f as hostExec, g as loadedWorkflows, h as parseCli, i as viewerUrlFor, k as registerDataSource, l as availableModels, m as parseBackend, o as projectScopedInput, p as Factory, s as projectsAction, u as cliExecutor, v as errorMessage, x as require_ajv, y as loadFactoryConfig } from "./viewer-routes.mjs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
@@ -15042,7 +15042,7 @@ function startDescription() {
 	const inputs = [...loadedWorkflows().values()].filter((workflow) => workflow.inputs).map((workflow) => `- ${workflow.name}: ${workflow.inputs}`);
 	return inputs.length === 0 ? START_DESCRIPTION : `${START_DESCRIPTION}\nInputs by workflow:\n${inputs.join("\n")}`;
 }
-function createFactoryTools(factory, publicUrl) {
+function createFactoryTools(factory, publicUrl, options = {}) {
 	const lastStatusAt = /* @__PURE__ */ new Map();
 	let statusCalls = 0;
 	const lastIdleWaitAt = /* @__PURE__ */ new Map();
@@ -15050,6 +15050,39 @@ function createFactoryTools(factory, publicUrl) {
 	let waitCalls = 0;
 	let throttledWaitCalls = 0;
 	let failedCalls = 0;
+	const listModels = options.listModels ?? availableModels;
+	/**
+	* Refuses to confirm a run that the factory itself will execute with a CLI model that CLI does not list: the run
+	* would stop at its first model call. Delegate runs are not checked, because the client resolves its own models.
+	*/
+	async function assertConfirmModels(runId, overrides) {
+		const run = factory.get(runId);
+		if (run.status !== "needs_confirmation") return;
+		const backend = {
+			...run.proposal.backend,
+			...overrides?.backend ?? {}
+		};
+		if (backend.kind !== "cli" || !backend.cli) return;
+		const cli = backend.cli;
+		const available = await listModels(cli);
+		if (!available) return;
+		if (available.length === 0) throw new Error(`The ${cli} CLI lists no models here, so the run would stop at its first model call. Sign in or add a provider, then confirm again.`);
+		const roles = {
+			...run.proposal.roles,
+			...overrides?.roles ?? {}
+		};
+		const tiers = {
+			...run.proposal.tiers,
+			...overrides?.tierModels ?? {}
+		};
+		const used = new Set(Object.values(roles));
+		const config = loadFactoryConfig();
+		if (config.supervisor) used.add(config.roles.supervisor ?? "low");
+		const missing = [...used].filter((tier) => !available.includes(cliModelId(cli, tiers[tier])));
+		if (missing.length === 0) return;
+		const detail = missing.map((tier) => `${tier} uses ${cliModelId(cli, tiers[tier])}`).join(", ");
+		throw new Error(`The ${cli} CLI does not list ${missing.length === 1 ? "the model of a tier this run uses" : "the models of tiers this run uses"}: ${detail}. Change the tier models (factory_confirm overrides.tierModels) or the device setting, then confirm again.`);
+	}
 	async function delayIfTooSoon(lastCallAt, runId) {
 		const now = Date.now();
 		const earliest = (lastCallAt.get(runId) ?? 0) + MIN_STATUS_INTERVAL_MS;
@@ -15181,7 +15214,10 @@ function createFactoryTools(factory, publicUrl) {
 					}).partial().optional()
 				}).optional()
 			}
-		}, guarded("factory_confirm", ({ runId, overrides }) => factory.status(factory.confirm(runId, overrides))));
+		}, guarded("factory_confirm", async ({ runId, overrides }) => {
+			await assertConfirmModels(runId, overrides);
+			return factory.status(factory.confirm(runId, overrides));
+		}));
 		server.registerTool("factory_next", {
 			description: "Delegate mode only. Get pendingWork: the node work that you must run now (prompt, tier and model). The result is null when there is no work.",
 			inputSchema: { runId: string() }

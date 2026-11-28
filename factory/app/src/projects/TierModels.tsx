@@ -25,8 +25,9 @@ export function TierModels({ models, busy, onSave }: TierModelsProps) {
    */
   const options = (tier: string): string[] => [...new Set([...(models.available ?? []), models.tiers[tier] ?? "", models.cliModels[tier] ?? ""])].filter(Boolean).sort();
 
-  /** Whether the edited map differs from the one in force; with no change there is nothing to save. */
-  const changed = TIERS.some((tier) => (tiers[tier] ?? "") !== (models.tiers[tier] ?? ""));
+  /** The tiers the edit changed: only those are saved, so a tier pinned by the environment is never overwritten. */
+  const changedTiers = Object.fromEntries(TIERS.filter((tier) => (tiers[tier] ?? "") !== (models.tiers[tier] ?? "")).map((tier) => [tier, tiers[tier] ?? ""]));
+  const changed = Object.keys(changedTiers).length > 0;
   const missingId = "tier-models-missing";
 
   return (
@@ -45,6 +46,11 @@ export function TierModels({ models, busy, onSave }: TierModelsProps) {
           {models.missing.map((tier) => `${tier} (${models.cliModels[tier]})`).join(", ")}. A run would stop at its first model call. Pick a listed model.
         </p>
       )}
+      {models.envPinned.length > 0 && (
+        <p className="muted small" role="note">
+          FACTORY_TIER_MODELS sets {models.envPinned.join(", ")} on this machine, so the page cannot change {models.envPinned.length === 1 ? "it" : "them"}. Edit ~/.skill-factory/.env instead.
+        </p>
+      )}
       {models.missing.length === 0 && !models.configured && (
         <p className="muted small" role="status">
           No tier models are set on this machine: the factory proposes {models.tiers.low} for every tier. Save the models this CLI has to keep runs from failing on another machine.
@@ -57,7 +63,7 @@ export function TierModels({ models, busy, onSave }: TierModelsProps) {
             data-testid={`tier-model-${tier}`}
             aria-label={`${tier} tier model`}
             value={tiers[tier] ?? ""}
-            disabled={busy}
+            disabled={busy || models.envPinned.includes(tier)}
             aria-invalid={models.missing.includes(tier)}
             aria-describedby={models.missing.length > 0 ? missingId : undefined}
             onChange={(event) => setTiers((current) => ({ ...current, [tier]: event.target.value }))}
@@ -70,7 +76,7 @@ export function TierModels({ models, busy, onSave }: TierModelsProps) {
           </select>
         </label>
       ))}
-      <button type="button" data-testid="save-models" disabled={busy || !changed} title={changed ? undefined : "The saved models already match the ones in force."} onClick={() => onSave(tiers)}>
+      <button type="button" data-testid="save-models" disabled={busy || !changed} title={changed ? undefined : "The saved models already match the ones in force."} onClick={() => onSave(changedTiers)}>
         Save models
       </button>
     </div>

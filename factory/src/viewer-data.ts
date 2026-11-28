@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { cliModelId, hostExec } from "./cli-backend.ts";
 import type { AgentInfo } from "./marketplace-agents.ts";
 import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunInput, Tier, WorkflowSpec } from "./types.ts";
-import { TIERS, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
+import { TIERS, parseTierModelsEnv, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
 import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
 
@@ -56,6 +56,8 @@ export interface TierModelsView {
   missing: Tier[];
   /** The id the CLI receives for each tier, after the alias mapping. */
   cliModels: Record<Tier, string>;
+  /** The tiers `FACTORY_TIER_MODELS` pins on this machine; the page cannot change them. */
+  envPinned: Tier[];
 }
 
 /** The report of one run as the viewer shows it, with subgraph costs for the graph of the run's own workflow. */
@@ -411,7 +413,13 @@ export function createDataApi(options: DataApiOptions): DataApi {
 
     async saveModels(body) {
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
-      saveTierModels((body as { tiers?: unknown }).tiers);
+      const tiers = (body as { tiers?: unknown }).tiers;
+      const pinned = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
+      const blocked = tiers && typeof tiers === "object" && !Array.isArray(tiers) ? TIERS.filter((tier) => tier in tiers && pinned[tier] !== undefined) : [];
+      if (blocked.length > 0) {
+        throw new Error(`FACTORY_TIER_MODELS sets ${blocked.join(", ")} on this machine, so the page cannot change ${blocked.length === 1 ? "it" : "them"}. Change the variable in ~/.skill-factory/.env or the environment instead.`);
+      }
+      saveTierModels(tiers);
       return modelsView();
     },
   };
@@ -428,7 +436,9 @@ export function createDataApi(options: DataApiOptions): DataApi {
     const available = await listModels(cli);
     const missing = available ? TIERS.filter((tier) => !available.includes(cliModels[tier])) : [];
     const saved = readTierModels();
-    return { cli, tiers, saved, configured: Object.keys(saved).length > 0, available, missing, cliModels };
+    const pinnedEnv = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
+    const envPinned = TIERS.filter((tier) => pinnedEnv[tier] !== undefined);
+    return { cli, tiers, saved, configured: Object.keys(saved).length > 0, available, missing, cliModels, envPinned };
   }
 
   /**
@@ -592,7 +602,10 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
       if (url.pathname === "/api/agents") return send(200, api.agents());
       if (url.pathname === "/api/config") return send(200, api.config());
       if (url.pathname === "/api/projects") return send(200, api.projects());
-      if (url.pathname === "/api/models") return send(200, await api.models());
+      if (url.pathname === "/api/models") {
+        if (!isViewerAction(req, "models", allowedHosts)) return send(403, { error: "models needs the viewer's own request" });
+        return send(200, await api.models());
+      }
       const projectMatch = url.pathname.match(/^\/api\/projects\/([a-z0-9][a-z0-9-]*)\/status$/);
       if (projectMatch?.[1] !== undefined) {
         const status = api.projectStatus(projectMatch[1]);
