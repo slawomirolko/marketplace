@@ -183,6 +183,13 @@ table.calls th, table.calls td { padding: 4px 4px; }
 .project-roots li { margin-bottom: 4px; word-break: break-all; }
 .project-roots form { display: flex; gap: 6px; margin: 6px 0; }
 .candidates li { margin: 6px 0; word-break: break-all; }
+.project-models h3 { font-size: 14px; margin: 12px 0 4px; }
+.project-models .small { font-size: 12px; margin: 4px 0; }
+.project-models .warn { margin: 4px 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--accent); background: var(--panel); font-size: 12px; }
+.project-models-tier { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; }
+.project-models-tier span { width: 52px; color: var(--muted); }
+.project-models-tier select { flex: 1; min-width: 0; }
+.project-models > button { margin-top: 6px; }
 .project-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
 .project-head code { word-break: break-all; }
 .project-actions { margin-left: auto; display: flex; gap: 6px; }

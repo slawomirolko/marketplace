@@ -142,7 +142,7 @@ async function runPilot(pilot: string, key: string, dirs: PilotDirs): Promise<Pi
       return { ok: false, text: (res.stderr || res.stdout).slice(-300), durationSec: res.durationSec };
     }
   }
-  const res = await spawnPilot("opencode", ["run", "--standalone", "--archived", "--format", "json", "-m", "anthropic/claude-haiku-5-5"], dirs.opencodeDir, prompt);
+  const res = await spawnPilot("opencode", ["run", "--standalone", "--format", "json", "-m", "anthropic/claude-haiku-5-5"], dirs.opencodeDir, prompt);
   fs.writeFileSync(path.join(root, `${key}.jsonl`), res.stdout + "\n--- stderr ---\n" + res.stderr);
   const events = parseEvents(res.stdout);
   const text = events.filter((e) => e.part?.type === "text").map((e) => e.part?.text).pop() ?? "";

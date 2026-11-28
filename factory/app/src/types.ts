@@ -423,6 +423,24 @@ export interface ProjectCandidate {
   markers: string[];
 }
 
+/** The tier-to-model map of this device, as the viewer API returns it. */
+export interface TierModelsView {
+  /** The CLI whose models a run uses. */
+  cli: string;
+  /** The model of every tier now in force. */
+  tiers: Record<string, string>;
+  /** The tiers set on this device; empty means the factory still proposes its defaults. */
+  saved: Record<string, string>;
+  /** Whether this device set any tier model. */
+  configured: boolean;
+  /** The model ids the CLI lists, or null when it cannot list them. */
+  available: string[] | null;
+  /** The tiers whose model the CLI does not list. */
+  missing: string[];
+  /** The id the CLI receives for each tier after the alias mapping. */
+  cliModels: Record<string, string>;
+}
+
 export interface ProjectArtifact {
   id: string;
   kind: "skill" | "agent";

@@ -533,6 +533,52 @@ describe("Projects", () => {
     render(<Projects onShowRuns={() => {}} />);
     expect(await screen.findByText("/projects: 500 (x)")).toBeInTheDocument();
   });
+
+  test("an older viewer without the models route hides the Models section", async () => {
+    serve();
+    server.use(http.get(API.models, () => HttpResponse.json({ error: "not found" }, { status: 404 })));
+    render(<Projects onShowRuns={() => {}} />);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("heading", { name: "Models" })).not.toBeInTheDocument();
+  });
+
+  test("the Models section shows the models the CLI lists, the missing tier and saves the choice", async () => {
+    serve();
+    const posted: { tiers: Record<string, string> }[] = [];
+    server.use(
+      http.get(API.models, () =>
+        HttpResponse.json({
+          cli: "opencode",
+          tiers: { low: "claude-haiku-5-5", medium: "claude-haiku-5-5", high: "claude-haiku-5-5" },
+          saved: {},
+          configured: false,
+          available: ["opencode/sample-free"],
+          missing: ["low", "medium", "high"],
+          cliModels: { low: "anthropic/claude-haiku-5-5", medium: "anthropic/claude-haiku-5-5", high: "anthropic/claude-haiku-5-5" },
+        }),
+      ),
+      http.post(API.models, async ({ request }) => {
+        if (request.headers.get("x-factory-action") !== "models") {
+          return HttpResponse.json({ error: "forbidden" }, { status: 403 });
+        }
+        const body = (await request.json()) as { tiers: Record<string, string> };
+        posted.push(body);
+        return HttpResponse.json({ cli: "opencode", tiers: body.tiers, saved: body.tiers, configured: true, available: ["opencode/sample-free"], missing: [], cliModels: body.tiers });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<Projects onShowRuns={() => {}} />);
+
+    expect(await screen.findByRole("heading", { name: "Models" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not available in opencode: low (anthropic/claude-haiku-5-5), medium (anthropic/claude-haiku-5-5), high (anthropic/claude-haiku-5-5).");
+    await user.selectOptions(screen.getByRole("combobox", { name: "low tier model" }), "opencode/sample-free");
+    await user.click(screen.getByTestId("save-models"));
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]?.tiers.low).toBe("opencode/sample-free");
+    expect(await screen.findByText("Saved the tier models.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
 
 describe("App projects mode", () => {

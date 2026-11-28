@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJson, messageOf } from "./api.ts";
+import { API, getJson, messageOf, postAction } from "./api.ts";
 import { AddProjectForm } from "./projects/AddProjectForm.tsx";
 import { ANALYZE_POLL_MS } from "./projects/analyze.ts";
 import { ProjectHead } from "./projects/ProjectHead.tsx";
 import { ProjectList } from "./projects/ProjectList.tsx";
 import { RootFolders } from "./projects/RootFolders.tsx";
+import { TierModels } from "./projects/TierModels.tsx";
 import { checkNote, mergeBlocker, mergeNote } from "./projects/status-text.ts";
 import { StatusView } from "./projects/StatusView.tsx";
 import { useAnalyzePolling } from "./projects/useAnalyzePolling.ts";
 import { useProjectActions } from "./projects/useProjectActions.ts";
 import { useProjectStatus } from "./projects/useProjectStatus.ts";
 import type { UpdateControlProps } from "./viewer/UpdateControl.tsx";
-import type { ProjectCandidate, ProjectOverview } from "./types.ts";
+import type { ProjectCandidate, ProjectOverview, TierModelsView } from "./types.ts";
 
 export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { onShowRuns: (projectId: string) => void; pollMs?: number; updater?: UpdateControlProps }) {
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<ProjectCandidate[] | null>(null);
+  const [models, setModels] = useState<TierModelsView | null>(null);
+  const [modelsBusy, setModelsBusy] = useState(false);
   const [newPath, setNewPath] = useState("");
   const [newId, setNewId] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -39,6 +42,12 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
       setSelectedId((current) => (current && result.projects.some((project) => project.id === current) ? current : (result.projects[0]?.id ?? null)));
     } catch (error) {
       setNote(messageOf(error));
+    }
+    try {
+      setModels(await getJson<TierModelsView>("/models"));
+    } catch {
+      // An older viewer has no models route; the section stays hidden.
+      setModels(null);
     }
   }, [adoptRunning]);
   useEffect(() => {
@@ -75,6 +84,17 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
       return result.candidates.length ? null : "No new project found under the root folders.";
     });
 
+  const saveModels = (tiers: Record<string, string>) => {
+    setModelsBusy(true);
+    void postAction<TierModelsView>(`${API}/models`, "models", { tiers })
+      .then((view) => {
+        setModels(view);
+        setNote("Saved the tier models.");
+      })
+      .catch((error) => setNote(messageOf(error)))
+      .finally(() => setModelsBusy(false));
+  };
+
   const selected = overview?.projects.find((project) => project.id === selectedId) ?? null;
   const selectedRunId = selected ? analyzing[selected.id] : undefined;
   const selectedMerging = selected ? analyzeKind[selected.id] === "merge" : false;
@@ -93,6 +113,7 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
         <ProjectList projects={overview.projects} selectedId={selectedId} onSelect={setSelectedId} />
         <AddProjectForm path={newPath} onPath={setNewPath} id={newId} onId={setNewId} busy={busy} onAdd={(path, id) => void addProject(path, id)} />
         <RootFolders roots={overview.roots} candidates={candidates} busy={busy} act={act} onDiscover={discover} onAddCandidate={(path, id) => void addProject(path, id)} />
+        {models && <TierModels models={models} busy={modelsBusy} onSave={saveModels} />}
         {note && (
           <p className="muted" role="status">
             {note}

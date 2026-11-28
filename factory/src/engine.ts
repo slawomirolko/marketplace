@@ -7,6 +7,7 @@ import { errorMessage } from "./errors.ts";
 import { OUTPUT_PREVIEW_CHARS, cliEntries, delegateEntry, fakeModelTurn } from "./ledger-entries.ts";
 import { readMarketplaceAgent } from "./marketplace-agents.ts";
 import { DEFAULT_TIER_MODELS, FAKE_TIER_MODELS } from "./models.ts";
+import { tierModels } from "./model-settings.ts";
 import { writeFileAtomic } from "./paths.ts";
 import { priceUsage } from "./prices.ts";
 import { recordAnswer, recordQuestion } from "./questions.ts";
@@ -59,7 +60,7 @@ function workspace(run: Run): string {
 
 function defaultConfig(kind: "fake" | "delegate" | "cli", cli?: CliName): RunConfig {
   const file = loadFactoryConfig();
-  const tiers = { ...(kind === "fake" ? FAKE_TIER_MODELS : DEFAULT_TIER_MODELS) };
+  const tiers = { ...(kind === "fake" ? FAKE_TIER_MODELS : tierModels(DEFAULT_TIER_MODELS)) };
   const backend = kind === "cli" ? { kind: "cli" as const, cli: cli as CliName } : { kind };
   return { roles: file.roles, tiers, backend, budget: file.budget };
 }
@@ -116,7 +117,9 @@ interface CurrentAgent {
 export class Factory {
   dataDir: string;
   executors: Executors;
-  defaultConfig: RunConfig;
+  /** The backend the factory was created with, kept so every run reads the tier models of this device again. */
+  backendKind: "fake" | "delegate" | "cli";
+  backendCli: CliName | undefined;
   runs = new Map<string, Run>();
   idempotency = new Map<string, string>();
   timers = new Map<string, NodeJS.Timeout>();
@@ -130,7 +133,8 @@ export class Factory {
     if (backend === "cli" && !(cli && executors[cli])) {
       throw new Error("the cli backend needs a cli name and its executor");
     }
-    this.defaultConfig = defaultConfig(backend, cli);
+    this.backendKind = backend;
+    this.backendCli = cli;
     fs.mkdirSync(path.join(dataDir, "runs"), { recursive: true });
     this.restore();
   }
@@ -241,7 +245,8 @@ export class Factory {
     if (existing) {
       return { run: this.get(existing), reused: true };
     }
-    const defaults = structuredClone(this.defaultConfig);
+    // Read the tier models at every start: a model saved in the viewer applies without restarting the factory.
+    const defaults = structuredClone(defaultConfig(this.backendKind, this.backendCli));
     const run: Run = {
       runId: `r-${crypto.randomUUID().slice(0, 8)}`,
       idempotencyKey: idempotencyKey ?? null,

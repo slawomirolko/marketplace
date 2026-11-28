@@ -9,6 +9,7 @@ import { ALLOWED_HOSTS, ALLOWED_ORIGIN, callerFor } from "./helpers/data-api.ts"
 import { withEnv } from "./helpers/env.ts";
 import { runReaches } from "./helpers/poll.ts";
 import { tempDir } from "./helpers/temp.ts";
+import { saveTierModels } from "../src/model-settings.ts";
 
 const home = tempDir("factory-projects-home-");
 process.env.FACTORY_HOME_DIR = home;
@@ -270,7 +271,7 @@ test("the viewer's analyze action starts the status workflow for a project once,
   };
   const dataDir = workspace();
   const factory = new Factory(dataDir, { backend: "delegate", executors: { opencode: stub as never } });
-  const data = createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory });
+  const data = createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => null });
   const call = apiCall(data);
   const headers = { "x-factory-action": "projects", origin: ALLOWED_ORIGIN };
 
@@ -285,6 +286,7 @@ test("the viewer's analyze action starts the status workflow for a project once,
   assert.equal(run.workflow, "olko-project-status");
   assert.equal(run.input?.projectId, "sample-app");
   assert.equal(run.input?.project, app);
+  assert.equal(typeof run.input?.marketplace, "string", "the status compares with the factory's marketplace checkout");
   assert.deepEqual(run.config?.backend, { kind: "cli", cli: "opencode" });
   assert.equal(data.projects().projects[0]?.analyzing, started.runId);
   const again = (await call("POST", "/api/projects", { headers, body: { action: "analyze", id: "sample-app" } })).body as { runId: string; reused: boolean };
@@ -310,7 +312,7 @@ test("merge action starts olko-marketplace-merge for the project", async () => {
   const dataDir = workspace();
   const stub = async () => ({ ok: true, text: "{}", turns: 1 });
   const factory = new Factory(dataDir, { backend: "delegate", executors: { opencode: stub as never } });
-  const data = createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory });
+  const data = createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => null });
   const call = apiCall(data);
   const headers = { "x-factory-action": "projects", origin: ALLOWED_ORIGIN };
 
@@ -342,16 +344,114 @@ test("analyze refuses a missing status workflow and a delegate backend without a
   fs.writeFileSync(missing, fs.readFileSync(path.join(factoryDir, "config", "factory.yaml"), "utf8").replace("statusWorkflow: olko-project-status", "statusWorkflow: sample-missing"));
   const missingApi = createDataApi({ factoryDir, dataDir, configFile: missing, demo: false, factory });
   assert.equal(missingApi.projects().statusWorkflowInstalled, false);
-  assert.throws(() => missingApi.projectsAction({ action: "analyze", id: "sample-app" }), /workflow sample-missing is not installed/);
+  await assert.rejects(async () => missingApi.projectsAction({ action: "analyze", id: "sample-app" }), /workflow sample-missing is not installed/);
 
   const noBackend = path.join(workspace(), "factory.yaml");
   fs.writeFileSync(noBackend, fs.readFileSync(path.join(factoryDir, "config", "factory.yaml"), "utf8").replace(/\n\s*statusBackend:.*\n/, "\n"));
-  withEnv({ FACTORY_CONFIG: noBackend }, () => {
+  await withEnv({ FACTORY_CONFIG: noBackend }, async () => {
     const api = createDataApi({ factoryDir, dataDir, configFile: noBackend, demo: false, factory });
-    assert.throws(() => api.projectsAction({ action: "analyze", id: "sample-app" }), /needs a CLI backend: set projects.statusBackend/);
+    await assert.rejects(async () => api.projectsAction({ action: "analyze", id: "sample-app" }), /needs a CLI backend: set projects.statusBackend/);
     assert.equal(factory.runs.size, 0, "no run is created");
   });
   assert.deepEqual(parseProjectsAction({ action: "analyze", id: "sample-app" }), { action: "analyze", id: "sample-app" });
+});
+
+test("the viewer shows the tier models, saves them, and refuses a run whose model the CLI does not list", async () => {
+  reset();
+  const app = folder(workspace(), "app");
+  addProject({ path: app, id: "sample-app" });
+  const dataDir = workspace();
+  const factory = new Factory(dataDir, { backend: "delegate" });
+  const headers = { "x-factory-action": "projects", origin: ALLOWED_ORIGIN };
+  const modelsHeaders = { "x-factory-action": "models", origin: ALLOWED_ORIGIN };
+  const modelsFile = path.join(workspace(), "models.json");
+  const listModels = async () => ["anthropic/claude-haiku-5-5", "opencode/deepseek-v4.1-flash-free"];
+
+  await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_TIER_MODELS: "" }, async () => {
+    const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels }));
+    const first = (await call("GET", "/api/models")).body as { configured: boolean; tiers: Record<string, string>; missing: string[]; available: string[] | null };
+    assert.equal(first.configured, false, "the factory still proposes its defaults");
+    assert.deepEqual(first.missing, [], "the default models are listed");
+    assert.equal(first.tiers.low, "claude-haiku-5-5");
+    assert.deepEqual(first.available, ["anthropic/claude-haiku-5-5", "opencode/deepseek-v4.1-flash-free"]);
+
+    const saved = await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { low: "opencode/deepseek-v4.1-flash-free" } } });
+    assert.equal(saved.status, 200);
+    assert.equal((saved.body as { configured: boolean }).configured, true);
+    assert.equal((saved.body as { tiers: Record<string, string> }).tiers.low, "opencode/deepseek-v4.1-flash-free");
+    assert.equal((saved.body as { tiers: Record<string, string> }).tiers.high, "claude-haiku-5-5", "an unset tier keeps the default");
+    assert.equal((JSON.parse(fs.readFileSync(modelsFile, "utf8")) as { tiers: Record<string, string> }).tiers.low, "opencode/deepseek-v4.1-flash-free");
+
+    const tierRun = factory.start("tier check", undefined, { workflow: "olko-project-status" });
+    assert.equal(tierRun.run.proposal.tiers.low, "opencode/deepseek-v4.1-flash-free", "a saved model applies to the next run of the same factory");
+
+    assert.equal((await call("POST", "/api/models", { headers, body: { tiers: { low: "opencode/deepseek-v4.1-flash-free" } } })).status, 403, "needs the models action header");
+    assert.equal((await call("POST", "/api/models", { headers: { ...modelsHeaders, origin: "https://example.com" }, body: { tiers: {} } })).status, 403, "a foreign origin is refused");
+    assert.equal((await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { low: "not a model" } } })).status, 400);
+    assert.equal((await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: "low" } })).status, 400);
+  });
+
+  const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => [] }));
+  const before = factory.runs.size;
+  const refused = await call("POST", "/api/projects", { headers, body: { action: "analyze", id: "sample-app" } });
+  assert.equal(refused.status, 400);
+  assert.match((refused.body as { error: string }).error, /lists no models here/);
+  assert.equal(factory.runs.size, before, "no run is created before the models are set");
+});
+
+test("the gate counts the resolved role tiers and the supervisor role only when the config has a supervisor", async () => {
+  reset();
+  const app = folder(workspace(), "app");
+  addProject({ path: app, id: "sample-app" });
+  const dataDir = workspace();
+  const stub = async () => ({ ok: true, text: "{}", turns: 1 });
+  const factory = new Factory(dataDir, { backend: "delegate", executors: { opencode: stub as never } });
+  const headers = { "x-factory-action": "projects", origin: ALLOWED_ORIGIN };
+  const base = fs.readFileSync(path.join(factoryDir, "config", "factory.yaml"), "utf8");
+  const withSupervisor = path.join(workspace(), "factory.yaml");
+  fs.writeFileSync(withSupervisor, base.replace("  context: low", "  context: low\n  supervisor: high"));
+  const modelsFile = path.join(workspace(), "models.json");
+  saveTierModels({ low: "opencode/a", medium: "opencode/a", high: "opencode/h" }, modelsFile);
+
+  await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_CONFIG: withSupervisor, FACTORY_TIER_MODELS: undefined }, async () => {
+    const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: withSupervisor, demo: false, factory, listModels: async () => ["opencode/a"] }));
+    const refused = await call("POST", "/api/projects", { headers, body: { action: "analyze", id: "sample-app" } });
+    assert.equal(refused.status, 400);
+    assert.match((refused.body as { error: string }).error, /high uses opencode\/h/, "factory.yaml puts the supervisor on the high tier, whose model is missing");
+  });
+
+  await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_CONFIG: path.join(factoryDir, "config", "factory.yaml"), FACTORY_TIER_MODELS: undefined }, async () => {
+    const call = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => ["opencode/a"] }));
+    assert.equal((await call("POST", "/api/projects", { headers, body: { action: "analyze", id: "sample-app" } })).status, 200, "without a supervisor section only the workflow's own low tier is checked");
+  });
+});
+
+test("a run starts when the CLI cannot list models, and when only a tier the workflow does not use has no model", async () => {
+  reset();
+  const ws = workspace();
+  const statusFile = path.join(folder(home, "project-status"), "sample-unused.json");
+  fs.writeFileSync(statusFile, JSON.stringify({ summary: "0 artifacts", counts: {}, artifacts: [] }));
+  const stub = async () => ({ ok: true, text: `\`\`\`json\n${JSON.stringify({ file: statusFile, head: null, counts: {}, harnesses: [], workflows: [], summary: "0 artifacts" })}\n\`\`\``, turns: 1 });
+  const dataDir = workspace();
+  const factory = new Factory(dataDir, { backend: "delegate", executors: { opencode: stub as never } });
+  const headers = { "x-factory-action": "projects", origin: ALLOWED_ORIGIN };
+  const modelsFile = path.join(workspace(), "models.json");
+  saveTierModels({ low: "opencode/a", high: "opencode/h" }, modelsFile);
+
+  await withEnv({ FACTORY_MODELS_FILE: modelsFile, FACTORY_TIER_MODELS: undefined }, async () => {
+    const cannotListProject = folder(ws, "cannot-list");
+    addProject({ path: cannotListProject, id: "cannot-list" });
+    const cannotList = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => null }));
+    assert.equal((await cannotList("POST", "/api/projects", { headers, body: { action: "analyze", id: "cannot-list" } })).status, 200, "nothing is checked when the CLI cannot list its models");
+
+    const unusedProject = folder(ws, "unused-tier");
+    addProject({ path: unusedProject, id: "unused-tier" });
+    const unusedMissing = apiCall(createDataApi({ factoryDir, dataDir, configFile: path.join(factoryDir, "config", "factory.yaml"), demo: false, factory, listModels: async () => ["opencode/a"] }));
+    const started = await unusedMissing("POST", "/api/projects", { headers, body: { action: "analyze", id: "unused-tier" } });
+    assert.equal(started.status, 200, "the status workflow uses only the low tier, so a missing high model does not block it");
+    const runId = (started.body as { runId: string }).runId;
+    assert.equal((await runReaches(factory, runId, ["done", "failed", "stopped", "cancelled"])).status, "done");
+  });
 });
 
 test("every entry module loads the factory home's .env before the modules that read settings on import", () => {

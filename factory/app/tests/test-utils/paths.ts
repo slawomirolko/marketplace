@@ -10,6 +10,7 @@ export const API = {
   agents: "/api/agents",
   config: "/api/config",
   projects: "/api/projects",
+  models: "/api/models",
   projectStatus: "/api/projects/:id/status",
   stale: "/api/stale",
   pending: "/api/pending",

@@ -20,9 +20,12 @@ import { readLock, scanMarketplace, updateMarketplace } from "./sources-lock.ts"
 import { definedFields } from "./fields.ts";
 import type { MarketplaceScan, UpdateResult } from "./sources-lock.ts";
 import { execFileSync } from "node:child_process";
-import { hostExec } from "./cli-backend.ts";
+import { cliModelId, hostExec } from "./cli-backend.ts";
 import type { AgentInfo } from "./marketplace-agents.ts";
-import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunInput, WorkflowSpec } from "./types.ts";
+import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunInput, Tier, WorkflowSpec } from "./types.ts";
+import { TIERS, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
+import { availableModels } from "./model-discovery.ts";
+import { DEFAULT_TIER_MODELS } from "./models.ts";
 
 const RUN_ID = /^r-[a-f0-9]{8}$/;
 
@@ -33,6 +36,26 @@ export interface DataApiOptions {
   demo: boolean;
   /** The factory of this process. Only its own runs can be answered from the viewer. */
   factory?: Factory;
+  /** The model discovery of a backend; the tests pass a stub instead of running a CLI. */
+  listModels?: (cli: string) => Promise<string[] | null>;
+}
+
+/** The tier-to-model map of this device, what the models.json sets, and whether the CLI lists those models. */
+export interface TierModelsView {
+  /** The CLI whose models a run uses: the configured status backend, else `opencode`. */
+  cli: string;
+  /** The model of every tier now in force. */
+  tiers: Record<Tier, string>;
+  /** The tiers set in `models.json` or `FACTORY_TIER_MODELS`; empty means the factory still proposes its defaults. */
+  saved: Partial<Record<Tier, string>>;
+  /** Whether this device set any tier model. */
+  configured: boolean;
+  /** The model ids the CLI lists, or null when it cannot list them (nothing is checked then). */
+  available: string[] | null;
+  /** The tiers whose model the CLI does not list, so a run would stop at its first model call. */
+  missing: Tier[];
+  /** The id the CLI receives for each tier, after the alias mapping. */
+  cliModels: Record<Tier, string>;
 }
 
 /** The report of one run as the viewer shows it, with subgraph costs for the graph of the run's own workflow. */
@@ -109,7 +132,9 @@ export interface DataApi {
   update(): Promise<UpdateResult & MarketplaceScan>;
   projects(): { roots: string[]; projects: ProjectView[]; statusWorkflow: string; statusWorkflowInstalled: boolean; mergeWorkflow: string; mergeWorkflowInstalled: boolean; canAnalyze: boolean };
   projectStatus(id: string): ProjectStatusView | null;
-  projectsAction(request: ViewerProjectsRequest): object;
+  projectsAction(request: ViewerProjectsRequest): object | Promise<object>;
+  models(): Promise<TierModelsView>;
+  saveModels(body: unknown): Promise<TierModelsView>;
   pending(): PendingDecision[];
   answer(runId: string, questionId: string, answer: string): PendingDecision[];
 }
@@ -211,12 +236,14 @@ function answerable(factory: Factory | undefined): Run[] {
   return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion?.allowed?.length));
 }
 
-export function createDataApi({ factoryDir, dataDir, configFile, demo, factory }: DataApiOptions): DataApi {
+export function createDataApi(options: DataApiOptions): DataApi {
+  const { factoryDir, dataDir, configFile, demo, factory } = options;
   const readConfig = (): FactoryConfigFile => {
     const text = fs.readFileSync(configFile, "utf8");
     return (/\.ya?ml$/i.test(configFile) ? parseYaml(text) : JSON.parse(text)) as FactoryConfigFile;
   };
   const runsDir = path.join(dataDir, "runs");
+  const listModels = options.listModels ?? availableModels;
 
   function runFiles(): string[] {
     if (!fs.existsSync(runsDir)) return [];
@@ -372,30 +399,86 @@ export function createDataApi({ factoryDir, dataDir, configFile, demo, factory }
       return { runId: latest.run.runId, status: latest.run.status, createdAt: latest.createdAt, data: readStatusFile(latest.run) };
     },
 
-    projectsAction(request) {
+    async projectsAction(request) {
       if (request.action === "analyze") return analyze(request.id ?? "");
       if (request.action === "merge") return merge(request.id ?? "");
       return projectsAction({ ...request, action: request.action });
     },
+
+    models() {
+      return modelsView();
+    },
+
+    async saveModels(body) {
+      if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+      saveTierModels((body as { tiers?: unknown }).tiers);
+      return modelsView();
+    },
   };
 
-  function analyze(id: string): { runId: string; status: Run["status"]; reused: boolean } {
-    return startProjectRun(id, projectsOf(readConfig()).statusWorkflow, `Status of project ${id}`, {});
+  /** The CLI a viewer-started run uses; without a configured status backend it is `opencode`, like the proposal. */
+  function statusCli(): "opencode" | "claude" {
+    return loadFactoryConfig().projects.statusBackend?.cli ?? "opencode";
   }
 
-  function merge(id: string): { runId: string; status: Run["status"]; reused: boolean } {
+  async function modelsView(): Promise<TierModelsView> {
+    const cli = statusCli();
+    const tiers = tierModels(DEFAULT_TIER_MODELS);
+    const cliModels = Object.fromEntries(TIERS.map((tier) => [tier, cliModelId(cli, tiers[tier])])) as Record<Tier, string>;
+    const available = await listModels(cli);
+    const missing = available ? TIERS.filter((tier) => !available.includes(cliModels[tier])) : [];
+    const saved = readTierModels();
+    return { cli, tiers, saved, configured: Object.keys(saved).length > 0, available, missing, cliModels };
+  }
+
+  /**
+   * The tiers a run of this workflow uses: the role tier the config resolves for every role the workflow declares
+   * (factory.yaml wins over the workflow, as in engine.start), plus the supervisor role when the post-run agent runs.
+   */
+  function usedTiers(workflow: string): Tier[] {
+    const config = loadFactoryConfig();
+    const tiers = new Set<Tier>();
+    for (const [role, declared] of Object.entries(loadedWorkflows().get(workflow)?.roles ?? {})) {
+      tiers.add((config.roles[role] as Tier | undefined) ?? (declared as Tier));
+    }
+    if (config.supervisor) tiers.add((config.roles.supervisor as Tier | undefined) ?? "low");
+    return [...tiers];
+  }
+
+  /** Refuses a run whose first model call would fail, with the reason and where to change the models. */
+  async function assertModels(workflow: string): Promise<void> {
+    const cli = statusCli();
+    const available = await listModels(cli);
+    if (!available) return;
+    if (available.length === 0) {
+      throw new Error(`The ${cli} CLI lists no models here, so the run would stop at its first model call. Sign in or add a provider, then check again.`);
+    }
+    const tiers = tierModels(DEFAULT_TIER_MODELS);
+    const missing = usedTiers(workflow).filter((tier) => !available.includes(cliModelId(cli, tiers[tier])));
+    if (missing.length === 0) return;
+    const detail = missing.map((tier) => `${tier} uses ${cliModelId(cli, tiers[tier])}`).join(", ");
+    throw new Error(`The ${cli} CLI does not list ${missing.length === 1 ? "the model of a tier this run uses" : "the models of tiers this run uses"}: ${detail}. The run would stop at its first model call. Set the tier models in the Models section of the Projects page.`);
+  }
+
+  async function analyze(id: string): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
+    const scoped = projectScopedInput(id, {});
+    return startProjectRun(id, projectsOf(readConfig()).statusWorkflow, `Status of project ${id}`, { marketplace: scoped.marketplace ?? marketplaceDir() });
+  }
+
+  async function merge(id: string): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
     const scoped = projectScopedInput(id, {});
     return startProjectRun(id, projectsOf(readConfig()).mergeWorkflow, `Merge marketplace updates into project ${id}`, { marketplace: scoped.marketplace ?? marketplaceDir() });
   }
 
-  function startProjectRun(id: string, workflow: string, goal: string, extra: RunInput): { runId: string; status: Run["status"]; reused: boolean } {
+  async function startProjectRun(id: string, workflow: string, goal: string, extra: RunInput): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
     if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
     if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
     const input = projectScopedInput(id, extra);
     const active = activeStatus(projectRuns().filter((r) => r.run.input?.projectId === id), workflow);
     if (active) return { runId: active.runId, status: active.status, reused: true };
     const { statusBackend } = loadFactoryConfig().projects;
-    if (!statusBackend && factory.defaultConfig.backend.kind === "delegate") throw new Error("the status workflow needs a CLI backend: set projects.statusBackend in the factory config");
+    if (!statusBackend && factory.backendKind === "delegate") throw new Error("the status workflow needs a CLI backend: set projects.statusBackend in the factory config");
+    await assertModels(workflow);
     const { run } = factory.start(goal, undefined, { workflow, input });
     const started = factory.confirm(run.runId, statusBackend ? { backend: statusBackend } : {});
     return { runId: started.runId, status: started.status, reused: false };
@@ -479,7 +562,15 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
     if (req.method === "POST" && url.pathname === "/api/projects") {
       if (!isViewerAction(req, "projects", allowedHosts)) return send(403, { error: "projects needs the viewer's own request" });
       try {
-        return send(200, api.projectsAction(parseProjectsAction(await readBody(req))));
+        return send(200, await api.projectsAction(parseProjectsAction(await readBody(req))));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/api/models") {
+      if (!isViewerAction(req, "models", allowedHosts)) return send(403, { error: "models needs the viewer's own request" });
+      try {
+        return send(200, await api.saveModels(await readBody(req)));
       } catch (error) {
         return send(400, { error: errorMessage(error) });
       }
@@ -501,6 +592,7 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
       if (url.pathname === "/api/agents") return send(200, api.agents());
       if (url.pathname === "/api/config") return send(200, api.config());
       if (url.pathname === "/api/projects") return send(200, api.projects());
+      if (url.pathname === "/api/models") return send(200, await api.models());
       const projectMatch = url.pathname.match(/^\/api\/projects\/([a-z0-9][a-z0-9-]*)\/status$/);
       if (projectMatch?.[1] !== undefined) {
         const status = api.projectStatus(projectMatch[1]);

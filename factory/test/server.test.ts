@@ -63,6 +63,8 @@ test("a malformed escape in a viewer path is a 400, not a crash", async () => {
   try {
     assert.equal(await request(port, "GET", "/viewer/%E0"), 400);
     assert.equal(await request(port, "GET", "/viewer/api/runs/%E0%A4%A"), 400);
+    assert.notEqual(await request(port, "POST", "/viewer/api/models", { "x-factory-action": "models" }), 405, "the run page may save the tier models");
+    assert.equal(await request(port, "POST", "/viewer/api/unknown", { "x-factory-action": "models" }), 405, "any other POST is refused");
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

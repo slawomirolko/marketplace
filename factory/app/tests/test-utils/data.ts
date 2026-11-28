@@ -59,6 +59,17 @@ export const askingWorkflow: Workflow = {
 
 export const config: FactoryConfig = { roles: { worker: "low" } };
 
+/** The tier models of a machine whose CLI lists the default model and one local one. */
+export const tierModels = {
+  cli: "opencode",
+  tiers: { low: "claude-haiku-5-5", medium: "claude-haiku-5-5", high: "claude-haiku-5-5" },
+  saved: {},
+  configured: false,
+  available: ["anthropic/claude-haiku-5-5", "opencode/sample-free"],
+  missing: [],
+  cliModels: { low: "anthropic/claude-haiku-5-5", medium: "anthropic/claude-haiku-5-5", high: "anthropic/claude-haiku-5-5" },
+};
+
 export const RUN_ID = "r-0000aaaa";
 const T0 = "2026-11-17T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(T0) + seconds * 1000).toISOString();

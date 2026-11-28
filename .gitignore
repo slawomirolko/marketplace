@@ -144,3 +144,12 @@ vite.config.ts.timestamp-*
 
 # skill factory viewer data
 factory/.viewer-data/
+
+# locally installed marketplace artifacts (OpenCode agents, skills, project config)
+.opencode/
+opencode.json
+opencode.json.bak-*
+
+# installed skills, except project-local planning notes kept in the repository
+.agents/skills/*
+!.agents/skills/olko-plan-editor/
