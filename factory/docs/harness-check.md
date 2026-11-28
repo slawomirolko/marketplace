@@ -35,7 +35,7 @@ OpenCode V2 (`@opencode/cli`), `opencode.json` in the temp folder:
 ```
 
 ```bash
-opencode run --standalone --archived --format json -m anthropic/claude-haiku-5-5 "$(cat prompt.txt)" < /dev/null
+opencode run --standalone --format json -m anthropic/claude-haiku-5-5 "$(cat prompt.txt)" < /dev/null
 ```
 
 `opencode run` waits on stdin when it is not a terminal, so close it (`< /dev/null`). The first V2 run can fail with `Location plugins did not finish activating` while plugins load; retry after a minute.

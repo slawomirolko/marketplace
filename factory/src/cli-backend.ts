@@ -242,6 +242,11 @@ function opencodeModelId(model: string): string {
   return full.startsWith("claude-") ? `anthropic/${full}` : full;
 }
 
+/** The model id the CLI of a backend receives for a tier model; the availability check uses the same mapping. */
+export function cliModelId(cli: "opencode" | "claude", model: string): string {
+  return cli === "opencode" ? opencodeModelId(model) : (MODEL_ALIASES[model] ?? model);
+}
+
 async function runOpencode(model: string, prompt: string, { agent: named, definition, cwd, configDir, tools = ["read"], dirs = [], limitDirs, env = {}, signal }: AgentRunOptions = {}): Promise<CliResult> {
   const agent = definition?.name ?? named;
   const id = opencodeModelId(model);
@@ -249,7 +254,7 @@ async function runOpencode(model: string, prompt: string, { agent: named, defini
   if (invalid) {
     return { ok: false, error: invalid };
   }
-  const args = ["run", "--standalone", "--archived", "--format", "json", "-m", id, ...(agent ? ["--agent", agent] : [])];
+  const args = ["run", "--standalone", "--format", "json", "-m", id, ...(agent ? ["--agent", agent] : [])];
   const agentDir = configDir ?? (agent ? opencodeConfigDir(definition ?? agent, tools, dirs, limitDirs) : undefined);
   const res = await spawnCli("opencode", args, prompt, { cwd: cwd ?? cliWorkDir(), env: { ...env, ...(agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}) }, signal }).finally(() => {
     if (agentDir && !configDir) {
