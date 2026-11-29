@@ -560,7 +560,7 @@
     {
       "name": "olko-dotnet-style",
       "category": "dotnet",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "description": "Check .NET/C# style compliance for changed C# projects with marketplace defaults. Maps .cs/.csproj files to source projects, reads project docs/adapters, runs dotnet format by default when no project command is configured, checks common C# style expectations that docs enable (partial-type ban, unit-of-work and repository boundaries, unique-index idempotency through the unit of work, mappers, thin endpoints, instrumentation setup), and reports violations with rule sources. Use when validating .NET style, linting C# changes, before commit/test gates, or when olko-commit-style delegates .NET style checks.",
       "tags": [
         "dotnet",
@@ -2207,8 +2207,8 @@
     {
       "name": "olko-ste100-skill-adapter",
       "category": "workflow",
-      "version": "1.1.0",
-      "description": "Review and adapt the wording of OpenCode skills, agents, prompts, and AI commands using ASD-STE100 for English or a Polish clarity profile inspired by STE. Preserve behavior, routing, and executable content. Recommend which related skills and agents should use these principles.",
+      "version": "1.2.0",
+      "description": "Review and adapt the wording of OpenCode skills, agent prompts, AI commands, and agent context files using ASD-STE100 for English or a Polish clarity profile inspired by STE. Preserve behavior, routing, and executable content. Recommend which related skills and agents should use these principles. Triggers include 'adapt skill wording', 'STE100 review', 'controlled English', 'Polish clarity review', and 'review agent prompt wording'.",
       "tags": [
         "workflow",
         "ste100",

@@ -125,3 +125,11 @@ both gates is required and recorded instead. Load `olko-implementation-pr-gates`
 call. If the `code` CLI is absent or fails to launch, record the exact error and STAY BLOCKED - green
 CI, passing tests, compiler output or a substitute editor are never evidence for 8c, and an unchecked
 gate is never written as PASS in the journal.
+
+FILE-SIZE GATE (HARD): the cap is whatever the project adapter declares (`AGENTS.md` or
+`.agents/skill-config.md`); it is verified here, not by CI and not by a pre-commit hook. Before every
+commit run the adapter's file-size command — when the adapter names none, use the repository's own
+gate command (for example `python3 scripts/lint/check_file_size.py --all`) — and treat any non-zero
+exit as a failed gate; record the `checked=/violations=` line in the Task journal and in the PR
+description. An over-cap file is never committed — split it. Short-lived experiments stay unblocked
+on purpose because nothing stops a commit mechanically.

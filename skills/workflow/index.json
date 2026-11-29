@@ -426,8 +426,8 @@
     {
       "name": "olko-ste100-skill-adapter",
       "category": "workflow",
-      "version": "1.1.0",
-      "description": "Review and adapt the wording of OpenCode skills, agents, prompts, and AI commands using ASD-STE100 for English or a Polish clarity profile inspired by STE. Preserve behavior, routing, and executable content. Recommend which related skills and agents should use these principles.",
+      "version": "1.2.0",
+      "description": "Review and adapt the wording of OpenCode skills, agent prompts, AI commands, and agent context files using ASD-STE100 for English or a Polish clarity profile inspired by STE. Preserve behavior, routing, and executable content. Recommend which related skills and agents should use these principles. Triggers include 'adapt skill wording', 'STE100 review', 'controlled English', 'Polish clarity review', and 'review agent prompt wording'.",
       "tags": [
         "workflow",
         "ste100",

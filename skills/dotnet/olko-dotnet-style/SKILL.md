@@ -1,6 +1,6 @@
 ---
 name: olko-dotnet-style
-version: 1.8.0
+version: 1.9.0
 description: "Check .NET/C# style compliance for changed C# projects with marketplace defaults. Maps .cs/.csproj files to source projects, reads project docs/adapters, runs dotnet format by default when no project command is configured, checks common C# style expectations that docs enable (partial-type ban, unit-of-work and repository boundaries, unique-index idempotency through the unit of work, mappers, thin endpoints, instrumentation setup), and reports violations with rule sources. Use when validating .NET style, linting C# changes, before commit/test gates, or when olko-commit-style delegates .NET style checks."
 ---
 
@@ -31,6 +31,7 @@ Do not restate rule bodies here: the catalogue is single-sourced in `workflow.md
 ## Rules
 - Marketplace defaults are allowed here to avoid repeating standard .NET style commands per project.
 - Never hardcode project-specific paths, layer names, or business rules in this skill; project specifics belong to `.agents/skill-config.md`, the project adapter, or scoped docs.
+- Name every delegated skill through its config key (currently `designRulesSkill`, default `olko-design-rules`); dependencies live in the adapter `uses`, never as a hardcoded skill name here.
 - Prefer documented project rules over generic .NET opinions; when a doc overrides a default, follow the doc and name the conflict.
 - Do not fix code unless the user or parent workflow asks for fixes.
 - Keep output short and actionable.
