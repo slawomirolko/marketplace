@@ -41,8 +41,11 @@ status scan and the marketplace lock) leave them out:
   override, for example `config.local.json`);
 - the OpenSkills install record `.openskills.json` at the root of the skill folder (the
   installer's source and install time, not artifact content);
-- for an agent file, the `model:` line of its front matter (the model is chosen per
-  project).
+- the factory's own state inside the skill folder, `.opencode/` (`memory/`, generated
+  configuration), which the factory writes and the marketplace never ships;
+- for an agent file, its whole front matter: the model, `reasoningEffort`, the
+  `external_directory` and other permissions, and the rest of the agent settings are
+  chosen per project, so only the body is marketplace content.
 
 The front matter `version:` line is bookkeeping too: both sides mirror it from
 `registry.json` or the agent manifest. Tools that compare content ignore it

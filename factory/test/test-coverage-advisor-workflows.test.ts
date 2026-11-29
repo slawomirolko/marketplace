@@ -76,13 +76,32 @@ test("sync decide asks once for accepted test ids, composed by grill-with-docs",
   assert.equal(ask.question?.text, "{{state.tests-grill.tests-grill}}");
   assert.equal(ask.question?.allowed, undefined);
   assert.equal(ask.question?.allowedFrom, undefined);
-  assert.deepEqual(edges(decide, "decide-next", "tests-grill").map((e) => e.when), ["decide-next.done == true && rows.rows.testIds > 0"]);
+  assert.deepEqual(edges(decide, "decide-next", "tests-grill").map((e) => e.when), ['decide-next.done == true && rows.rows.testIds > 0 && input.decide != "auto"']);
   assert.deepEqual(edges(decide, "decide-next", "END").map((e) => e.when), ["decide-next.done == true"], "no suggestion ids: no test question");
   const order = decide.edges.filter((e) => e.from === "decide-next").map((e) => e.to);
   assert.ok(order.indexOf("tests-grill") < order.indexOf("END"), "the test question edge is tried first");
   assert.deepEqual(edges(decide, "tests-grill", "grill-blocked-decide").map((e) => e.when), ['tests-grill.tests-grill == "blocker | grill-with-docs cannot be loaded"']);
   assert.deepEqual(edges(decide, "tests-grill", "decide-tests").map((e) => e.when), [undefined]);
   assert.deepEqual(edges(decide, "decide-tests", "END").map((e) => e.when), [undefined]);
+});
+
+test("sync decide asks a conflict in a text field that starts with the proposed resolution", () => {
+  const decide = spec("olko-skill-sync-decide");
+  const grill = node(decide, "conflict-grill");
+  assert.equal(grill.kind, "llm");
+  assert.equal(grill.skill, "grill-with-docs");
+  assert.deepEqual(grill.parse, { json: ["question", "suggestion"] });
+  assert.match(grill.prompt ?? "", /divergence/);
+  const ask = node(decide, "conflict-question");
+  assert.equal(ask.kind, "interrupt");
+  assert.equal(ask.askedBy, "conflict-grill");
+  assert.equal(ask.question?.id, "q-sync-{{state.decide-next.index}}");
+  assert.equal(ask.question?.text, "{{state.conflict-grill.conflict-grill.question}}");
+  assert.equal(ask.question?.default, "{{state.conflict-grill.conflict-grill.suggestion}}");
+  assert.equal(ask.question?.allowed, undefined, "a conflict is a free-text answer");
+  assert.equal(ask.question?.allowedFrom, undefined);
+  assert.deepEqual(edges(decide, "decide-next", "conflict-grill").map((e) => e.when), ['decide-next.done == false && decide-next.item.classification == "conflict"']);
+  assert.deepEqual(edges(decide, "conflict-question", "decide-next").map((e) => e.when), [undefined]);
 });
 
 test("sync plan collects accepted test ids", () => {
