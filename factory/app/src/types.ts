@@ -459,6 +459,8 @@ export interface ProjectArtifact {
   lastVersion?: string | null;
   lastCommit?: string;
   upstreamMoved?: boolean;
+  /** True for a modified copy whose content matches the marketplace HEAD but which lacks the bookkeeping version line. */
+  alignable?: boolean;
   files: string[];
   requiredBy?: string[];
   workflows: string[];
@@ -501,6 +503,8 @@ export interface PendingItem {
   label: string;
   detail: string;
   checked: boolean;
+  /** True when checking this row pushes a local change to the marketplace; the viewer shows an upload mark. */
+  upload?: boolean;
 }
 
 /** A question of a run the viewer process owns, with the answers it allows. */

@@ -87,7 +87,7 @@ describe("Projects", () => {
     expect(within(table).getByText("needed by agent:sample-agent")).toBeInTheDocument();
     expect(within(table).getByText("Nothing to do.")).toBeInTheDocument();
     expect(within(table).getByText("Update to 1.2.0 (olko-marketplace-skill-sync).")).toBeInTheDocument();
-    expect(within(table).getByText("Install it (olko-marketplace-skill-sync); needed by agent:sample-agent.")).toBeInTheDocument();
+    expect(within(table).getByText("Install it (Merge updates); needed by agent:sample-agent.")).toBeInTheDocument();
   });
 
   test("the project list shows a badge per project, and the state filter narrows the table", async () => {
@@ -172,6 +172,9 @@ describe("Projects", () => {
     const mergeable = [
       withData({ artifacts: [artifact({ state: "outdated" })] }),
       withData({ artifacts: [artifact({ state: "modified", upstreamMoved: true })] }),
+      withData({ artifacts: [artifact({ state: "modified", alignable: true })] }),
+      withData({ artifacts: [artifact({ state: "modified" })] }),
+      withData({ artifacts: [artifact({ state: "missing" })] }),
     ];
     for (const view of mergeable) {
       serve({ statuses: { "sample-app": view, "sample-web": null } });
@@ -181,8 +184,8 @@ describe("Projects", () => {
       unmount();
     }
     const notMergeable = [
-      withData({ artifacts: [artifact({ state: "modified" })] }),
       withData({ artifacts: [artifact({ state: "current" })] }),
+      withData({ artifacts: [artifact({ state: "local-only" })] }),
     ];
     for (const view of notMergeable) {
       serve({ statuses: { "sample-app": view, "sample-web": null } });
@@ -440,7 +443,7 @@ describe("Projects", () => {
     render(<Projects onShowRuns={() => {}} />);
     const verdict = await screen.findByRole("region", { name: "Verdict" });
     expect(verdict).toHaveClass("verdict-change");
-    expect(within(verdict).getByText("2 of 4 differ from origin/main: 1 outdated · 1 modified.")).toBeInTheDocument();
+    expect(within(verdict).getByText("2 of 3 differ from origin/main: 1 outdated · 1 modified.")).toBeInTheDocument();
     expect(screen.getByText(/compared with origin\/main 4034143 · harnesses: none found/)).toBeInTheDocument();
     expect(screen.getByText("Pull the remote (git pull, or Update from marketplace).")).toBeInTheDocument();
     expect(screen.getByText("Local change not on the remote: commit and push it in a PR, or discard it.")).toBeInTheDocument();
@@ -462,7 +465,8 @@ describe("Projects", () => {
     render(<Projects onShowRuns={() => {}} />);
     const verdict = await screen.findByRole("region", { name: "Verdict" });
     expect(verdict).toHaveClass("verdict-ok");
-    expect(within(verdict).getByText("In sync with the marketplace: 2 skills and agents, nothing to change.")).toBeInTheDocument();
+    expect(within(verdict).getByText("In sync with the marketplace: 1 skill or agent, nothing to change.")).toBeInTheDocument();
+    expect(within(verdict).getByText("1 local-only skill or agent has no marketplace counterpart and is not counted as a difference.")).toBeInTheDocument();
     expect(screen.queryByText(/Factory workflows that run/)).not.toBeInTheDocument();
   });
 

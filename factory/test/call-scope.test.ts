@@ -36,6 +36,29 @@ edges:
   - { from: next, to: END, when: "next.done == true" }
   - { from: review, to: next }
 `);
+fs.writeFileSync(path.join(dir, "list-child.yaml"), `
+name: list-child
+version: 1.0.0
+entry: ask
+nodes:
+  - id: ask
+    kind: interrupt
+    question: { id: q-list, text: "List {{input.names.length}}: {{#input.names}}{{.}} {{/input.names}}", allowed: [ok] }
+edges:
+  - { from: ask, to: END }
+`);
+fs.writeFileSync(path.join(dir, "list-parent.yaml"), `
+name: list-parent
+version: 1.0.0
+entry: review
+nodes:
+  - id: review
+    kind: call
+    workflow: list-child
+    input: { names: '["a","b"]' }
+edges:
+  - { from: review, to: END }
+`);
 process.env.FACTORY_WORKFLOWS_DIR = dir;
 
 test("a call runs another workflow once per loop item with its own input, state and question ids", async () => {
@@ -55,4 +78,15 @@ test("a call runs another workflow once per loop item with its own input, state 
   current = await runReaches(factory, run.runId, "done");
   assert.deepEqual(current.state.review.ask, { answer: "b" });
   assert.equal(current.state.next.done, true);
+});
+
+test("a call input that renders a JSON array reaches the child as an array", async () => {
+  const { Factory } = await import("../src/engine.ts");
+  const factory = new Factory(tempDir("factory-call-list-"), { backend: "delegate" });
+  const { run } = factory.start("call with a list", undefined, { workflow: "list-parent" });
+  factory.confirm(run.runId);
+  const current: any = await runReaches(factory, run.runId, "waiting_for_user");
+  assert.equal(current.pendingQuestion.text, "List 2: a b ");
+  factory.answer(run.runId, current.pendingQuestion.id, "ok");
+  await runReaches(factory, run.runId, "done");
 });

@@ -52,7 +52,7 @@ nodes:
     op: builtin.values
     with:
       values:
-        - { id: skill-a, label: Skill A, detail: "1.0.0 to 1.1.0", checked: true }
+        - { id: skill-a, label: Skill A, detail: "1.0.0 to 1.1.0", checked: true, upload: true }
         - { id: skill-b, label: Skill B, detail: "conflicts", checked: false }
         - { id: skill-c, label: Skill C, detail: "2.0.0 to 2.1.0", checked: true }
   - id: choose
@@ -177,7 +177,7 @@ test("a multiple question's pending question carries its items and the viewer se
   assert.equal(pending?.multiple, true);
   assert.deepEqual(pending?.allowed, ["skill-a", "skill-b", "skill-c"]);
   assert.deepEqual(pending?.items, [
-    { id: "skill-a", label: "Skill A", detail: "1.0.0 to 1.1.0", checked: true },
+    { id: "skill-a", label: "Skill A", detail: "1.0.0 to 1.1.0", checked: true, upload: true },
     { id: "skill-b", label: "Skill B", detail: "conflicts", checked: false },
     { id: "skill-c", label: "Skill C", detail: "2.0.0 to 2.1.0", checked: true },
   ]);

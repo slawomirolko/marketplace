@@ -10,7 +10,7 @@ export const STATE_HELP: Record<string, string> = {
   "unknown-base": "Shares no file with any marketplace version.",
   missing: "Not installed, but an installed agent or skill needs it.",
   removed: "The marketplace no longer has it.",
-  "local-only": "The marketplace never had it.",
+  "local-only": "Local to the project; not compared with the marketplace and not a difference.",
 };
 
 /** The ref of a marketplace checkout without an origin remote. */
@@ -23,9 +23,9 @@ const SOURCE_BEHIND = ["outdated", "missing", "removed"];
 /** States of a source checkout row that the merge offers as a draft PR. */
 const SOURCE_CHANGED = ["modified", "local-only", "unknown-base"];
 
-/** True for an installed copy the merge can bring up to date. */
+/** True for an installed copy the merge can bring up to date, align to HEAD, or push to the marketplace. */
 function isMergeableCopy(artifact: ProjectArtifact): boolean {
-  return artifact.harness !== SOURCE_HARNESS && (artifact.state === "outdated" || (artifact.state === "modified" && artifact.upstreamMoved === true));
+  return artifact.harness !== SOURCE_HARNESS && (artifact.state === "outdated" || artifact.state === "missing" || artifact.state === "modified");
 }
 
 /** True for a skill or agent of a source checkout changed locally: the merge offers it as a draft PR. */
@@ -63,7 +63,7 @@ export function mergeBlocker(data: ProjectStatusData | null | undefined): string
   }
   return source
     ? "Nothing to merge: this marketplace source checkout is in sync with its remote, with no modified or local-only skill or agent to open a draft PR for."
-    : "Nothing to merge: no installed skill or agent is outdated, or modified with a newer marketplace version.";
+    : "Nothing to merge: no installed skill or agent is outdated, missing, or modified.";
 }
 
 export function mergeNote(projectId: string, text: string): string {
@@ -119,12 +119,12 @@ export function versionText(artifact: ProjectArtifact): string {
   return `${sideText(artifact.installed, artifact.installedCommit, versionsAmbiguous)} → ${sideText(artifact.current, artifact.currentCommit, versionsAmbiguous)}`;
 }
 
-/** Counts as one line, in state order, without zeros. */
+/** Counts as one line, in state order, without zeros; local-only is marked as an exception, not a difference. */
 export function countsText(counts: Record<string, number> | null | undefined): string {
   if (!counts) {
     return "";
   }
-  return STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}`).join(" · ");
+  return STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}${state === "local-only" ? " (not a difference)" : ""}`).join(" · ");
 }
 
 const TO_CHANGE = ["outdated", "modified", "unknown-base", "missing", "removed"] as const;
@@ -133,21 +133,27 @@ export interface Verdict {
   level: "ok" | "change" | "empty";
   title: string;
   badge: string;
+  /** A line about artifacts that are not compared with the marketplace, such as local-only copies. */
+  note?: string;
 }
 
 /** The answer of one status: in sync with the remote, how much to change, or nothing installed. */
 export function verdictOf(counts: Record<string, number> | null | undefined, ref?: string | null): Verdict {
   const total = STATES.reduce((sum, state) => sum + (counts?.[state] ?? 0), 0);
+  const localOnly = counts?.["local-only"] ?? 0;
+  const compared = total - localOnly;
   const remote = remoteNameOf(ref) ?? "the marketplace";
   if (total === 0) {
     return { level: "empty", title: "No marketplace skill or agent is installed in this project.", badge: "nothing installed" };
   }
+  const note = localOnly > 0 ? `${localOnly} local-only skill${localOnly === 1 ? "" : "s"} or agent${localOnly === 1 ? "" : "s"} ${localOnly === 1 ? "has" : "have"} no marketplace counterpart and ${localOnly === 1 ? "is" : "are"} not counted as a difference.` : undefined;
+  const artifacts = compared === 1 ? "skill or agent" : "skills and agents";
   const change = TO_CHANGE.filter((state) => counts?.[state]);
   if (change.length === 0) {
-    return { level: "ok", title: `In sync with ${remote}: ${total} skills and agents, nothing to change.`, badge: "in sync" };
+    return { level: "ok", title: `In sync with ${remote}: ${compared} ${artifacts}, nothing to change.`, badge: "in sync", ...(note ? { note } : {}) };
   }
   const toChange = change.reduce((sum, state) => sum + (counts?.[state] ?? 0), 0);
-  return { level: "change", title: `${toChange} of ${total} differ from ${remote}: ${change.map((state) => `${counts?.[state]} ${state}`).join(" · ")}.`, badge: `${toChange} to change` };
+  return { level: "change", title: `${toChange} of ${compared} differ from ${remote}: ${change.map((state) => `${counts?.[state]} ${state}`).join(" · ")}.`, badge: `${toChange} to change`, ...(note ? { note } : {}) };
 }
 
 /** What to do with a skill or agent of a marketplace source checkout, compared with its remote. */
@@ -168,7 +174,6 @@ function sourceActionOf(artifact: ProjectArtifact): string {
 }
 
 const SYNC_SKILL = "olko-marketplace-skill-sync";
-const UPSTREAM_SKILL = "olko-marketplace-upstream";
 
 function neededBy(artifact: ProjectArtifact): string {
   return artifact.requiredBy?.length ? `; needed by ${artifact.requiredBy.join(", ")}` : "";
@@ -184,13 +189,16 @@ export function actionOf(artifact: ProjectArtifact): string {
       return `Update to ${artifact.current ?? "the marketplace version"} (${SYNC_SKILL}).`;
     case "modified":
       if (artifact.upstreamMoved) {
-        return `Take the newer marketplace version into the local change, then send the change upstream (${UPSTREAM_SKILL}).`;
+        return `Hand it to the two-PR sync (Merge updates): take the newer marketplace version into the local change, then open both PRs (${SYNC_SKILL}).`;
       }
-      return `Send the local change upstream (${UPSTREAM_SKILL}) or reinstall the marketplace version.`;
+      if (artifact.alignable) {
+        return `Align to ${artifact.current ?? "the marketplace version"} (Merge updates).`;
+      }
+      return `Hand the local change to the two-PR sync (Merge updates), or reinstall the marketplace version (${SYNC_SKILL}).`;
     case "unknown-base":
       return "Compare by hand: it matches no marketplace version.";
     case "missing":
-      return `Install it (${SYNC_SKILL})${neededBy(artifact)}.`;
+      return `Install it (Merge updates)${neededBy(artifact)}.`;
     case "removed":
       return "The marketplace dropped it: remove it from the project or keep it as a local copy.";
     case "local-only":

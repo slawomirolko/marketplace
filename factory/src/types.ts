@@ -44,6 +44,8 @@ export interface QuestionItem {
   label: string;
   detail: string;
   checked: boolean;
+  /** True when the row pushes a local change to the marketplace, so the viewer shows an upload mark. */
+  upload?: boolean;
 }
 
 export type AgentTool = "read" | "edit" | "bash";

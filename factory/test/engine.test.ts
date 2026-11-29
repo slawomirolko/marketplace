@@ -228,6 +228,21 @@ test("a restart records run_recovered for each rescheduled run and for a reset s
   second.cancel(run.runId);
 });
 
+test("a restart keeps a waiting question by claiming a run whose owner is gone", () => {
+  const dir = dataDir();
+  const first = new Factory(dir, { backend: "fake" });
+  const { run } = first.start("wait for a question", undefined, { workflow: "single" });
+  rewriteRun(dir, run.runId, (stored) => {
+    Object.assign(stored, { status: "waiting_for_user", ownerPid: DEAD_PID, config: stored.proposal, pendingQuestion: { id: "q-keep", text: "Keep it?", allowed: ["yes", "no"] } });
+  });
+  const second = new Factory(dir, { backend: "fake" });
+  const restored = second.get(run.runId);
+  assert.equal(restored.ownerPid, process.pid);
+  assert.equal(restored.status, "waiting_for_user");
+  assert.deepEqual(restored.pendingQuestion, { id: "q-keep", text: "Keep it?", allowed: ["yes", "no"] });
+  second.cancel(run.runId);
+});
+
 test("a run that fails in its step logs one line with the run id and the error", async () => {
   const dir = dataDir();
   const first = new Factory(dir, { backend: "fake" });

@@ -1,6 +1,6 @@
 name: olko-skill-sync-sources
-version: 0.3.0
-description: "Prepares both sides: the marketplace path, memory and missing skills, and a safe, current marketplace checkout (phase 1 by the sync manager: clean, on main, fast-forwarded; asks before switching branch through a question composed by grill-with-docs and stops the run otherwise)."
+version: 0.4.0
+description: "Prepares both sides: the marketplace path, memory and missing skills, and a safe, current marketplace checkout. Phase 1 by the sync manager requires a clean main checkout and asks before switching, or, with the worktree flag, accepts a dedicated clean worktree at origin/main on any branch."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (startup, phase 1, user question gate, response language)"
 roles:
   sync: medium
@@ -18,7 +18,7 @@ nodes:
     kind: group
     workflow: olko-skill-sync-prepare
   - id: safe-source
-    description: "Phase 1: the sync manager requires a clean marketplace worktree on main, then fetches and pulls origin/main fast-forward only. It switches to main only after your answer."
+    description: "Phase 1: the sync manager requires a clean marketplace worktree. Without the worktree flag it must be on main and is fast-forwarded; with the flag it is a dedicated clean worktree at origin/main, whatever branch it is on, and no switch is asked."
     kind: llm
     role: sync
     agent: olko-marketplace-skill-sync-manager
@@ -28,11 +28,17 @@ nodes:
     parse: { json: [ok, reason, detail, head?] }
     prompt: |
       Do only Phase 1 (establish safe sources) for the marketplace checkout {{state.resolve-path.resolve-path.path}}. Use `git -C` on that path. Do not compare, edit or commit anything.
+      {{#input.worktree}}
+      This marketplace is a dedicated worktree created from origin/main for this sync. Require a Git worktree, a clean status, and HEAD equal to origin/main; fetch origin and do not switch branches. A worktree that is clean and at origin/main is `ok` even when its branch is not main.
+      {{/input.worktree}}
+      {{^input.worktree}}
       {{#answers.q-marketplace-main}}The user answered `{{answers.q-marketplace-main}}` to switching the checkout to main: when the answer is `switch` and the worktree is clean, run `git checkout main` first.{{/answers.q-marketplace-main}}{{^answers.q-marketplace-main}}The user has not approved a branch switch: when the checkout is not on main, do not switch; report the branch.{{/answers.q-marketplace-main}}
       Stop at the first failing check: not a Git repository or status fails, dirty worktree, not on main, missing origin remote, fetch failure, fast-forward pull failure.
+      {{/input.worktree}}
+      {{#input.worktree}}Stop at the first failing check: not a Git repository or status fails, dirty worktree, missing origin remote, fetch failure, or HEAD not equal to origin/main.{{/input.worktree}}
 
       End with one ```json block:
-      {"ok": <true only when the checkout is clean, on main and fast-forwarded to origin/main>, "reason": "<ok|status|dirty|not-main|checkout|no-remote|fetch|pull>", "detail": "<the branch name for not-main, else what failed or the head>", "head": "<HEAD sha when ok, else null>"}
+      {"ok": <true only when the checkout is clean and, without the worktree flag, on main and fast-forwarded to origin/main, or with the flag, at origin/main>, "reason": "<ok|status|dirty|not-main|checkout|no-remote|fetch|pull|head>", "detail": "<the branch name for not-main, else what failed or the head>", "head": "<HEAD sha when ok, else null>"}
   - id: main-grill
     description: "grill-with-docs composes the one question whether to switch the marketplace checkout to main, in the user's response language; it asks nothing itself and changes no file."
     kind: llm

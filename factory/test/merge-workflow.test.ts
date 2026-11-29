@@ -35,7 +35,7 @@ function fakeExec(replies: Replies): { calls: ExecCall[]; exec: (command: string
   return { calls, exec };
 }
 
-function plan(items: { id: string; state: string; conflicts: number }[], out = tempDir("merge-work-")): unknown {
+function plan(items: { id: string; state: string; conflicts: number; action?: string }[], out = tempDir("merge-work-")): unknown {
   return {
     project: PROJECT,
     marketplace: MARKETPLACE,
@@ -43,12 +43,14 @@ function plan(items: { id: string; state: string; conflicts: number }[], out = t
     ids: items.map((item) => item.id),
     conflicts: items.reduce((sum, item) => sum + item.conflicts, 0),
     modified: items.filter((item) => item.state === "modified").length,
-    items: items.map((item) => ({ id: item.id, state: item.state })),
+    localChanges: items.filter((item) => item.state === "modified" && item.action !== "upstream").length,
+    upstream: items.filter((item) => item.action === "upstream").length,
+    items: items.map((item) => ({ id: item.id, state: item.state, ...(item.action ? { action: item.action } : {}) })),
   };
 }
 
-function rows(ids: string[]): unknown {
-  return { ids, items: ids.map((id, index) => ({ id, label: `${id} label`, detail: `${id} detail`, checked: index === 0 })) };
+function rows(ids: string[], uploads: string[] = []): unknown {
+  return { ids, items: ids.map((id, index) => ({ id, label: `${id} label`, detail: `${id} detail`, checked: index === 0, ...(uploads.includes(id) ? { upload: true } : {}) })) };
 }
 
 async function startRun(workflow: string, input: Record<string, unknown>, replies: Replies, handlers: DriveHandlers) {
@@ -122,6 +124,24 @@ test("merge run: answer none applies nothing", async () => {
   assert.equal(flag(apply, "--out"), undefined);
   assert.equal(flag(apply, "--selected"), "none");
   assert.match(questionText, /creates \.agents\/marketplace\.lock\.json/, "the question says applying creates the lock in a project without one");
+});
+
+test("merge run: an opt-in push row skips the resolve step and carries the upload mark", async () => {
+  const id = "agent:sample-agent";
+  const out = tempDir("merge-work-");
+  const replies = { prepare: plan([{ id, state: "modified", conflicts: 0, action: "upstream" }], out), summary: rows([id], [id]), apply: { applied: [], skipped: [], upstream: [], push: [], pushArtifacts: [] } };
+  let questionItems: unknown;
+  const result = await startRun("olko-marketplace-merge", MERGE_INPUT, replies, {
+    reply: () => undefined,
+    answer: (_questionId, question) => {
+      questionItems = (question as { items?: unknown }).items;
+      return "none";
+    },
+  });
+  assert.deepEqual(result.order, [], "a push row has no conflict and no update to classify");
+  assert.deepEqual(questionItems, [{ id, label: `${id} label`, detail: `${id} detail`, checked: true, upload: true }]);
+  assert.deepEqual(result.calls.map((call) => call.args[1]), ["prepare", "summary", "apply"]);
+  assert.equal(flag(callOf(result.calls, "apply"), "--selected"), "none");
 });
 
 test("merge run: the resolve step works only in the work directory with the upstream agent", async () => {

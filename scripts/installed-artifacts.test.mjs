@@ -135,6 +135,7 @@ test("one adapter rule, one text normalization and one model line rule", () => {
   assert.equal(isAdapterFile("config.local.json"), true);
   assert.equal(isAdapterFile("references/notes.local.md"), true);
   assert.equal(isAdapterFile("references/project.md"), false, "only the project.md at the skill root is the adapter");
+  assert.equal(isAdapterFile(".openskills.json"), true, "the OpenSkills install record belongs to the project");
   assert.equal(isAdapterFile("workflow.md"), false);
   assert.equal(portableText("skill", "a\r\nb\rc"), "a\nb\nc");
   assert.equal(portableText("agent", crlf("---\nmodel: x\nmode: all\n---\nmodel: kept in the body\n")), "---\nmode: all\n---\nmodel: kept in the body\n");

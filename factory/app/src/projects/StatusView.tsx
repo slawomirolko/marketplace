@@ -8,6 +8,7 @@ export function StatusView({ view, data, rows, stateFilter, onStateFilter }: { v
     <>
       <section className={`verdict verdict-${verdict.level}`} aria-label="Verdict">
         <strong>{verdict.title}</strong>
+        {verdict.note && <span className="verdict-note small">{verdict.note}</span>}
         {verdict.level === "empty" && <span className="small">The check looks for skills in .agents/skills, .claude/skills and .opencode/skills, and for agents in .claude/agents and .opencode/agents.</span>}
       </section>
       <p className="project-meta">
