@@ -1,6 +1,6 @@
 ---
 name: grill-with-docs
-version: 1.7.0
+version: 1.8.0
 description: A grilling session that stress-tests a plan against the project's documented domain model — sharpens fuzzy terminology, challenges it against the existing glossary, cross-references it with the code, and updates documentation (CONTEXT.md, ADRs) inline as decisions crystallize. The domain-aware variant of grill-me — use this instead when the repo has (or should have) a CONTEXT.md glossary or docs/adr/ decision records. Triggers include "grill with docs", "stress-test this against our domain model", "does this match our language", "check this against our glossary", "grill this and update the docs", or any time a non-trivial plan needs to be reconciled with the project's documented decisions.
 origin: vendored
 ---
@@ -12,6 +12,18 @@ Interview the user about every material part of the plan until you reach shared 
 Wait for the answer before asking anything else. If an answer raises a new question, ask it in the next turn. If the codebase can answer a question, inspect it instead of asking the user.
 
 A batch of questions may be enumerated in the plan tracker as one decision set. That bookkeeping does not change the presentation rule: the user still sees exactly one question per turn, and the full re-validation cycle still runs only after the last question in the batch is closed.
+
+## Answered-question recall (MANDATORY)
+
+Before drafting any question, re-read the whole conversation with the user and the plan tracker. A question whose answer is already present is a skill violation, equal in severity to an unanswerable question.
+
+- **An answer is any stated intent**, not only a numbered reply: a decision list, a directive ("do X"), a recommendation embedded in an instruction, a rejection naming the wanted outcome, or an approval that fixes the shape of the result. Treat it as the decision even when it arrived before the grill started or inside a message about something else.
+- **Sweep before you draft.** Take the topic's own key noun from the option you are about to write and search three places: this conversation, the tracker, the decision registry. Any hit that settles the topic means act on it — record the decision, then move to the next topic.
+- **Ambiguity is not absence.** If the user answered partially or in different words, quote the sentence and ask only about the genuine remainder; never re-ask the settled half.
+- **A rejected question is an answer.** When the user says a question was already answered, record the answer they pointed at and continue with the remaining work. Do not apologise and then re-ask it in another turn, under another number, or inside a report.
+- **Report lines are not questions.** Never smuggle an undecided topic into a `Missing …` line, a "not ready" list, or a summary. If a topic is genuinely open, it becomes its own next question only after the recall sweep confirms no answer exists.
+
+A turn that re-asks a settled topic is a defect of the same class as a fabricated fact: it wastes the user's decision and makes the decision register untrustworthy.
 
 ## Question content (MANDATORY)
 
@@ -32,6 +44,7 @@ A question covers business scope, domain terminology, or a trade-off. Before it 
 
 - **No self-consistency questions.** A contradiction between an artifact and verified code, or between an artifact and a decision already locked, is a defect to fix in the same change — never a question and never an option.
 - **Every option must be legal.** If an option would leave an artifact contradicting a verified fact or a locked decision, delete it and re-derive the set. An option whose outcome is "leave the specification broken" is not a choice.
+- **Recall-checked.** The topic survived the recall sweep above: the conversation, the tracker and the registry hold no answer to it.
 - **Never re-litigate a settled decision.** An option that undoes, postpones, or reverses a decision the user already made is forbidden, unless the user themself changed that decision; only then is it a new question that supersedes the old one.
 - **One topic, one decision.** A topic already answered is never asked about again under new wording, a new name, or a new framing.
 - **Genuinely open.** If the proposed decision record already settles what the question asks, act on it and drop the wording.
