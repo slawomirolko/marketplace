@@ -19183,7 +19183,7 @@ async function finishFakeRun(factory, goal) {
 /** Runs of this process that wait for an answer with fixed choices: the viewer can answer them. */
 function answerable(factory) {
 	if (!factory) return [];
-	return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion?.allowed?.length));
+	return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion));
 }
 function createDataApi(options) {
 	const { factoryDir, dataDir, configFile, demo, factory } = options;

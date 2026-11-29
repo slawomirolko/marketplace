@@ -237,7 +237,7 @@ async function finishFakeRun(factory: Factory, goal: string): Promise<Run> {
 /** Runs of this process that wait for an answer with fixed choices: the viewer can answer them. */
 function answerable(factory: Factory | undefined): Run[] {
   if (!factory) return [];
-  return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion?.allowed?.length));
+  return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion));
 }
 
 export function createDataApi(options: DataApiOptions): DataApi {
