@@ -77,7 +77,7 @@ export function git(cwd, ...args) {
  */
 export function isAdapterFile(relativePath) {
   const name = relativePath.split("/").pop();
-  return relativePath === ADAPTER_FILE || relativePath === INSTALL_RECORD_FILE || /\.local\./.test(name);
+  return relativePath === ADAPTER_FILE || relativePath === INSTALL_RECORD_FILE || relativePath === ".opencode" || relativePath.startsWith(".opencode/") || /\.local\./.test(name);
 }
 
 /** Line endings made the same: CRLF and lone CR become LF. */
@@ -107,6 +107,17 @@ export function stripModelLine(text) {
 /** The text a marketplace copy and a project copy are compared on: normalized, and without the model line for agents. */
 export function portableText(kind, text) {
   return kind === "agent" ? stripModelLine(text) : normalizeText(text);
+}
+
+/** The body of an agent file: everything after its front matter. The whole front matter belongs to the project. */
+export function agentBody(text) {
+  const body = normalizeText(text);
+  const end = frontMatterEnd(body);
+  if (end < 0) {
+    return body;
+  }
+  const rest = body.slice(end + 4);
+  return rest.startsWith("\n") ? rest.slice(1) : rest;
 }
 
 /**
@@ -660,7 +671,9 @@ export function compare(copy, versions, present, { truncated = false } = {}) {
   }
   const contents = copy.contents ?? new Map();
   const needsVersionLine = copy.kind === "skill";
-  const exact = versions.findIndex((version) => sameIgnoringVersion(contents, version.contents) && (!needsVersionLine || carriesVersion(contents, version.version)));
+  const bodyOf = (map) => (map.size === 1 ? agentBody([...map.values()][0]) : null);
+  const sameAgentBody = (version) => copy.kind === "agent" && bodyOf(contents) !== null && bodyOf(version.contents) !== null && bodyOf(contents) === bodyOf(version.contents);
+  const exact = versions.findIndex((version) => (sameIgnoringVersion(contents, version.contents) || sameAgentBody(version)) && (!needsVersionLine || carriesVersion(contents, version.version)));
   if (exact === 0) {
     const adapted = copy.adapter || (copy.kind === "agent" && copy.model !== head.model);
     return { state: adapted ? "adapted" : "current", head, base: head, nearest: null };

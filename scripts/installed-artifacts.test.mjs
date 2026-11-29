@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { isAdapterFile, modelLine, portableText } from "../skills/software-factory/olko-factory-project/scripts/installed-artifacts.mjs";
+import { agentBody, compare, isAdapterFile, modelLine, portableText } from "../skills/software-factory/olko-factory-project/scripts/installed-artifacts.mjs";
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const lockScript = path.join(scriptsDir, "olko-marketplace-lock.mjs");
@@ -136,9 +136,20 @@ test("one adapter rule, one text normalization and one model line rule", () => {
   assert.equal(isAdapterFile("references/notes.local.md"), true);
   assert.equal(isAdapterFile("references/project.md"), false, "only the project.md at the skill root is the adapter");
   assert.equal(isAdapterFile(".openskills.json"), true, "the OpenSkills install record belongs to the project");
+  assert.equal(isAdapterFile(".opencode"), true, "the factory state inside a skill folder belongs to the project");
+  assert.equal(isAdapterFile(".opencode/memory/project.md"), true);
   assert.equal(isAdapterFile("workflow.md"), false);
   assert.equal(portableText("skill", "a\r\nb\rc"), "a\nb\nc");
   assert.equal(portableText("agent", crlf("---\nmodel: x\nmode: all\n---\nmodel: kept in the body\n")), "---\nmode: all\n---\nmodel: kept in the body\n");
   assert.equal(modelLine("---\nmode: all\n---\nmodel: body\n"), null, "a model line outside the front matter is not the binding");
   assert.equal(modelLine(crlf("---\nmodel: provider/model-a\n---\n")), "model: provider/model-a");
+  assert.equal(agentBody("---\nmodel: a\n---\nBody\n"), "Body\n", "the whole agent front matter is project layer");
+});
+
+test("an agent whose front matter differs beyond the model keeps its body in sync", () => {
+  const version = { commit: "c1", date: "2026-01-01", version: "1.0.0", contents: new Map([["sample.md", "---\nmodel: provider/model-a\n---\nBody\n"]]), files: { "sample.md": "upstream" }, model: "model: provider/model-a" };
+  const copy = (front) => ({ kind: "agent", contents: new Map([["sample.md", front + "Body\n"]]), files: { "sample.md": "local-" + front.length }, model: "model: provider/model-a", adapter: false });
+  assert.equal(compare(copy("---\nmodel: provider/model-a\nreasoningEffort: high\n---\n"), [version], true).state, "current", "project settings are not content");
+  const otherModel = { ...copy("---\nmodel: provider/model-b\n---\n"), model: "model: provider/model-b" };
+  assert.equal(compare(otherModel, [version], true).state, "adapted", "a project model is an adaptation, not a local change");
 });
