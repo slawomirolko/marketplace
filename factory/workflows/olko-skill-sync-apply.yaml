@@ -1,6 +1,6 @@
 name: olko-skill-sync-apply
-version: 0.3.0
-description: "Phase 4: applies one accepted decision at a time: marketplace change, move-to-adapter with draft and approval, or revert-local after a final confirmation. Both questions are composed by grill-with-docs (the user question gate)."
+version: 0.4.0
+description: "Phase 4: applies one accepted decision at a time: marketplace change, a conflict resolution that follows the person's instruction, move-to-adapter with draft and approval, or revert-local after a final confirmation. Both questions are composed by grill-with-docs (the user question gate)."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 4, user question gate, response language)"
 roles:
   sync: medium
@@ -33,6 +33,7 @@ nodes:
       Marketplace path: {{state.apply-next.item.marketplacePath}}
 
       Apply it as your Phase 4 says for this decision and artifact type (a create of a local-only skill follows the validation requirements of olko-adapt-to-marketplace).
+      {{#state.apply-next.item.instruction}}This is a conflict resolution: follow this instruction exactly when you write the marketplace copy, instead of copying one side whole. {{state.apply-next.item.instruction}}{{/state.apply-next.item.instruction}}
       The user approved version {{state.apply-next.item.version}}: set it on the manifest entry even when the body has no portable change. Use `blocked` only when a write fails.
 
       Reply with one line: `applied | <changed files, comma separated> | <version>`, or `blocked | none | <reason>` when you could not apply it.

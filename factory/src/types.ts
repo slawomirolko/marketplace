@@ -37,6 +37,8 @@ export interface Question {
   allowedFrom?: string;
   multiple?: boolean;
   itemsFrom?: string;
+  /** Free-text questions only: the value the answer field starts with, which the person accepts or edits. */
+  default?: string;
 }
 
 export interface QuestionItem {

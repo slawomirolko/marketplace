@@ -53,6 +53,36 @@ describe("PendingDecisions", () => {
     await waitFor(() => expect(screen.queryByText(/Waiting for your decision/)).not.toBeInTheDocument());
   });
 
+  test("a free-text question starts with the suggestion and posts the edited answer", async () => {
+    const freeText: PendingDecision = {
+      runId: "r-0000abcd",
+      goal: "Resolve agent:olko-dotnet-auditor",
+      workflow: "olko-marketplace-skill-sync",
+      questionId: "q-sync-5",
+      text: "The local and marketplace copies both have content the other lacks.",
+      allowed: [],
+      default: "Take the local copy as the base and keep the marketplace sentence about a data-only carrier type.",
+    };
+    const posted: string[] = [];
+    server.use(
+      http.get(API.pending, () => HttpResponse.json([freeText])),
+      http.post(API.answer(freeText.runId), ({ request }) => {
+        posted.push(new URL(request.url).searchParams.get("answer") ?? "");
+        return HttpResponse.json([]);
+      }),
+    );
+    const user = userEvent.setup();
+    render(<PendingDecisions onOpenRun={() => undefined} />);
+
+    const field = await screen.findByRole("textbox", { name: "Your answer" });
+    expect(field).toHaveValue(freeText.default);
+    await user.clear(field);
+    await user.type(field, "Keep both: local base plus the carrier sentence.");
+    await user.click(screen.getByRole("button", { name: "Answer" }));
+
+    expect(posted).toEqual(["Keep both: local base plus the carrier sentence."]);
+  });
+
   test("shows the server's error and keeps the question when the answer is refused", async () => {
     server.use(
       http.get(API.pending, () => HttpResponse.json([decision])),

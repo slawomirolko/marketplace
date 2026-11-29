@@ -720,7 +720,14 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     const { allowedFrom, itemsFrom, ...fixed } = node.question;
     const items = itemsFrom ? itemsOf(view.state, itemsFrom) : undefined;
     const allowed = allowedFrom ? allowedOf(view.state, allowedFrom) : items?.map((item) => item.id);
-    const question = { ...fixed, id: view.prefix + Mustache.render(node.question.id, context), text: Mustache.render(node.question.text, context), ...(allowed ? { allowed } : {}), ...(items ? { items } : {}) };
+    const question = {
+      ...fixed,
+      id: view.prefix + Mustache.render(node.question.id, context),
+      text: Mustache.render(node.question.text, context),
+      ...(fixed.default !== undefined ? { default: Mustache.render(fixed.default, context) } : {}),
+      ...(allowed ? { allowed } : {}),
+      ...(items ? { items } : {}),
+    };
     const answer = run.answers[question.id];
     if (answer === undefined) {
       this.askUser(run, { ...question, node: node.path }, node.askedBy ?? []);

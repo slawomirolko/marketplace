@@ -138,6 +138,11 @@
           "type": "string",
           "pattern": "^state\\.[a-zA-Z0-9_.-]+$",
           "description": "State path of a list of items with id, label, detail, checked and an optional upload, read when the question is asked. Their ids are the allowed answers unless allowed or allowedFrom is set."
+        },
+        "default": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Free-text questions only: the value the answer field starts with, which the person accepts as it is or edits before answering."
         }
       }
     },

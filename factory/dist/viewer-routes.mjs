@@ -17506,6 +17506,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			...fixed,
 			id: view.prefix + mustache.render(node.question.id, context),
 			text: mustache.render(node.question.text, context),
+			...fixed.default !== void 0 ? { default: mustache.render(fixed.default, context) } : {},
 			...allowed ? { allowed } : {},
 			...items ? { items } : {}
 		};
@@ -19314,7 +19315,8 @@ function createDataApi(options) {
 				text: run.pendingQuestion?.text ?? "",
 				allowed: run.pendingQuestion?.allowed ?? [],
 				multiple: run.pendingQuestion?.multiple === true,
-				items: run.pendingQuestion?.items ?? []
+				items: run.pendingQuestion?.items ?? [],
+				default: run.pendingQuestion?.default ?? null
 			}));
 		},
 		answer(runId, questionId, answer) {

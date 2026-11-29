@@ -143,14 +143,21 @@ example "0 commits behind and 3 commits ahead of origin/main".
    marketplace version, and is returned as a handoff: `push` (ids), `pushArtifacts` (names) and
    `pushArtifactsJson` (a JSON array for the workflow call).
 6. **Two-PR sync.** When `pushArtifacts` is not empty, the workflow calls
-   `olko-marketplace-skill-sync` with the project, the marketplace and those names. The sync opens
-   the marketplace PR first, bumps the version there; after that PR merges it installs the merged
-   version into the project and opens the local project PR with the local version bump. The merge
-   run does not write those project copies itself, and it does not use the light
-   `marketplace-upstream` watch for them. The workflow first has the
+   `olko-marketplace-skill-sync` with the project, the marketplace, those names and
+   `decide: auto`. The sync opens the marketplace PR first, bumps the version there; after that PR
+   merges it installs the merged version into the project and opens the local project PR with the
+   local version bump. The merge run does not write those project copies itself, and it does not
+   use the light `marketplace-upstream` watch for them. The workflow first has the
    `olko-worktree-lifecycle-manager` create a disposable worktree from `origin/main` and the sync
    works there, so the person's checkout may be on any branch and hold uncommitted changes. The
    worktree is left for the normal worktree lifecycle cleanup.
+
+   The selection in the merge is the order, so the handoff passes `decide: auto`: the sync publishes
+   every selected artifact as `adopt-minor`, creates a local-only artifact, and asks only about a
+   `conflict`. It never leaves an artifact out on its own and never moves one to the project adapter
+   by itself. It also skips the single test-suggestion question, so no tests are written in that
+   mode. A standalone `olko-marketplace-skill-sync` run keeps `decide: ask` and asks for every
+   difference.
 
 An empty merge ends as done with "Nothing to merge".
 

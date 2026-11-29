@@ -514,8 +514,11 @@ export interface PendingDecision {
   workflow: string;
   questionId: string;
   text: string;
+  /** Empty or missing on a free-text question, which the person answers in a text field. */
   allowed: string[];
   /** A multiple question is answered with `none` or the checked item ids joined by commas. */
   multiple?: boolean;
   items?: PendingItem[];
+  /** Free-text questions: the value the answer field starts with, accepted as it is or edited. */
+  default?: string | null;
 }
