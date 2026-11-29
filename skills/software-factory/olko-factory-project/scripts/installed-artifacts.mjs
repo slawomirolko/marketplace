@@ -41,6 +41,9 @@ const FENCE = "---\n";
 const OBJECT_ID = /^[0-9a-f]{40,64}$/;
 const NEWLINE_BYTE = 10;
 
+/** The harness of a marketplace source checkout: its own skills and agents under `skills/` and `agents/`, not installed copies. */
+export const SOURCE_HARNESS = "source";
+
 /** Where each harness keeps installed skills and agents, relative to the project root. */
 export const LOCATIONS = [
   { kind: "skill", harness: "agents", dir: ".agents/skills" },
@@ -670,7 +673,7 @@ export function compare(copy, versions, present, { truncated = false } = {}) {
     return { state: "removed", head, base: null, nearest: null };
   }
   const contents = copy.contents ?? new Map();
-  const needsVersionLine = copy.kind === "skill";
+  const needsVersionLine = copy.kind === "skill" && copy.harness !== SOURCE_HARNESS;
   const bodyOf = (map) => (map.size === 1 ? agentBody([...map.values()][0]) : null);
   const sameAgentBody = (version) => copy.kind === "agent" && bodyOf(contents) !== null && bodyOf(version.contents) !== null && bodyOf(contents) === bodyOf(version.contents);
   const exact = versions.findIndex((version) => (sameIgnoringVersion(contents, version.contents) || sameAgentBody(version)) && (!needsVersionLine || carriesVersion(contents, version.version)));
