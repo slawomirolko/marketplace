@@ -146,6 +146,12 @@ test("one adapter rule, one text normalization and one model line rule", () => {
   assert.equal(agentBody("---\nmodel: a\n---\nBody\n"), "Body\n", "the whole agent front matter is project layer");
 });
 
+test("a marketplace source skill keeps its version in the registry, not in SKILL.md", () => {
+  const version = { commit: "c1", date: "2026-01-01", version: "1.0.0", contents: new Map([["SKILL.md", "---\nname: sample\n---\nBody\n"]]), files: { "SKILL.md": "h" }, model: null };
+  const copy = { kind: "skill", harness: "source", contents: new Map([["SKILL.md", "---\nname: sample\n---\nBody\n"]]), files: { "SKILL.md": "h" }, adapter: false, model: null };
+  assert.equal(compare(copy, [version], true).state, "current", "the source copy is the version it lists");
+});
+
 test("an agent whose front matter differs beyond the model keeps its body in sync", () => {
   const version = { commit: "c1", date: "2026-01-01", version: "1.0.0", contents: new Map([["sample.md", "---\nmodel: provider/model-a\n---\nBody\n"]]), files: { "sample.md": "upstream" }, model: "model: provider/model-a" };
   const copy = (front) => ({ kind: "agent", contents: new Map([["sample.md", front + "Body\n"]]), files: { "sample.md": "local-" + front.length }, model: "model: provider/model-a", adapter: false });
