@@ -3,6 +3,24 @@ import { API, LIVE_REFRESH_MS, messageOf, postAction, requestJson } from "./api.
 import { ItemChoice } from "./ItemChoice.tsx";
 import type { PendingDecision } from "./types.ts";
 
+/** A free-text question: the answer field starts with the suggested value, which the person accepts or edits. */
+function FreeTextAnswer({ item, busy, onAnswer }: { item: PendingDecision; busy: boolean; onAnswer: (answer: string) => void }) {
+  const [text, setText] = useState(item.default ?? "");
+  return (
+    <div className="pending-free-text">
+      <textarea aria-label="Your answer" data-testid={`pending-text-${item.runId}`} value={text} rows={6} onChange={(event) => setText(event.target.value)} />
+      <div className="pending-actions">
+        <button type="button" data-testid={`pending-answer-${item.runId}`} disabled={busy || text.trim() === ""} onClick={() => onAnswer(text.trim())}>
+          Answer
+        </button>
+        <button type="button" className="link" disabled={busy || text === (item.default ?? "")} onClick={() => setText(item.default ?? "")}>
+          Restore the suggestion
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Questions of runs the viewer process owns (for example runs started by a watch), with one button per allowed answer. */
 export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => void }) {
   const [pending, setPending] = useState<PendingDecision[]>([]);
@@ -65,7 +83,7 @@ export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => 
             <pre className="question-text">{item.text}</pre>
             {item.multiple && item.items ? (
               <ItemChoice key={`${item.runId}:${item.questionId}`} items={item.items} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
-            ) : (
+            ) : item.allowed.length > 0 ? (
               <div className="pending-actions">
                 {item.allowed.map((choice) => (
                   <button key={choice} type="button" data-testid={`pending-answer-${item.runId}-${choice}`} disabled={busy === item.runId} onClick={() => void answer(item, choice)}>
@@ -73,6 +91,8 @@ export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => 
                   </button>
                 ))}
               </div>
+            ) : (
+              <FreeTextAnswer key={`${item.runId}:${item.questionId}`} item={item} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
             )}
           </li>
         ))}

@@ -76,6 +76,8 @@ export interface PendingDecision {
   allowed: string[];
   multiple: boolean;
   items: QuestionItem[];
+  /** Free-text questions: the value the answer field starts with. */
+  default: string | null;
 }
 
 export interface RunListItem {
@@ -360,6 +362,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
         allowed: run.pendingQuestion?.allowed ?? [],
         multiple: run.pendingQuestion?.multiple === true,
         items: run.pendingQuestion?.items ?? [],
+        default: run.pendingQuestion?.default ?? null,
       }));
     },
 

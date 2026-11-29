@@ -1,6 +1,6 @@
 name: olko-skill-sync-decide
-version: 0.4.0
-description: "Phase 3: one decision per non-identical artifact, one question per turn, each composed by grill-with-docs (the user question gate) from the complete decision table, the comparison evidence and the proposed bumps and versions, with the actions its classification allows; then one question for the accepted test suggestion ids across all artifacts, also composed by grill-with-docs, asked only when the advisor offered at least one id."
+version: 0.5.0
+description: "Phase 3: one decision per non-identical artifact, one question per turn, each composed by grill-with-docs (the user question gate) from the complete decision table, the comparison evidence and the proposed bumps and versions, with the actions its classification allows; then one question for the accepted test suggestion ids across all artifacts, also composed by grill-with-docs, asked only when the advisor offered at least one id. A conflict gets its own question: grill-with-docs names the real divergence and the answer is a text field that starts with a concrete proposed resolution. In `auto` mode the caller's selection publishes every artifact, so only conflicts are asked and the test question is skipped."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 3, user question gate, response language)"
 roles:
   grill: medium
@@ -14,6 +14,35 @@ nodes:
     op: list.next
     maxVisits: 200
     with: { over: rows.rows.decide }
+  - id: conflict-grill
+    description: "grill-with-docs reads both copies of one conflicting artifact, names the diverging parts and writes a concrete resolution as the suggested answer, in the user's response language; it asks nothing itself and changes no file."
+    kind: llm
+    role: grill
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{state.discover.discover.project}}", "{{state.resolve-path.resolve-path.path}}"]
+    maxVisits: 200
+    parse: { json: [question, suggestion] }
+    prompt: |
+      Compose the conflict question for exactly one artifact. Read both copies yourself; change no file and ask nothing.
+      Artifact {{state.decide-next.number}} of {{state.decide-next.total}}: {{state.decide-next.item.line}}
+      Local copy: {{state.discover.discover.compare}}
+      Verified comparison evidence for this artifact: {{state.compare}}
+      The local and the marketplace copy both have content the other lacks, so a token choice cannot resolve it.
+
+      `question`: a short statement of the real divergence (the parts only the local copy has and the parts only the marketplace copy has), then say that the text field below holds a proposed resolution that can be accepted as it is or edited.
+      `suggestion`: one concrete instruction that resolves the conflict in the marketplace copy: which base to take, which lines of the other side to keep, and what must stay out of the marketplace (project-only frontmatter such as model and external_directory). Write it so an agent can execute it without asking again.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{state.discover.discover.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      End with one ```json block: {"question": "<the question text>", "suggestion": "<the proposed resolution>"}
+  - id: conflict-question
+    description: "Puts the conflict question to the user as a text field that starts with the proposed resolution."
+    kind: interrupt
+    askedBy: conflict-grill
+    maxVisits: 200
+    question:
+      id: "q-sync-{{state.decide-next.index}}"
+      text: "{{state.conflict-grill.conflict-grill.question}}"
+      default: "{{state.conflict-grill.conflict-grill.suggestion}}"
   - id: decide-grill
     description: "grill-with-docs composes the decision question for this one artifact from the complete decision table, the comparison evidence and the proposed bump and version, in the user's response language; it asks nothing itself and changes no file."
     kind: llm
@@ -74,8 +103,11 @@ nodes:
     op: builtin.stop
     with: { reason: "grill-with-docs cannot be loaded: the sync stopped in phase 3 without asking the user for decisions; nothing was changed." }
 edges:
-  - { from: decide-next, to: decide-grill, when: "decide-next.done == false", description: "a non-identical artifact is left: grill-with-docs composes its question" }
-  - { from: decide-next, to: tests-grill, when: "decide-next.done == true && rows.rows.testIds > 0", description: "all decided and the advisor offered suggestion ids: grill-with-docs composes the one test question" }
+  - { from: decide-next, to: conflict-grill, when: 'decide-next.done == false && decide-next.item.classification == "conflict"', description: "the artifact conflicts: grill-with-docs shows the divergence and proposes a resolution in a text field" }
+  - { from: conflict-grill, to: conflict-question, description: "the conflict question with its suggested resolution is ready" }
+  - { from: conflict-question, to: decide-next }
+  - { from: decide-next, to: decide-grill, when: 'decide-next.done == false && decide-next.item.classification != "conflict"', description: "a non-identical artifact is left: grill-with-docs composes its question" }
+  - { from: decide-next, to: tests-grill, when: 'decide-next.done == true && rows.rows.testIds > 0 && input.decide != "auto"', description: "all decided and the advisor offered suggestion ids: grill-with-docs composes the one test question" }
   - { from: decide-next, to: END, when: "decide-next.done == true", description: "all decided and no suggestion id was offered: no test question; the plan reads an unanswered q-tests as none" }
   - { from: decide-grill, to: grill-blocked-decide, when: 'decide-grill.decide-grill == "blocker | grill-with-docs cannot be loaded"', description: "grill-with-docs could not be loaded: stop" }
   - { from: decide-grill, to: decide, description: "grill-with-docs composed the question: put it to the user" }

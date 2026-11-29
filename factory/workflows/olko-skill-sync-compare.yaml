@@ -1,6 +1,6 @@
 name: olko-skill-sync-compare
-version: 0.4.0
-description: "Phase 2: the sync manager discovers local skills and agents, the adapter versions every skill locally, the manager checks the versions, one comparator per artifact compares it with its marketplace copy in parallel, then one test coverage advisor per artifact suggests missing tests in parallel, and the manager builds the decision table with a tests column."
+version: 0.5.0
+description: "Phase 2: the sync manager discovers local skills and agents, the adapter versions every skill locally, the manager checks the versions, one comparator per artifact compares it with its marketplace copy in parallel, then one test coverage advisor per artifact suggests missing tests in parallel, and the manager builds the decision table with a tests column. In `auto` mode the table marks every selected row as adopted and only conflicts are asked."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 2 and phase 3 table)"
 roles:
   sync: medium
@@ -126,9 +126,15 @@ nodes:
       {{value}}
       {{/each.state.tests}}
 
+      Decision mode: {{input.decide}} (`auto` means the caller already holds the person's selection for these artifacts; anything else is `ask`).
       For each artifact derive the proposed version: for `local-only` the candidate version of your instructions (the skill's declared SemVer; for an agent its local manifest version, or `1.0.0`), otherwise the comparator's next version.
       Allowed decisions, exactly these strings: `local-only` -> create, reject, leave. `adapter-candidate` -> move-to-adapter, adopt-patch, adopt-minor, adopt-major, revert-local, leave. Every other non-identical classification -> adopt-patch, adopt-minor, adopt-major, revert-local, leave. `identical` -> none.
-      `decide` holds the non-identical rows in table order; give the n-th of them (from 0) the question `q-sync-<n>`.
+      In `auto` mode the caller's selection is the order and it is always the same: publish every selected artifact.
+      - every non-identical row that is not `local-only` and not `conflict` is decided `adopt-minor`, no question;
+      - a `local-only` row is decided `create`, no question;
+      - `decide` holds only `conflict` rows.
+      In `ask` mode `decide` holds every non-identical row.
+      `decide` keeps table order and its rows carry the question: the n-th of them (from 0) gets `q-sync-<n>`.
       Read each advisor report yourself: take every suggestion id, severity, status, scenario and target file from its JSON block, or from its text when the block is missing. A report you cannot read counts as no suggestions; say so in `tests` for that artifact.
       Tests column: the advisor's gap counts of the artifact as `<high>/<medium>/<low>` (number of suggestions per severity; `0/0/0` when it has none or the advisor gave no report).
       `tests` holds the advisor tables to show below the table: per artifact, one line per suggestion (id, principle, status, severity, scenario, target file). `testIds` lists every suggestion id across all artifacts, identical artifacts included.
