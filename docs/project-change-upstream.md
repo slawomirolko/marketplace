@@ -15,6 +15,7 @@ after a person says so. A person always merges or closes the PR.
 | `olko-marketplace-upstream` (agent and skill) | `stage`, `optimize` and `publish` steps, plus `resolve` for a merge. Draft PRs only; deny rules for merge, ready, reviewers and `gh api`. |
 | Factory watch `marketplace-upstream` | Every 10 minutes, per known project with a lock, runs `status`. A change whose hash is the same in two checks starts one `olko-marketplace-upstream` run. |
 | `scripts/olko-marketplace-merge.mjs` and workflow `olko-marketplace-merge` | Brings marketplace updates into a project, see [Merge updates](#merge-updates). |
+| `scripts/merge-detail-evaluator.mjs` | Checks the five-part detail of every merge row: the labels and order, the sentence counts and the required facts. |
 | Factory viewer | Shows "Waiting for your decision" with `ok` / `no` for runs the viewer process owns. |
 
 ## Script ownership
@@ -43,7 +44,14 @@ owned by the marketplace checkout and kept in its root `scripts/` folder. They a
 ## Merge updates
 
 Use this flow to bring marketplace updates into one project. It covers every installed copy that
-is `outdated` and every `modified` copy whose marketplace source moved on after its base. When the
+is `outdated`, every `modified` copy whose marketplace source moved on after its base, every
+`modified` copy whose content matches the marketplace HEAD but lacks the bookkeeping `version:`
+line (`alignable`: applying the row writes the HEAD copy plus the registry version line), every
+`modified` copy with a local change (a push row: applying it hands the artifact to the two-PR
+sync, which writes nothing in the project now), and every `missing` artifact an installed copy
+requires (applying the row installs the HEAD copy). A `local-only` copy has no marketplace
+counterpart, so it is not a difference and never gets a row.
+When the
 project is a marketplace source checkout, it also synchronizes the checkout with its remote (see
 [Marketplace source checkout](#marketplace-source-checkout)). The steps run in the factory workflow `olko-marketplace-merge` (input `project` or `projectId`, and
 `marketplace`), and a person makes every decision.
@@ -55,7 +63,11 @@ button: **Check status** before the project has a status, **Re-check status** af
 is enabled when the latest status has either:
 
 - an installed skill or agent in state `outdated`, or
-- an installed skill or agent in state `modified` where the marketplace moved on after its base, or
+- an installed skill or agent in state `modified`: the marketplace moved on after its base, the
+  content matches the marketplace HEAD but the bookkeeping `version:` line is missing
+  (`alignable`), or the copy holds a local change with no newer marketplace version (a push row),
+  or
+- a `missing` skill or agent that an installed copy requires, or
 - in a marketplace source checkout, commits behind its remote branch (the status reports
   `behind` and `ahead` against the branch it tracks, else the origin default branch, whatever
   files the commits touch), or a `modified`, `local-only` or `unknown-base` skill or agent, or a
@@ -67,43 +79,78 @@ example "0 commits behind and 3 commits ahead of origin/main".
 ### Steps
 
 1. **Prepare.** `node scripts/olko-marketplace-merge.mjs prepare` merges the base, the local copy
-   (adapter excluded) and the upstream text with `git merge-file`. The result goes into a new
-   work folder, `<factory home>/merges/<run id>` (`FACTORY_HOME_DIR` or `~/.skill-factory`). The
-   plan goes next to it, `<factory home>/merges/<run id>.plan.json`, outside the folder the agent
-   may edit; the work folder holds only a copy of it for the agent. The plan records a hash of
-   each project copy and of each proposed file. Nothing is written to the project or the
-   marketplace.
-2. **Resolve.** The agent `olko-marketplace-upstream` runs its `resolve` step. It reads and edits
+   (adapter excluded) and the upstream text with `git merge-file`. The front matter `version:`
+   line is bookkeeping, not content: the merge ignores it when comparing and writes the version
+   from `registry.json` or the agent manifest, adding it to a skill that lacks it. An
+   `alignable` row (content matches HEAD, the version line is missing) takes the HEAD copy and
+   the registry version line. A `missing` row takes the HEAD copy for installation. A `modified`
+   copy with a local change becomes a push row: its proposed copy is the local change, so applying
+   it writes nothing; it hands the artifact to the two-PR sync. The result
+   goes into a new work folder, `<factory home>/merges/<run id>` (`FACTORY_HOME_DIR` or
+   `~/.skill-factory`). The plan goes next to it,
+   `<factory home>/merges/<run id>.plan.json`, outside the folder the agent may edit; the work
+   folder holds only a copy of it for the agent. The plan records a hash of each project copy and
+   of each proposed file. Nothing is written to the project or the marketplace.
+2. **Resolve.** When there is a conflict or an update row with a local content change, the agent
+   `olko-marketplace-upstream` runs its `resolve` step. It reads and edits
    files only inside the work folder, with the read and edit tools and no shell (the step sets
    `isolate: true`). It keeps newer upstream text where the hunks allow it, and writes
    `<item>/resolution.json` with a reason for each hunk and a classification of each local change
-   as portable or project-specific.
+   as portable or project-specific. A push row is skipped here: the two-PR sync classifies it
+   before it opens the marketplace PR.
 3. **Summary.** The `summary` subcommand reads the plan and builds one row per artifact: kind,
-   name, state, versions, files merged cleanly, conflicts with the reasons and the resolution
-   diff, and what would go upstream.
+   name, state, versions and a five-part detail in this order:
+   - `Local change:` 2-3 sentences on what the project copy changes from its base;
+   - `Remote change:` 2-3 sentences on what the marketplace remote changes;
+   - `Differences:` 5-6 sentences on the exact files and merge results, with the conflict reasons
+     and diff lines as indented evidence;
+   - `Recommendation:` one sentence on how to proceed;
+   - `Risk:` exactly two sentences on what is lost or gained, always last.
+
+   The `merge-detail-evaluator` checks the labels, the order, the sentence counts and the
+   required facts. A row whose detail fails is unchecked and `summary` reports `detailOk: false`
+   with `detailErrors`; `evaluate --plan <file>` runs the same evaluator over the whole plan. A
+   push row also carries `upload: true`, which the viewer draws as an upload mark; an update row
+   with a local change carries it too.
 4. **Decide.** The viewer asks one question with one checkbox per artifact. Choose **Apply
-   selected** or **Apply none**. A row starts unchecked when:
+   selected** or **Apply none**. A push row always starts unchecked: pushing is your choice. Any
+   other row starts unchecked when:
+   - its five-part detail fails the evaluator;
    - it has a version conflict: its content differs from the version it is compared with while
      the version is the same ("Version conflict: same version <v>, different content": the copy
      and its base, or the copy and the marketplace), or both sides changed the version to
-     different values ("Version conflict: local <a>, marketplace <b>"). Versions come from the
-     registry or agent manifest first, else the front matter (a workflow: its YAML `version`);
+     different values ("Version conflict: local <a>, marketplace <b>"). Content is compared
+     without the bookkeeping `version:` line. Versions come from the registry or agent manifest
+     first, else the front matter (a workflow: its YAML `version`);
    - its base is guessed (the project lock does not record which marketplace version the copy
-     came from);
+     came from, and the copy differs from the nearest version by more than the version line);
    - a resolved hunk is marked unsure;
-   - a modified artifact has no upstream classification;
+   - an update artifact with a local content change has no upstream classification;
    - a conflict is unresolved (markers remain) or unexplained (no `resolution.json` hunk names
      the file);
    - a proposed file changed outside the conflicts, or the work folder holds a file that is not
-     in the plan (`resolution.json` aside).
+     in the plan (`resolution.json` aside);
+   - for a `missing` row, the target path already exists (it was installed after prepare).
 5. **Apply.** `apply` takes the project and the marketplace from the run input and the plan from
    next to the work folder. It checks every selected artifact first and writes nothing when one
    of them still holds conflict markers, has an unexplained conflict, has a proposed file that
    changed outside the conflicts or a file not in the plan, or has a project copy that changed
    after prepare; the error names each artifact and why. Otherwise it writes every selected
-   artifact (adapter files untouched; only changed files are written, CRLF files keep CRLF and
-   files keep their mode), then records the new base and the approved content hash in
-   `.agents/marketplace.lock.json`. A project without that file gets one.
+   update (adapter files untouched; only changed files are written, CRLF files keep CRLF and
+   files keep their mode) and installs every selected `missing` artifact. It records the new base
+   and the approved content hash in `.agents/marketplace.lock.json` only for artifacts without a
+   local change. A selected row with a local change is written when it also takes a newer
+   marketplace version, and is returned as a handoff: `push` (ids), `pushArtifacts` (names) and
+   `pushArtifactsJson` (a JSON array for the workflow call).
+6. **Two-PR sync.** When `pushArtifacts` is not empty, the workflow calls
+   `olko-marketplace-skill-sync` with the project, the marketplace and those names. The sync opens
+   the marketplace PR first, bumps the version there; after that PR merges it installs the merged
+   version into the project and opens the local project PR with the local version bump. The merge
+   run does not write those project copies itself, and it does not use the light
+   `marketplace-upstream` watch for them. The workflow first has the
+   `olko-worktree-lifecycle-manager` create a disposable worktree from `origin/main` and the sync
+   works there, so the person's checkout may be on any branch and hold uncommitted changes. The
+   worktree is left for the normal worktree lifecycle cleanup.
 
 An empty merge ends as done with "Nothing to merge".
 
@@ -147,23 +194,29 @@ resolve step, so a run with only these rows goes from prepare to the question.
 
 ### After apply
 
-Apply is also the approval for the upstream draft PRs. The `marketplace-upstream` watch picks
-up the applied changes after its two stable checks, about 20 minutes, and starts
-`olko-marketplace-upstream`. Its first step runs `olko-marketplace-lock.mjs approved`: the run
-skips its question only when the lock records this exact content as approved and the installed
-copy still holds it. The run input alone never skips the question.
+Every selected row with a local change is handed to `olko-marketplace-skill-sync`, the two-PR
+sync. The merge itself writes nothing for those rows.
 
-- The sanitize gate still runs. It checks the whole staged commit, the commit message, the PR
-  title and the PR body.
-- PRs stay drafts. A person merges or closes each one.
+- The sync opens the marketplace PR first and bumps the version there (a skill in `SKILL.md` and
+  `registry.json`, an agent in `agents/opencode/index.json`).
+- After that PR merges, the sync installs the merged version into the project and opens the
+  local project PR with the local version bump and the project-specific parts. That is the second
+  repository PR the user asked for.
+- The sync asks its own decisions (one per artifact) and may offer to merge the marketplace PR.
+  A person still merges or closes each PR.
+- The light `marketplace-upstream` watch is not used for merge handoffs. It remains the flow for
+  a local change that a person approves outside Merge updates.
 
 ### What to check
 
-- Each row: its base, its resolution reasons and its classification.
-- Unchecked rows: they stay out of the project until someone checks them and applies again.
-- The project's `git status` after apply: only the selected artifacts and the lock change. In a
-  source checkout a pull moves the branch to the commits shown, and a publish row changes nothing
-  in the checkout.
+- Each row: its base, its resolution reasons and its classification. A row with a local change
+  shows the upload mark and says that checking it hands the artifact to the two-PR sync.
+- Unchecked rows: they stay out of the project until someone checks them and applies again. A
+  handoff row writes nothing even when checked, so it never changes the project copy.
+- The project's `git status` after apply: selected updates, installed missing artifacts, and the
+  lock for artifacts without a local change. A handoff row writes nothing unless it also takes a
+  newer marketplace version. In a source checkout a pull moves the branch to the commits shown,
+  and a publish row changes nothing in the checkout.
 
 ## Installed-artifact model
 

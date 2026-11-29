@@ -201,7 +201,7 @@ export function classify(artifact, versions, present, { truncated = false } = {}
     const unknownBase = { state: "unknown-base", installed: null, ...atHead, nearestVersion: nearest.version.version, nearestCommit: short(nearest.version), files: nearest.diff };
     return result.baseOlderThanDepth ? { ...unknownBase, baseOlderThanDepth: true } : unknownBase;
   }
-  return { state: "modified", installed: base.version, installedCommit: short(base), ...atHead, base: base.commit, upstreamMoved: base.commit !== head.commit, files: nearest.diff };
+  return { state: "modified", installed: base.version, installedCommit: short(base), ...atHead, base: base.commit, upstreamMoved: base.commit !== head.commit, ...(result.alignable ? { alignable: true } : {}), ...(result.baseClose ? { baseClose: true } : {}), files: nearest.diff };
 }
 
 /** Factory workflows that run an artifact: as a node agent or skill, or as a named source. */

@@ -30,6 +30,8 @@ const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const BLOB_MAX_BUFFER = 256 * 1024 * 1024;
 const SKILL_FILE = "SKILL.md";
 const ADAPTER_FILE = "project.md";
+/** The install record the OpenSkills CLI writes into each installed skill folder; it belongs to the project, not the marketplace. */
+const INSTALL_RECORD_FILE = ".openskills.json";
 const NAME_SLOT = "{name}";
 const ANY_FOLDER = "*";
 const PLUGINS_FOLDER = "plugins";
@@ -70,11 +72,12 @@ export function git(cwd, ...args) {
 
 /**
  * True for a file inside an installed skill folder that belongs to the project, not to the marketplace:
- * `project.md` at the skill root and any `*.local.*` file. See docs/skill-adaptation-contract.md.
+ * `project.md` at the skill root, any `*.local.*` file, and the OpenSkills install record
+ * `.openskills.json` at the skill root. See docs/skill-adaptation-contract.md.
  */
 export function isAdapterFile(relativePath) {
   const name = relativePath.split("/").pop();
-  return relativePath === ADAPTER_FILE || /\.local\./.test(name);
+  return relativePath === ADAPTER_FILE || relativePath === INSTALL_RECORD_FILE || /\.local\./.test(name);
 }
 
 /** Line endings made the same: CRLF and lone CR become LF. */
@@ -104,6 +107,53 @@ export function stripModelLine(text) {
 /** The text a marketplace copy and a project copy are compared on: normalized, and without the model line for agents. */
 export function portableText(kind, text) {
   return kind === "agent" ? stripModelLine(text) : normalizeText(text);
+}
+
+/**
+ * The text without the front matter `version:` lines. The version is bookkeeping mirrored from the registry or
+ * manifest; a copy that differs only there is bookkeeping, not artifact content.
+ */
+export function withoutVersionLine(text) {
+  const body = normalizeText(text);
+  const end = frontMatterEnd(body);
+  if (end < 0) {
+    return body;
+  }
+  const front = body.slice(FENCE.length, end).split("\n").filter((line) => !/^version:/.test(line)).join("\n");
+  return `${FENCE}${front}${body.slice(end)}`;
+}
+
+/** True for a file whose front matter holds the artifact version: a skill's `SKILL.md` or an agent's one Markdown file. */
+function holdsVersionLine(name) {
+  return name === SKILL_FILE || (!name.includes("/") && name.endsWith(".md"));
+}
+
+/** True when two portable copies hold the same files and texts once the bookkeeping `version:` lines are ignored. */
+export function sameIgnoringVersion(left, right) {
+  return left.size === right.size && [...left].every(([name, text]) => right.has(name) && (holdsVersionLine(name) ? withoutVersionLine(text) === withoutVersionLine(right.get(name)) : text === right.get(name)));
+}
+
+/** The text that carries the artifact version: a skill's `SKILL.md` or an agent's one Markdown file. */
+function versionTextOf(contents) {
+  const skill = contents.get(SKILL_FILE);
+  if (skill !== undefined) {
+    return skill;
+  }
+  for (const [name, text] of contents) {
+    if (holdsVersionLine(name)) {
+      return text;
+    }
+  }
+  return null;
+}
+
+/** True when a copy carries a front matter `version:` line; true when the marketplace names no version. */
+export function carriesVersion(contents, version) {
+  if (!version) {
+    return true;
+  }
+  const text = versionTextOf(contents);
+  return text !== null && frontMatter(text).version !== null;
 }
 
 /** The `model:` line of the front matter, or null without one. */
@@ -608,7 +658,9 @@ export function compare(copy, versions, present, { truncated = false } = {}) {
   if (!present) {
     return { state: "removed", head, base: null, nearest: null };
   }
-  const exact = versions.findIndex((version) => differingFiles(copy.files, version.files).length === 0);
+  const contents = copy.contents ?? new Map();
+  const needsVersionLine = copy.kind === "skill";
+  const exact = versions.findIndex((version) => sameIgnoringVersion(contents, version.contents) && (!needsVersionLine || carriesVersion(contents, version.version)));
   if (exact === 0) {
     const adapted = copy.adapter || (copy.kind === "agent" && copy.model !== head.model);
     return { state: adapted ? "adapted" : "current", head, base: head, nearest: null };
@@ -621,8 +673,11 @@ export function compare(copy, versions, present, { truncated = false } = {}) {
     return { state: "unknown-base", head, base: null, nearest, baseOlderThanDepth: true };
   }
   const shared = Object.keys(copy.files).some((file) => copy.files[file] === nearest.version.files[file]);
-  if (!shared) {
+  const copyLines = [...(copy.contents ?? new Map()).values()].reduce((sum, text) => sum + text.split("\n").length, 0);
+  const similarSingleFile = Object.keys(copy.files).length === 1 && copyLines > 0 && nearest.lines < copyLines;
+  if (!shared && !similarSingleFile) {
     return { state: "unknown-base", head, base: null, nearest };
   }
-  return { state: "modified", head, base: nearest.version, nearest };
+  const alignable = nearest.version.commit === head.commit && sameIgnoringVersion(contents, head.contents);
+  return { state: "modified", head, base: nearest.version, nearest, alignable, baseClose: similarSingleFile };
 }

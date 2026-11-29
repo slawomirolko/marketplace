@@ -275,10 +275,11 @@ function localVersion(project, spec) {
 
 /**
  * The version conflict of a row, or null: the same version on both sides of a content change (the local copy and the
- * version it came from, or the local copy and the marketplace), or both sides bumping the version to different values.
+ * version it came from, or the local copy and the marketplace), or a local content change and both sides bumping the
+ * version to different values. A copy that differs only by the bookkeeping `version:` line does not conflict.
  */
 export function versionConflict({ local, base, upstream, differsFromBase, differsFromUpstream }) {
-  if (local && base && upstream && local !== base && upstream !== base && local !== upstream) {
+  if (differsFromBase && local && base && upstream && local !== base && upstream !== base && local !== upstream) {
     return `Version conflict: local ${local}, marketplace ${upstream}`;
   }
   if (local && ((differsFromBase && local === base) || (differsFromUpstream && local === upstream))) {
@@ -447,6 +448,7 @@ export function sourceRow(project, item) {
     label: `${item.kind} ${item.name} (${item.state}): draft PR from ${item.branch}`,
     detail: [...refused, ...conflict, ...unsure, `Draft PR against ${item.remoteRef ?? "the remote default branch"} after the sanitize gate passes. Files:`, ...fileLines(item)].join("\n"),
     checked: refusals.length === 0 && conflict.length === 0 && unsure.length === 0,
+    upload: true,
   };
 }
 

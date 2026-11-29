@@ -204,6 +204,20 @@ test("AC1: lock init finds the installed base version in marketplace history", (
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, ".agents", "marketplace.lock.json"), "utf8")), lockFile);
 });
 
+test("AC1: a copy that lacks the version line is aligned on the known HEAD base", () => {
+  const market = fixtureMarketplace();
+  const { root } = fixtureProject({
+    "SKILL.md": skillV11["SKILL.md"].replace("version: 1.1.0\n", ""),
+    "workflow.md": skillV11["workflow.md"],
+  });
+  const entry = json(lock(root, market.root, "init"))["skill:sample-skill"];
+  assert.equal(entry.state, "modified");
+  assert.equal(entry.version, "1.1.0");
+  assert.equal(entry.sourceCommit, market.v11);
+  assert.equal(entry.baseGuessed, undefined, "the HEAD base is known, not guessed");
+  assert.equal(entry.base, undefined);
+});
+
 test("AC1: a copy that matches no version but shares files with one is modified on a guessed base", () => {
   const market = fixtureMarketplace();
   const { root } = fixtureProject({ ...skillV1, "workflow.md": "# Workflow\n\nEdited before any lock existed.\n" });

@@ -16,7 +16,7 @@
  *   node scripts/olko-marketplace-lock.mjs init   --project <dir> --marketplace <dir> [--depth <n>] [--json]
  *   node scripts/olko-marketplace-lock.mjs status --project <dir> --marketplace <dir> [--depth <n>] [--json]
  *   node scripts/olko-marketplace-lock.mjs record --project <dir> --artifact <skill:x|agent:x>
- *        (--pending-pr <n> --content-hash <sha256> | --clear-pending | --rejected <sha256>
+ *        (--pending-pr <n> --content-hash <sha256> | --clear-pending | --clear-approved | --rejected <sha256>
  *        | --marketplace <dir> --base-commit <sha> [--approved <sha256>] | --approved <sha256>) [--json]
  *   node scripts/olko-marketplace-lock.mjs approved --project <dir> --artifact <skill:x|agent:x> --content-hash <sha256> [--json]
  */
@@ -138,6 +138,9 @@ function lockEntry(marketplace, artifact, depth) {
   const result = compare(copy, versions, true, { truncated });
   const common = { kind: copy.kind, source, location: copy.location, state: result.state };
   const tracking = { pending: null, rejected: [] };
+  if (result.state === "modified" && result.alignable) {
+    return { ...common, version: result.head.version, sourceCommit: result.head.commit, hash: copy.contentHash, files: copy.files, ...tracking };
+  }
   if (result.state === "modified") {
     const base = result.base;
     return { ...common, version: base.version, sourceCommit: base.commit, baseGuessed: true, hash: base.contentHash, files: base.files, ...tracking };
@@ -352,6 +355,9 @@ export function record(project, artifact, options) {
   if (options.clearPending) {
     entry.pending = null;
   }
+  if (options.clearApproved) {
+    delete entry.approved;
+  }
   if (options.pendingPr) {
     if (!BARE_HASH.test(options.contentHash ?? "")) {
       throw new Error("--pending-pr needs --content-hash <sha256>");
@@ -407,7 +413,7 @@ export function approved(project, artifact, contentHash) {
 
 const FLAGS = {
   values: { "--project": "project", "--marketplace": "marketplace", "--artifact": "artifact", "--pending-pr": "pendingPr", "--content-hash": "contentHash", "--rejected": "rejected", "--base-commit": "baseCommit", "--approved": "approved", "--depth": "depth" },
-  switches: { "--json": "json", "--clear-pending": "clearPending" },
+  switches: { "--json": "json", "--clear-pending": "clearPending", "--clear-approved": "clearApproved" },
 };
 
 function parseArgs(argv) {

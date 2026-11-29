@@ -24,6 +24,26 @@ class DOMMatrixReadOnlyStub {
   }
 }
 
+/** Node's jsdom can come without the Web Storage API; the viewer reads and writes its preferences there. */
+if (!window.localStorage) {
+  const values = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => [...values.keys()][index] ?? null,
+    removeItem: (key) => {
+      values.delete(key);
+    },
+    setItem: (key, value) => {
+      values.set(key, String(value));
+    },
+  };
+  Object.defineProperty(window, "localStorage", { configurable: true, value: storage });
+}
+
 globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
 globalThis.DOMMatrixReadOnly = DOMMatrixReadOnlyStub as unknown as typeof DOMMatrixReadOnly;
 Object.defineProperties(HTMLElement.prototype, {
@@ -35,7 +55,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: recordUnhandledRequest }));
 afterEach(() => {
   cleanup();
   server.resetHandlers();
-  window.localStorage.clear();
+  window.localStorage?.clear();
   window.history.replaceState(null, "", "/");
   const unhandled = resetNetwork();
   if (unhandled.length > 0) {

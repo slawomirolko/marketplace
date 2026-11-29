@@ -236,20 +236,137 @@ test("identical copies give one item with two locations; different copies give o
   assert.notEqual(itemOf(apart, `skill:sample-skill@${SKILL_DIR}`).dir, itemOf(apart, "skill:sample-skill@.claude/skills/sample-skill").dir);
 });
 
-test("unknown-base, current, modified without upstream move and a detached source checkout give no rows", () => {
+test("unknown-base and current copies give no rows; a modified copy without a newer version gives an opt-in push row", () => {
   const f = fixture();
   write(f.project, ".agents/skills/sample-other/SKILL.md", "---\nname: sample-other\n---\ntotally different\n");
   write(f.project, AGENT_FILE, AGENT_V2);
   write(f.project, `${SKILL_DIR}/SKILL.md`, skillFile("1.1.0", "step one\nstep two\nlocal edit"));
   write(f.project, `${SKILL_DIR}/workflow.md`, WORKFLOW_V1);
-  assert.deepEqual(run(f).items, []);
+  const plan = run(f);
+  assert.deepEqual(plan.ids.filter((id) => id === "agent:sample-agent"), [], "a current copy is not a row");
+  assert.deepEqual(plan.ids.filter((id) => id === "skill:sample-skill"), ["skill:sample-skill"]);
+  const push = itemOf(plan, "skill:sample-other");
+  assert.equal(push.state, "modified");
+  assert.equal(push.action, "upstream");
+  assert.equal(push.localChange, true);
+  assert.equal(itemOf(plan, "skill:sample-skill").action, "upstream");
+  assert.equal(plan.localChanges, 0, "an opt-in push row needs no resolve classification");
+  assert.equal(plan.upstream, 2, "both local-edit copies are push rows once a close base is known");
 
   const checkout = path.join(f.root, "checkout");
   git(f.root, "clone", "-q", f.market, checkout);
   git(checkout, "checkout", "-q", f.v1);
   write(checkout, "registry.json", `{"skills":[]}\n`);
-  const plan = prepare({ project: checkout, marketplace: f.market, out: path.join(f.root, "out-source"), fetch: false });
-  assert.deepEqual(plan.items, []);
+  const source = prepare({ project: checkout, marketplace: f.market, out: path.join(f.root, "out-source"), fetch: false });
+  assert.deepEqual(source.items, []);
+});
+
+test("a close single-file agent keeps its base and starts checked after the resolve classification", () => {
+  const f = fixture();
+  write(f.project, AGENT_FILE, agentFile("provider/a", "line one\nline TWO\nline three"));
+  const item = itemOf(run(f), "agent:sample-agent");
+  assert.equal(item.state, "modified");
+  assert.equal(item.baseGuessed, false, "a close single file gives a known base");
+  assert.equal(item.versionConflict, null);
+  assert.match(read(item.dir, "sample-agent.md"), /^line TWO$/m);
+  assert.match(read(item.dir, "sample-agent.md"), /^line four$/m);
+  write(item.dir, "resolution.json", JSON.stringify({ hunks: [], upstream: { portable: ["line two: project wording"], adapter: [] } }));
+  const row = summaryItem(f, "agent:sample-agent");
+  assert.equal(row.checked, true);
+  assert.equal(row.upload, true, "a modified agent with a local change is pushable");
+});
+
+test("a local agent change with no newer marketplace version is an opt-in push row and apply approves it without rewriting the copy", () => {
+  const f = fixture({ changeV2: (dir) => write(dir, "skills/demo/sample-skill/SKILL.md", skillFile("1.1.0", "step one\nstep two")) });
+  write(f.project, AGENT_FILE, agentFile("provider/project", "line one\nline two\nline three\nlocal note"));
+  const plan = run(f);
+  const item = itemOf(plan, "agent:sample-agent");
+  assert.equal(item.state, "modified");
+  assert.equal(item.action, "upstream");
+  assert.equal(item.localChange, true);
+  assert.equal(item.baseGuessed, false);
+  assert.equal(plan.upstream, 1);
+  assert.equal(plan.localChanges, 0, "a push row does not start the resolve step");
+  const row = summaryItem(f, "agent:sample-agent");
+  assert.equal(row.checked, false, "pushing is opt-in");
+  assert.equal(row.upload, true);
+  assert.match(row.detail, /two-PR sync/);
+  assert.equal(row.detailEvaluation.ok, true, row.detailEvaluation.errors.join("; "));
+  const before = read(f.project, AGENT_FILE);
+  const result = applyRun(f, ["agent:sample-agent"]);
+  assert.deepEqual(brief(result), { applied: [], skipped: [], upstream: [], push: ["agent:sample-agent"] });
+  assert.deepEqual(result.pushArtifacts, ["sample-agent"]);
+  assert.deepEqual(result.items, [{ id: "agent:sample-agent", result: "handed off to the two-PR sync", upstream: false, push: true }]);
+  assert.equal(read(f.project, AGENT_FILE), before, "the local copy is not rewritten");
+  assert.equal(fs.existsSync(path.join(f.project, ".agents/marketplace.lock.json")), false, "the merge writes no approval for a handoff");
+});
+
+test("a handoff clears an approval the light upstream watch could still act on", () => {
+  const f = fixture({ changeV2: (dir) => write(dir, "skills/demo/sample-skill/SKILL.md", skillFile("1.1.0", "step one\nstep two")) });
+  write(f.project, AGENT_FILE, agentFile("provider/project", "line one\nline two\nline three\nlocal note"));
+  write(f.project, ".agents/marketplace.lock.json", JSON.stringify({
+    schemaVersion: 1,
+    "agent:sample-agent": { kind: "agent", source: "agents/opencode/sample-agent.md", location: AGENT_FILE, sourceCommit: f.v2, approved: "a".repeat(64) },
+  }));
+  run(f);
+  const result = applyRun(f, ["agent:sample-agent"]);
+  assert.deepEqual(result.push, ["agent:sample-agent"]);
+  assert.equal(lockEntry(f, "agent:sample-agent").approved, undefined);
+});
+
+test("the merge adds the registry version line to the result even when the marketplace file lacks it", () => {
+  const f = fixture({
+    changeV2: (dir) => {
+      write(dir, "skills/demo/sample-skill/SKILL.md", skillFile("1.1.0", "step one\nstep two").replace("version: 1.1.0\n", ""));
+      write(dir, "registry.json", JSON.stringify({ skills: [{ name: "sample-skill", category: "demo", version: "1.1.0" }] }));
+    },
+  });
+  installV1Skill(f);
+  const item = itemOf(run(f), "skill:sample-skill");
+  assert.equal(item.versionConflict, null);
+  assert.match(read(item.dir, "SKILL.md"), /^version: 1\.1\.0$/m, "the registry version line is written although HEAD omits it");
+  write(item.dir, "resolution.json", JSON.stringify({ hunks: [], upstream: { portable: [], adapter: [] } }));
+  assert.equal(summaryItem(f).checked, true);
+});
+
+test("a modified copy that lacks the version line is aligned to the marketplace HEAD and checked", () => {
+  const f = fixture({ changeV2: (dir) => write(dir, "agents/opencode/sample-agent.md", AGENT_V2) });
+  write(f.project, `${SKILL_DIR}/SKILL.md`, "---\nname: sample-skill\ndescription: x\n---\n# Sample\nstep one\n");
+  write(f.project, `${SKILL_DIR}/workflow.md`, WORKFLOW_V1);
+  const plan = run(f);
+  const item = itemOf(plan, "skill:sample-skill");
+  assert.equal(item.state, "modified");
+  assert.equal(item.align, true);
+  assert.equal(item.baseGuessed, false);
+  assert.equal(item.versionConflict, null);
+  assert.deepEqual(item.files, [{ path: "SKILL.md", result: "clean" }]);
+  assert.equal(read(item.dir, "SKILL.md"), skillFile("1.0.0", "step one"), "the proposed copy is the marketplace HEAD");
+  write(item.dir, "resolution.json", JSON.stringify({ hunks: [], upstream: { portable: [], adapter: ["SKILL.md: version line"] } }));
+  const row = summaryItem(f);
+  assert.equal(row.checked, true);
+  assert.match(row.detail, /Aligns to the current marketplace version/);
+});
+
+test("a missing artifact gets an install row and apply installs it", () => {
+  const f = fixture();
+  write(f.project, `${SKILL_DIR}/SKILL.md`, "---\nname: sample-skill\ndescription: x\nuses:\n  - sample-other\n---\n# Sample\nstep one\n");
+  write(f.project, `${SKILL_DIR}/workflow.md`, WORKFLOW_V1);
+  const plan = run(f);
+  const item = itemOf(plan, "skill:sample-other");
+  assert.equal(item.state, "missing");
+  assert.equal(item.action, "install");
+  assert.deepEqual(item.locations, [".agents/skills/sample-other"]);
+  assert.equal(read(item.dir, "SKILL.md"), "---\nname: sample-other\n---\nother\n");
+  const row = summaryItem(f, "skill:sample-other");
+  assert.equal(row.checked, true);
+  assert.equal(row.detailEvaluation.ok, true, row.detailEvaluation.errors.join("; "));
+  assert.match(row.detail, /^Local change: /);
+  assert.match(row.detail, /\nRecommendation: /);
+  assert.match(row.detail, /\nRisk: /);
+  const result = applyRun(f, ["skill:sample-other"]);
+  assert.deepEqual(result.applied, ["skill:sample-other"]);
+  assert.equal(read(f.project, ".agents/skills/sample-other/SKILL.md"), "---\nname: sample-other\n---\nother\n");
+  assert.equal(JSON.parse(read(f.project, ".agents/marketplace.lock.json"))["skill:sample-other"].sourceCommit, f.v1);
 });
 
 test("prepare writes nothing in the project or the marketplace", () => {
@@ -320,9 +437,9 @@ function applyRun(f, selected) {
   return apply({ plan: f.plan, project: f.project, marketplace: f.market, selected });
 }
 
-/** The applied, skipped and upstream lists of an apply result, without its per-item report. */
+/** The applied, skipped, upstream and handoff lists of an apply result, without its per-item report. */
 function brief(result) {
-  return { applied: result.applied, skipped: result.skipped, upstream: result.upstream };
+  return { applied: result.applied, skipped: result.skipped, upstream: result.upstream, push: result.push };
 }
 
 function lockEntry(f, id = "skill:sample-skill") {
@@ -346,7 +463,7 @@ test("apply writes only selected items, to every location, adapter untouched", (
   const plan = run(f);
   const agentBefore = read(f.project, AGENT_FILE);
   const result = applyRun(f, ["skill:sample-skill"]);
-  assert.deepEqual(brief(result), { applied: ["skill:sample-skill"], skipped: ["agent:sample-agent"], upstream: [] });
+  assert.deepEqual(brief(result), { applied: ["skill:sample-skill"], skipped: ["agent:sample-agent"], upstream: [], push: [] });
   assert.deepEqual(result.items, [
     { id: "agent:sample-agent", result: "not selected", upstream: false },
     { id: "skill:sample-skill", result: "written", upstream: false },
@@ -399,27 +516,25 @@ test("apply accepts an item whose conflict was resolved, and ignores resolution.
   assert.deepEqual(result.applied, [CONFLICT_ID]);
   assert.equal(read(f.project, `${SKILL_DIR}/workflow.md`), "flow RESOLVED\nflow two\nflow three\n");
   assert.equal(fs.existsSync(path.join(f.project, SKILL_DIR, "resolution.json")), false);
-  assert.deepEqual(result.upstream, [CONFLICT_ID]);
+  assert.deepEqual(result.upstream, []);
+  assert.deepEqual(result.push, [CONFLICT_ID]);
+  assert.equal(fs.existsSync(path.join(f.project, ".agents/marketplace.lock.json")), false, "a handoff records no approval");
 });
 
-test("apply records the new base and the approved hash; lock status reports approved", () => {
+test("apply records the new base and the approved hash for an outdated copy", () => {
   const f = fixture();
-  installV1Skill(f, SKILL_DIR, { workflow: "flow ONE\nflow two\nflow three\n" });
+  installV1Skill(f);
   write(f.project, `${SKILL_DIR}/project.md`, "adapter\n");
   run(f);
   const result = applyRun(f, [CONFLICT_ID]);
-  assert.deepEqual(result.upstream, [CONFLICT_ID]);
+  assert.deepEqual(result.upstream, []);
   const entry = lockEntry(f);
   assert.equal(entry.sourceCommit, f.v2);
   assert.equal(entry.version, "1.1.0");
   assert.equal(entry.location, SKILL_DIR);
   assert.match(entry.approved, /^[0-9a-f]{64}$/);
   const report = lockStatus(f.project, f.market);
-  assert.equal(report.changed.length, 1);
-  assert.equal(report.changed[0].approved, true);
-  assert.equal(report.changed[0].contentHash, entry.approved);
-  assert.equal(report.changed[0].upstreamMoved, false);
-  assert.deepEqual(report.changed[0].files, ["workflow.md"]);
+  assert.equal(report.changed.length, 0);
 });
 
 test("apply of an outdated copy leaves nothing to send upstream", () => {
@@ -427,7 +542,7 @@ test("apply of an outdated copy leaves nothing to send upstream", () => {
   installV1Skill(f);
   run(f);
   const result = applyRun(f, [CONFLICT_ID]);
-  assert.deepEqual(brief(result), { applied: [CONFLICT_ID], skipped: [], upstream: [] });
+  assert.deepEqual(brief(result), { applied: [CONFLICT_ID], skipped: [], upstream: [], push: [] });
   assert.equal(lockEntry(f).sourceCommit, f.v2);
   assert.deepEqual(lockStatus(f.project, f.market).changed, []);
 });
@@ -437,18 +552,18 @@ test("apply with none writes nothing", () => {
   installV1Skill(f);
   run(f);
   const before = snapshot(f.project);
-  assert.deepEqual(brief(applyRun(f, [])), { applied: [], skipped: [CONFLICT_ID], upstream: [] });
+  assert.deepEqual(brief(applyRun(f, [])), { applied: [], skipped: [CONFLICT_ID], upstream: [], push: [] });
   assert.deepEqual(snapshot(f.project), before);
 });
 
 test("apply twice with the same answer writes and records nothing new", () => {
   const f = fixture();
-  installV1Skill(f, SKILL_DIR, { workflow: "flow ONE\nflow two\nflow three\n" });
+  installV1Skill(f);
   run(f);
   assert.deepEqual(applyRun(f, [CONFLICT_ID]).applied, [CONFLICT_ID]);
   const before = snapshot(f.project);
   const again = applyRun(f, [CONFLICT_ID]);
-  assert.deepEqual(brief(again), { applied: [], skipped: [CONFLICT_ID], upstream: [] });
+  assert.deepEqual(brief(again), { applied: [], skipped: [CONFLICT_ID], upstream: [], push: [] });
   assert.deepEqual(again.items, [{ id: CONFLICT_ID, result: "already applied", upstream: false }]);
   assert.deepEqual(snapshot(f.project), before);
 });
@@ -489,7 +604,7 @@ test("the CLI applies the selected ids and none", () => {
   const cli = (selected) => spawnSync(process.execPath, [scriptPath, "apply", "--plan", f.plan, "--project", f.project, "--marketplace", f.market, "--selected", selected, "--json"], { encoding: "utf8" });
   const none = cli("none");
   assert.equal(none.status, 0, none.stderr);
-  assert.deepEqual(brief(JSON.parse(none.stdout)), { applied: [], skipped: [CONFLICT_ID], upstream: [] });
+  assert.deepEqual(brief(JSON.parse(none.stdout)), { applied: [], skipped: [CONFLICT_ID], upstream: [], push: [] });
   const some = cli(CONFLICT_ID);
   assert.equal(some.status, 0, some.stderr);
   assert.deepEqual(JSON.parse(some.stdout).applied, [CONFLICT_ID]);
@@ -550,11 +665,17 @@ test("summary of an outdated item: versions, clean files, nothing upstream, chec
   const result = summary({ plan: f.plan });
   assert.deepEqual(result.ids, [CONFLICT_ID]);
   const [item] = result.items;
-  assert.deepEqual(Object.keys(item).sort(), ["checked", "detail", "id", "label"]);
+  assert.deepEqual(Object.keys(item).sort(), ["checked", "detail", "detailEvaluation", "id", "label"]);
   assert.equal(item.id, CONFLICT_ID);
   assert.equal(item.label, "skill sample-skill (outdated) 1.0.0 -> 1.1.0");
   assert.match(item.detail, /Merged cleanly: SKILL\.md \(upstream\)/);
   assert.match(item.detail, /Upstream: nothing to send/);
+  assert.match(item.detail, /^Local change: /);
+  assert.match(item.detail, /\nRemote change: /);
+  assert.match(item.detail, /\nDifferences: /);
+  assert.match(item.detail, /\nRecommendation: /);
+  assert.match(item.detail, /\nRisk: /);
+  assert.equal(item.detailEvaluation.ok, true, item.detailEvaluation.errors.join("; "));
   assert.equal(item.checked, true);
 });
 
@@ -571,10 +692,11 @@ test("summary of a resolved conflict shows the reason, the resolution diff and t
   assert.match(row.detail, /keeps the local wording on the upstream line/);
   assert.match(row.detail, /^\s*-flow LOCAL$/m);
   assert.match(row.detail, /^\s*\+flow RESOLVED$/m);
-  assert.match(row.detail, /Upstream draft PR: workflow\.md: clearer first step/);
+  assert.match(row.detail, /Upstream part: workflow\.md: clearer first step/);
+  assert.equal(row.detailEvaluation.ok, true, row.detailEvaluation.errors.join("; "));
   assert.equal(row.checked, false, "the copy kept the version of its base while its content changed");
   assert.deepEqual(row.detail.split("\n").filter((line) => /apply refuses|unsure|not classified|Base guessed/.test(line)), [], "the version conflict is the only reason left");
-  assert.match(row.detail, /^Version conflict: same version 1\.0\.0, different content$/m);
+  assert.match(row.detail, /^\s*Version conflict: same version 1\.0\.0, different content$/m);
 });
 
 test("summary unchecks an unsure hunk, a missing resolution and a guessed base", () => {
@@ -611,6 +733,20 @@ test("the CLI prints the summary", () => {
   assert.deepEqual(JSON.parse(result.stdout), summary({ plan: f.plan }));
 });
 
+test("the summary reports detailOk and the evaluate command checks every detail", () => {
+  const f = fixture();
+  installV1Skill(f);
+  run(f);
+  const result = summary({ plan: f.plan });
+  assert.equal(result.detailOk, true);
+  assert.equal(Object.hasOwn(result, "detailErrors"), false);
+  const cli = spawnSync(process.execPath, [scriptPath, "evaluate", "--plan", f.plan, "--json"], { encoding: "utf8" });
+  assert.equal(cli.status, 0, cli.stderr);
+  const report = JSON.parse(cli.stdout);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.items.map((item) => item.id), [CONFLICT_ID]);
+});
+
 test("summary unchecks a modified item whose local change is not classified for upstream", () => {
   const f = fixture();
   installV1Skill(f, SKILL_DIR, { workflow: "flow ONE\nflow two\nflow three\n" });
@@ -623,7 +759,7 @@ test("summary unchecks a modified item whose local change is not classified for 
   write(item.dir, "resolution.json", JSON.stringify({ hunks: [], upstream: { portable: ["workflow.md: clearer first step"], adapter: [] } }));
   const classified = summaryItem(f);
   assert.doesNotMatch(classified.detail, /not classified/);
-  assert.match(classified.detail, /^Version conflict: same version 1\.0\.0/m, "what keeps it unchecked now is only the version kept from its base");
+  assert.match(classified.detail, /^\s*Version conflict: same version 1\.0\.0/m, "what keeps it unchecked now is only the version kept from its base");
 });
 
 test("prepare writes the base, local and upstream side of each item into the work directory", () => {
@@ -1060,7 +1196,7 @@ test("an outdated copy whose marketplace changed content under the same version 
   run(f);
   const row = summaryItem(f);
   assert.equal(row.checked, false);
-  assert.match(row.detail, /^Version conflict: same version 1\.0\.0, different content$/m);
+  assert.match(row.detail, /^\s*Version conflict: same version 1\.0\.0, different content$/m);
 });
 
 test("a modified copy that kept the version of its base is a version conflict", () => {
@@ -1069,19 +1205,33 @@ test("a modified copy that kept the version of its base is a version conflict", 
   run(f);
   const row = summaryItem(f);
   assert.equal(row.checked, false);
-  assert.match(row.detail, /^Version conflict: same version 1\.0\.0, different content$/m);
+  assert.match(row.detail, /^\s*Version conflict: same version 1\.0\.0, different content$/m);
 });
 
-test("a copy and the marketplace that both bumped the version differently are a version conflict", () => {
+test("a copy that changed content and bumped the version differently is a version conflict", () => {
   const f = fixture();
-  write(f.project, `${SKILL_DIR}/SKILL.md`, skillFile("1.0.5", "step one"));
+  write(f.project, `${SKILL_DIR}/SKILL.md`, skillFile("1.0.5", "step one\nstep local"));
   write(f.project, `${SKILL_DIR}/workflow.md`, WORKFLOW_V1);
   lockAtV1(f);
   run(f);
   const row = summaryItem(f);
   assert.equal(row.checked, false);
-  assert.match(row.detail, /^Version conflict: local 1\.0\.5, marketplace 1\.1\.0$/m);
+  assert.match(row.detail, /^\s*Version conflict: local 1\.0\.5, marketplace 1\.1\.0$/m);
   assert.match(row.label, /1\.0\.0 -> 1\.1\.0/, "the label keeps the versions");
+});
+
+test("a local version bump without a content change is bookkeeping: no version conflict and checked", () => {
+  const f = fixture();
+  write(f.project, `${SKILL_DIR}/SKILL.md`, skillFile("1.0.5", "step one"));
+  write(f.project, `${SKILL_DIR}/workflow.md`, WORKFLOW_V1);
+  lockAtV1(f);
+  const plan = run(f);
+  const item = itemOf(plan, "skill:sample-skill");
+  assert.equal(item.versionConflict, null);
+  assert.equal(read(item.dir, "SKILL.md"), skillFile("1.1.0", "step one\nstep two"), "the marketplace version line wins");
+  const row = summaryItem(f);
+  assert.equal(row.checked, true);
+  assert.doesNotMatch(row.detail, /Version conflict/);
 });
 
 test("an outdated copy with a bumped marketplace version has no version conflict", () => {
@@ -1099,7 +1249,7 @@ test("a source change without a version bump is a version conflict and starts un
   sourcePrepare(s);
   const row = sourceRow(s, "publish:skill:sample-skill");
   assert.equal(row.checked, false);
-  assert.match(row.detail, /^Version conflict: same version 1\.0\.0, different content$/m);
+  assert.match(row.detail, /^\s*Version conflict: same version 1\.0\.0, different content$/m);
 });
 
 test("a local change of a factory workflow in the source checkout becomes a draft PR with the workflow lock", () => {
@@ -1129,7 +1279,7 @@ test("a workflow change the remote also changed is refused, and a workflow kept 
   const row = sourceRow(s, "publish:workflow:sample-flow");
   assert.equal(row.checked, false);
   assert.match(row.detail, /origin\/main changed this workflow after the checkout's commit/);
-  assert.match(row.detail, /^Version conflict: same version 0\.1\.0, different content$/m);
+  assert.match(row.detail, /^\s*Version conflict: same version 0\.1\.0, different content$/m);
   assert.throws(() => sourceApply(s, ["publish:workflow:sample-flow"]), /origin\/main changed this workflow/);
 });
 

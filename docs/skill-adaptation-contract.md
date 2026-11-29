@@ -39,12 +39,20 @@ status scan and the marketplace lock) leave them out:
 - `project.md` at the root of the skill folder (the adapter above);
 - every `*.local.*` file anywhere in the skill folder (a personal or machine-local
   override, for example `config.local.json`);
+- the OpenSkills install record `.openskills.json` at the root of the skill folder (the
+  installer's source and install time, not artifact content);
 - for an agent file, the `model:` line of its front matter (the model is chosen per
   project).
 
+The front matter `version:` line is bookkeeping too: both sides mirror it from
+`registry.json` or the agent manifest. Tools that compare content ignore it
+(`sameIgnoringVersion`), but a skill copy must carry it: a copy without the line is
+`alignable` and the merge writes the registry version. A copy that already carries the
+line is in sync even when the marketplace file omits it.
+
 Everything else in the folder is marketplace content: an edit to it is a local change.
-`project.md` in a subfolder is marketplace content. The one implementation of this rule is
-`isAdapterFile` and `portableText` in
+`project.md` in a subfolder is marketplace content. The one implementation of these rules is
+`isAdapterFile`, `portableText`, `withoutVersionLine` and `sameIgnoringVersion` in
 `skills/software-factory/olko-factory-project/scripts/installed-artifacts.mjs`.
 
 ## 3. Loading rules

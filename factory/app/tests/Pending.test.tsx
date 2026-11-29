@@ -123,6 +123,7 @@ describe("PendingDecisions", () => {
       items: [
         { id: "skill:sample-a", label: "skill sample-a: clean merge", detail: "@@ -1 +1 @@\n-old line\n+new line", checked: true },
         { id: "skill:sample-b", label: "skill sample-b: 1 conflict", detail: "conflict reason", checked: false },
+        { id: "agent:sample-agent", label: "agent sample-agent: push local change", detail: "no newer marketplace version", checked: false, upload: true },
       ],
     };
 
@@ -146,6 +147,8 @@ describe("PendingDecisions", () => {
       const second = screen.getByTestId("merge-item-skill:sample-b");
       expect(first).toBeChecked();
       expect(second).not.toBeChecked();
+      expect(screen.getByTestId("merge-upload-agent:sample-agent")).toBeInTheDocument();
+      expect(screen.queryByTestId("merge-upload-skill:sample-a")).not.toBeInTheDocument();
       expect(screen.getByText("skill sample-b: 1 conflict")).toBeInTheDocument();
       expect(screen.getByText(/-old line/)).toBeInTheDocument();
       await user.click(second);

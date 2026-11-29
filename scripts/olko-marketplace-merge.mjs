@@ -1,8 +1,13 @@
 /**
  * Three-way merge of marketplace skills and agents installed in one project.
  *
- * `prepare` takes every installed artifact that is `outdated`, or `modified` while the marketplace has
- * moved on, and builds the proposed copy of each: the marketplace version the copy came from (base), the
+ * `prepare` takes every installed artifact that is `outdated`, every `modified` copy the marketplace has
+ * moved on for, every `modified` copy whose content matches the marketplace HEAD but lacks the bookkeeping
+ * `version:` line (`alignable`, written as the HEAD copy plus the registry version), every `modified` copy with
+ * no newer marketplace version (a push row: its proposed copy is the local change, so apply writes nothing and
+ * hands the artifact to the two-PR sync), and adds an install row for every `missing` artifact an installed copy
+ * requires; it builds the proposed copy of each: the marketplace
+ * version the copy came from (base), the
  * project copy without its adapter (local) and the marketplace default branch (upstream) are merged file by
  * file with `git merge-file`. It writes only into its own output folder and the plan file, never into the project or
  * the marketplace. The plan file (`--plan`, default `<out>.plan.json`) lies outside the output folder, so the agent that
@@ -22,7 +27,8 @@
  * `apply` then writes the proposed copies of the selected items, and only those, into every location of the
  * project that holds the item, leaves the adapter (`project.md`, `*.local.*`, the agent `model:` line) alone,
  * removes the files the merge removed, and records the new base and the approved content hash in the project's
- * marketplace lock. The project and the marketplace come from its own flags, never from a file. It checks every
+ * marketplace lock. A selected push row writes nothing: it hands the artifact to the two-PR sync.
+ * The project and the marketplace come from its own flags, never from a file. It checks every
  * selected item first and writes nothing when one of them still holds conflict markers, has a conflicted file its
  * `resolution.json` does not name, has a proposed file that changed outside the conflicts or a file not in the plan,
  * or has a project copy that changed after prepare. Then it writes every item, then records every item in the lock.
@@ -32,13 +38,20 @@
  * the draft PRs, each after the sanitize gate passes.
  *
  * `summary` reads the plan and the `resolution.json` an agent wrote per item and prints the rows of the one
- * merge question: `{ ids, items: [{ id, label, detail, checked }] }`. A row is checked by default only when
- * its base is known, every conflict is resolved and explained, every resolved hunk is marked sure, no proposed file
- * changed outside the conflicts and, for a modified item, its upstream part is classified.
+ * merge question: `{ ids, items: [{ id, label, detail, checked, upload?, detailEvaluation? }], detailOk }`. Every
+ * item detail is five sections in this order: `Local change:` (2-3 sentences), `Remote change:` (2-3), `Differences:`
+ * (5-6), `Recommendation:` (1) and `Risk:` (2, always last). The `merge-detail-evaluator` checks the shape, the
+ * sentence counts and the required facts; a row whose detail fails is unchecked and `detailOk` is false. A row is
+ * checked by default only when its base is known, every conflict is resolved and explained, every resolved hunk is
+ * marked sure, no proposed file changed outside the conflicts, an update item with a local content change is
+ * classified and its detail passes. A push row starts unchecked and carries `upload: true`; an update row with a
+ * local change carries it too. The bookkeeping `version:` line is ignored when content is compared and the merge
+ * writes the version from the registry or manifest.
  *
  * Usage:
  *   node scripts/olko-marketplace-merge.mjs prepare --project <dir> --marketplace <dir> --out <dir> [--plan <file>] [--no-fetch] [--json]
  *   node scripts/olko-marketplace-merge.mjs summary --plan <file> [--json]
+ *   node scripts/olko-marketplace-merge.mjs evaluate --plan <file> [--json]
  *   node scripts/olko-marketplace-merge.mjs apply --plan <file> --project <dir> --marketplace <dir> --selected <id,id,...|none> [--terms-file <json>] [--json]
  */
 
@@ -51,6 +64,7 @@ import { pathToFileURL } from "node:url";
 import {
   DEFAULT_DEPTH,
   HASH_PREFIX,
+  LOCATIONS,
   copyAt,
   copyAtLocation,
   git,
@@ -60,10 +74,13 @@ import {
   marketplaceVersions,
   normalizeText,
   portableText,
+  sameIgnoringVersion,
+  withoutVersionLine,
 } from "../skills/software-factory/olko-factory-project/scripts/installed-artifacts.mjs";
 import { projectStatus } from "../skills/software-factory/olko-factory-project/scripts/project-scan.mjs";
 import { isArtifactId, readLock, record } from "./olko-marketplace-lock.mjs";
 import { applySource, diffLines, fetchCheckout, isSourceItem, sourceItems, sourceRefusals, sourceRow, versionConflict } from "./olko-marketplace-merge-source.mjs";
+import { evaluateDetail, evaluateSummary, SECTIONS } from "./merge-detail-evaluator.mjs";
 import { parseFlags } from "./lib/cli.mjs";
 
 const SOURCE_HARNESS = "source";
@@ -71,6 +88,7 @@ const FRONT_MATTER_FENCE = "---\n";
 const PREPARE = "prepare";
 const SUMMARY = "summary";
 const APPLY = "apply";
+const EVALUATE = "evaluate";
 /** The copy of the plan in the work directory, for the resolve agent only; prepare writes it and nothing reads it back. */
 const AGENT_PLAN_FILE = "plan.json";
 const PLAN_SUFFIX = ".plan.json";
@@ -88,12 +106,15 @@ const SOURCE_DONE_PREFIXES = ["pulled", "draft PR opened", "already on the remot
 const MERGE_LABELS = ["-L", "local", "-L", "base", "-L", "upstream"];
 const MAX_CONFLICT_STATUS = 127;
 
-/** An artifact state that a merge can bring up to date. */
+/**
+ * An artifact state the merge lists: an update, or a local change the person may push to the marketplace.
+ * A `local-only` copy has no marketplace counterpart and is not a difference, so it is never listed.
+ */
 function isMergeable(artifact) {
   if (artifact.harness === SOURCE_HARNESS) {
     return false;
   }
-  return artifact.state === "outdated" || (artifact.state === "modified" && artifact.upstreamMoved === true);
+  return artifact.state === "outdated" || artifact.state === "modified";
 }
 
 /** True when `commit` is a commit of the marketplace. */
@@ -174,6 +195,46 @@ function modelLineIndex(copyPath) {
   return text.slice(FRONT_MATTER_FENCE.length, end < 0 ? 0 : end).split("\n").findIndex((line) => /^model:/.test(line));
 }
 
+/** The front matter lines of `text` and the index of its closing `\n---`, or null without one. */
+function frontMatterLines(text) {
+  if (typeof text !== "string" || !text.startsWith(FRONT_MATTER_FENCE)) {
+    return null;
+  }
+  const end = text.indexOf("\n---", FRONT_MATTER_FENCE.length);
+  return end < 0 ? null : { lines: text.slice(FRONT_MATTER_FENCE.length, end).split("\n"), end };
+}
+
+/** The `version:` line of a text and how many non-version front matter lines precede it, or null. */
+function versionLineOf(text) {
+  if (typeof text !== "string") {
+    return null;
+  }
+  const front = frontMatterLines(normalizeText(text));
+  if (!front) {
+    return null;
+  }
+  const index = front.lines.findIndex((line) => /^version:/.test(line));
+  return index < 0 ? null : { line: front.lines[index], position: front.lines.slice(0, index).filter((line) => !/^version:/.test(line)).length };
+}
+
+/**
+ * The text with its front matter version lines replaced by `entry` (none when null) at the entry's position;
+ * a null position puts it after `name:` when the front matter has one.
+ */
+function withVersionLine(text, entry) {
+  const front = frontMatterLines(text);
+  if (!front) {
+    return text;
+  }
+  const lines = front.lines.filter((line) => !/^version:/.test(line));
+  if (entry) {
+    const name = lines.findIndex((line) => /^name:/.test(line));
+    const position = entry.position ?? (name < 0 ? 0 : name + 1);
+    lines.splice(Math.min(position, lines.length), 0, entry.line);
+  }
+  return `${FRONT_MATTER_FENCE}${lines.join("\n")}${text.slice(front.end)}`;
+}
+
 /** The text with the project's `model:` line put back at its line index in the front matter (the end when the front matter is shorter). */
 function withModelLine(text, model, index) {
   if (!model || !text.startsWith(FRONT_MATTER_FENCE)) {
@@ -189,15 +250,22 @@ function withModelLine(text, model, index) {
 }
 
 /** Merges every file of a copy; returns the file records and the proposed copy (path to text). */
-function mergeCopy({ kind, local, base, upstream, model, modelIndex }) {
+function mergeCopy({ kind, local, base, upstream, model, modelIndex, version }) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "marketplace-merge-"));
   try {
     const files = [];
     const proposed = new Map();
     const names = [...new Set([...local.keys(), ...base.keys(), ...upstream.keys()])].sort();
     for (const name of names) {
-      const merged = mergeFile(tempDir, local.get(name), base.get(name), upstream.get(name));
-      const text = kind === "agent" && merged.text !== undefined ? withModelLine(merged.text, model, modelIndex) : merged.text;
+      const frontMatter = kind === "agent" ? /^[^/]+\.md$/.test(name) : name === "SKILL.md";
+      const strip = (text) => (frontMatter && typeof text === "string" ? withoutVersionLine(text) : text);
+      const merged = mergeFile(tempDir, strip(local.get(name)), strip(base.get(name)), strip(upstream.get(name)));
+      const upstreamLine = versionLineOf(upstream.get(name));
+      const entry = kind === "skill" && version ? { line: `version: ${version}`, position: upstreamLine?.position ?? null } : upstreamLine;
+      let text = merged.text === undefined ? undefined : frontMatter ? withVersionLine(merged.text, entry) : merged.text;
+      if (kind === "agent" && text !== undefined) {
+        text = withModelLine(text, model, modelIndex);
+      }
       if (text !== undefined) {
         proposed.set(name, text);
       }
@@ -283,40 +351,48 @@ function collect(project, status) {
   return [...byId].sort(([left], [right]) => left.localeCompare(right));
 }
 
-/** True when two portable copies (Map of relative path to text) hold the same files and texts. */
-function sameContents(left, right) {
-  return left.size === right.size && [...left].every(([name, text]) => right.get(name) === text);
-}
-
 /** Builds the plan item of one group of identical copies. */
 function buildItem({ project, marketplace, ref, lock, out, id, group }) {
   const { status, copy } = group[0];
   const locations = group.map((entry) => entry.status.location);
+  const align = status.alignable === true;
   const base = baseOf(marketplace, lock, status, locations, status.source);
+  const baseExact = base.version ? sameIgnoringVersion(copy.contents, base.version.contents) : false;
+  if (align || baseExact || status.baseClose === true) {
+    base.guessed = false;
+  }
   const upstream = marketplaceVersions(marketplace, status.kind, status.source, 1, ref).versions[0];
-  const merged = mergeCopy({ kind: status.kind, local: copy.contents, base: base.version?.contents ?? new Map(), upstream: upstream.contents, model: copy.model, modelIndex: copy.model ? modelLineIndex(copy.path) : -1 });
+  const localChange = !align && !sameIgnoringVersion(copy.contents, base.version?.contents ?? new Map());
+  /** A local change with no newer marketplace content: the merge hands it to the two-PR sync and writes nothing. */
+  const upstreamOnly = localChange && (base.version ? sameIgnoringVersion(base.version.contents, upstream.contents) : false);
+  const remoteMoved = localChange && !upstreamOnly && base.commit !== upstream.commit;
+  const merged = mergeCopy({ kind: status.kind, local: copy.contents, base: align ? copy.contents : base.version?.contents ?? new Map(), upstream: upstream.contents, model: copy.model, modelIndex: copy.model ? modelLineIndex(copy.path) : -1, version: upstream.version });
   const dir = path.join(out, safeName(id));
-  writeProposed(dir, merged.proposed);
+  writeProposed(dir, upstreamOnly ? copy.contents : merged.proposed);
   const sides = path.join(out, SIDES_DIR, safeName(id));
   const texts = { base: base.version?.contents ?? new Map(), local: copy.contents, upstream: upstream.contents };
   for (const [side, files] of Object.entries(texts)) {
     writeProposed(path.join(sides, side), files);
   }
-  const conflict = versionConflict({
+  const conflict = upstreamOnly ? null : versionConflict({
     local: copy.version ?? null,
     base: base.version?.version ?? null,
     upstream: upstream.version ?? null,
-    differsFromBase: !sameContents(copy.contents, base.version?.contents ?? new Map()),
-    differsFromUpstream: !sameContents(copy.contents, upstream.contents),
+    differsFromBase: localChange,
+    differsFromUpstream: !align && !sameIgnoringVersion(copy.contents, upstream.contents),
   });
   return {
     id,
     kind: status.kind,
     name: status.name,
     state: status.state,
+    ...(align ? { align: true } : {}),
+    ...(localChange ? { localChange: true } : {}),
+    ...(remoteMoved ? { upstreamMoved: true } : {}),
+    ...(upstreamOnly ? { action: "upstream" } : {}),
     locations,
     versionConflict: conflict,
-    base: base.commit,
+    base: align ? upstream.commit : base.commit,
     baseGuessed: base.guessed,
     versions: { local: base.version?.version ?? null, upstream: upstream.version ?? null, localCommit: base.version?.commit ?? base.commit, upstreamCommit: upstream.commit },
     files: merged.files,
@@ -327,16 +403,59 @@ function buildItem({ project, marketplace, ref, lock, out, id, group }) {
   };
 }
 
+/** Builds an install row for a missing artifact: the marketplace HEAD copy and the lock entry apply writes. */
+function buildInstallItem({ project, marketplace, ref, out, status }) {
+  const version = marketplaceVersions(marketplace, status.kind, status.source, 1, ref).versions[0];
+  if (!version) {
+    return null;
+  }
+  const folder = LOCATIONS.find((entry) => entry.kind === status.kind).dir;
+  const location = status.kind === "skill" ? `${folder}/${status.name}` : `${folder}/${status.name}.md`;
+  const files = new Map(version.contents);
+  if (status.kind === "skill" && version.version) {
+    const text = files.get("SKILL.md");
+    if (text !== undefined) {
+      files.set("SKILL.md", withVersionLine(text, { line: `version: ${version.version}`, position: versionLineOf(text)?.position ?? null }));
+    }
+  }
+  if (status.kind === "agent" && version.model) {
+    const text = files.get(`${status.name}.md`);
+    if (text !== undefined) {
+      files.set(`${status.name}.md`, withModelLine(text, version.model, -1));
+    }
+  }
+  const id = `${status.kind}:${status.name}`;
+  const dir = path.join(out, safeName(id));
+  writeProposed(dir, files);
+  return {
+    id,
+    kind: status.kind,
+    name: status.name,
+    state: "missing",
+    action: "install",
+    locations: [location],
+    base: version.commit,
+    baseGuessed: false,
+    versionConflict: null,
+    versions: { local: null, upstream: version.version ?? null, localCommit: null, upstreamCommit: version.commit },
+    files: [...files.keys()].sort().map((file) => ({ path: file, result: "added" })),
+    dir,
+    proposedHashes: fileHashes(dir),
+    projectHashes: { [location]: locationHash(project, status.kind, status.name, location) },
+  };
+}
+
 /** The default plan file of a work directory: next to it, outside it. */
 export function defaultPlanFile(out) {
   return `${path.resolve(out)}${PLAN_SUFFIX}`;
 }
 
 /**
- * Prepares the merge of every outdated or modified artifact of a project into `out`; writes the plan to `plan`
- * (outside `out`) and a copy for the resolve agent to `<out>/plan.json`, and returns the plan. A marketplace source
- * checkout adds its pull and publish rows (`source` counts them). Nothing is written to the project or the marketplace
- * (`fetch` refreshes the remote refs of the marketplace and of a source checkout, as the status scan does).
+ * Prepares the merge of every outdated, modified-with-upstream-move or alignable artifact of a project, and an install
+ * row for every missing artifact an installed copy requires, into `out`; writes the plan to `plan` (outside `out`) and
+ * a copy for the resolve agent to `<out>/plan.json`, and returns the plan. A marketplace source checkout adds its pull
+ * and publish rows (`source` counts them). Nothing is written to the project or the marketplace (`fetch` refreshes the
+ * remote refs of the marketplace and of a source checkout, as the status scan does).
  */
 export function prepare({ project, marketplace, out, plan: planFile = defaultPlanFile(out), fetch = true }) {
   if (isInside(out, planFile)) {
@@ -356,7 +475,11 @@ export function prepare({ project, marketplace, out, plan: planFile = defaultPla
   if (status.marketplaceSource && fetch && path.resolve(project) !== path.resolve(marketplace)) {
     fetchCheckout(project);
   }
-  const items = [...installed, ...(status.marketplaceSource ? sourceItems(project, status) : [])];
+  const missing = status.artifacts
+    .filter((artifact) => artifact.state === "missing" && artifact.harness !== SOURCE_HARNESS && artifact.source)
+    .map((artifact) => buildInstallItem({ project, marketplace, ref: status.ref, out, status: artifact }))
+    .filter(Boolean);
+  const items = [...installed, ...missing, ...(status.marketplaceSource ? sourceItems(project, status) : [])];
   const plan = {
     project,
     marketplace,
@@ -366,6 +489,9 @@ export function prepare({ project, marketplace, out, plan: planFile = defaultPla
     ids: items.map((item) => item.id),
     conflicts: installed.reduce((sum, item) => sum + item.files.filter((file) => file.result === "conflict").length, 0),
     modified: installed.filter((item) => item.state === "modified").length,
+    localChanges: installed.filter((item) => item.localChange === true && item.action !== "upstream").length,
+    upstream: installed.filter((item) => item.action === "upstream").length,
+    missing: missing.length,
     source: items.length - installed.length,
     items,
   };
@@ -427,6 +553,19 @@ function isItemId(item) {
   return item.id === artifactId || (locations.length === 1 && item.id === `${artifactId}@${locations[0]}`);
 }
 
+/** The project path of a location, including a missing artifact's default location where no copy exists yet. */
+function targetOf(project, kind, name, location) {
+  const found = copyAtLocation(project, kind, name, location);
+  if (found) {
+    return found.target;
+  }
+  const folder = LOCATIONS.find((entry) => entry.kind === kind && (location === entry.dir || location.startsWith(`${entry.dir}/`)))?.dir;
+  if (!folder) {
+    return undefined;
+  }
+  return path.join(project, ...(kind === "skill" ? [folder, name] : [location]).split("/"));
+}
+
 /** An item of the plan, checked: its id, kind, name, locations and folder cannot reach outside the project or the work directory. */
 function loadItem(project, out, item) {
   const kindOk = item.kind === "skill" || item.kind === "agent";
@@ -437,7 +576,7 @@ function loadItem(project, out, item) {
     throw new Error(`The folder of ${item.id} is outside the work directory`);
   }
   const locations = Array.isArray(item.locations) ? item.locations : [];
-  const targets = locations.map((location) => (typeof location === "string" ? copyAtLocation(project, item.kind, item.name, location)?.target : undefined));
+  const targets = locations.map((location) => (typeof location === "string" ? targetOf(project, item.kind, item.name, location) : undefined));
   if (targets.length === 0 || targets.some((target) => target === undefined)) {
     throw new Error(`The plan holds an invalid location for ${item.id}`);
   }
@@ -551,6 +690,9 @@ function writeCopy(loaded, target) {
     }
     writeText(file, text);
   }
+  if (!fs.existsSync(target)) {
+    return;
+  }
   for (const name of listFiles(target)) {
     if (!loaded.files.has(name) && !isAdapterFile(name)) {
       fs.rmSync(path.join(target, name));
@@ -570,21 +712,42 @@ function recordApplied(project, marketplace, loaded) {
   return entry.hash !== hash;
 }
 
+/** Removes an approval that the light marketplace-upstream watch could still act on; a handoff belongs to the two-PR sync. */
+function clearHandoffApproval(project, id) {
+  const lock = readLock(project);
+  if (lock && Object.hasOwn(lock, id)) {
+    record(project, id, { clearApproved: true });
+  }
+}
+
 /** The result of one plan item in an apply report. */
-function itemResult(selected, written, id) {
+function itemResult(selected, written, push, id) {
   if (!selected.includes(id)) {
     return "not selected";
   }
-  return written.includes(id) ? "written" : "already applied";
+  if (written.includes(id) && push.includes(id)) {
+    return "written and handed off to the two-PR sync";
+  }
+  if (written.includes(id)) {
+    return "written";
+  }
+  if (push.includes(id)) {
+    return "handed off to the two-PR sync";
+  }
+  return "already applied";
 }
 
 /**
  * Applies the selected items of the plan in `plan` (the file prepare wrote, outside the work directory) to `project`
  * and records their new base in its lock. Refuses a plan prepared for another project or marketplace and an unknown id.
  * Then it checks every selected item that is not applied yet and writes nothing when any of them is refused (see
- * `refusalsOf`), naming each item and why. Then it writes every item, then records every item in the lock.
- * `applied` lists the items written, `skipped` every other item of the plan (not selected, or already applied),
- * `upstream` the written items whose result still differs from the marketplace, and `items` the result per item.
+ * `refusalsOf`), naming each item and why. Then it writes every item without a local change, installs the missing
+ * ones, records them in the lock, and hands every selected item with a local change to the two-PR sync without
+ * writing it.
+ * `applied` lists the items written, `skipped` every other item of the plan (not selected, already applied, or
+ * handed off), `upstream` the written items whose result still differs from the marketplace, `push` the selected
+ * local-change items handed off to the two-PR sync (`olko-marketplace-skill-sync`), `pushArtifacts` their names and
+ * `pushArtifactsJson` that list as a JSON array for a workflow call, and `items` the result per item.
  * Selected source rows are checked in the same pass and applied first (see applySource); `gh` runs gh and
  * `termsFile` is the sanitize gate's terms file.
  */
@@ -604,7 +767,7 @@ export function apply({ plan: planFile, project, marketplace, selected, gh, term
   const sourceChosen = chosen.filter(isSourceItem);
   const loadedItems = chosen.filter((item) => !isSourceItem(item)).map((item) => loadItem(project, plan.out, item));
   const lock = readLock(project);
-  const pending = loadedItems.filter((candidate) => !isApplied(lock, candidate));
+  const pending = loadedItems.filter((candidate) => candidate.item.localChange === true || !isApplied(lock, candidate));
   const refused = [
     ...sourceChosen.map((item) => ({ id: item.id, reasons: sourceRefusals(project, item) })),
     ...pending.map((loaded) => ({ id: loaded.item.id, reasons: refusalsOf(project, loaded) })),
@@ -613,20 +776,30 @@ export function apply({ plan: planFile, project, marketplace, selected, gh, term
     throw new Error(`Nothing was written. ${refused.map((entry) => `${entry.id}: ${entry.reasons.join("; ")}`).join(". ")}`);
   }
   const sourceResults = applySource(project, sourceChosen, { gh, termsFile });
-  for (const loaded of pending) {
+  const writes = pending.filter((loaded) => loaded.item.localChange !== true || loaded.item.upstreamMoved === true);
+  const handoffs = pending.filter((loaded) => loaded.item.localChange === true);
+  for (const loaded of writes) {
     for (const { target } of loaded.targets) {
       writeCopy(loaded, target);
     }
   }
-  const written = pending.map((loaded) => loaded.item.id);
-  const upstream = pending.filter((loaded) => recordApplied(project, marketplace, loaded)).map((loaded) => loaded.item.id);
+  const written = writes.map((loaded) => loaded.item.id);
+  const push = handoffs.map((loaded) => loaded.item.id);
+  const pushArtifacts = [...new Set(handoffs.map((loaded) => loaded.item.name))].sort();
+  for (const loaded of handoffs) {
+    clearHandoffApproval(project, loaded.item.id);
+  }
+  const upstream = writes.filter((loaded) => loaded.item.localChange !== true && recordApplied(project, marketplace, loaded)).map((loaded) => loaded.item.id);
   const done = sourceResults.filter((result) => SOURCE_DONE_PREFIXES.some((prefix) => result.result.startsWith(prefix))).map((result) => result.id);
   const applied = plan.ids.filter((id) => written.includes(id) || done.includes(id));
   return {
     applied,
-    skipped: plan.ids.filter((id) => !applied.includes(id)),
+    skipped: plan.ids.filter((id) => !applied.includes(id) && !push.includes(id)),
     upstream,
-    items: plan.ids.map((id) => sourceResults.find((result) => result.id === id) ?? { id, result: itemResult(selected, written, id), upstream: upstream.includes(id) }),
+    push,
+    pushArtifacts,
+    pushArtifactsJson: JSON.stringify(pushArtifacts),
+    items: plan.ids.map((id) => sourceResults.find((result) => result.id === id) ?? { id, result: itemResult(selected, written, push, id), upstream: upstream.includes(id), ...(push.includes(id) ? { push: true } : {}) }),
   };
 }
 
@@ -681,19 +854,233 @@ function conflictLines(plan, item, file, hunks) {
   return [...lines, ...resolutionDiff(plan, item, file.path).map((line) => `    ${line}`)];
 }
 
-/** The lines that say what would go upstream as a draft PR. */
-function upstreamLines(item, resolution) {
-  if (item.state !== "modified") {
-    return ["Upstream: nothing to send (no local change)."];
+/** `count` followed by its singular or plural noun. */
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** A list as "a, b and c"; an empty list is "no file". */
+function listNames(names) {
+  const list = [...new Set(names)].sort();
+  if (list.length === 0) {
+    return "no file";
   }
+  return list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+}
+
+/** The distinct paths of the item files whose merge result is one of `results`. */
+function resultFiles(item, ...results) {
+  return [...new Set(item.files.filter((file) => results.includes(file.result)).map((file) => file.path))].sort();
+}
+
+/** The sentence that says how the resolver classified a local change. */
+function classificationText(item, resolution) {
   const upstream = resolution?.upstream;
   if (!upstream || typeof upstream !== "object") {
-    return ["Upstream: not classified yet; the upstream flow classifies the change before any draft PR."];
+    return item.action === "upstream"
+      ? "not classified yet; the two-PR sync classifies it when it opens the marketplace PR"
+      : "not classified yet; the resolve step classifies it before the row can be checked";
+  }
+  const portable = Array.isArray(upstream.portable) ? upstream.portable : [];
+  const adapter = Array.isArray(upstream.adapter) ? upstream.adapter : [];
+  if (portable.length > 0 && adapter.length > 0) {
+    return `${plural(portable.length, "portable hunk")} and ${plural(adapter.length, "project-specific hunk")}`;
+  }
+  if (portable.length > 0) {
+    return "portable";
+  }
+  if (adapter.length > 0) {
+    return "project-specific, so it stays in the project";
+  }
+  return "empty, so nothing would go upstream";
+}
+
+/** The `Local change:` prose, two or three sentences. */
+function localChangeProse(item, resolution) {
+  const name = `${item.kind} ${item.name}`;
+  if (item.action === "install") {
+    return `The project does not have ${name}, so there is no local copy to compare or change. Installing it adds the marketplace files to ${item.locations[0]}.`;
+  }
+  const local = resultFiles(item, "local", "clean", "conflict");
+  if (item.align) {
+    return `The project copy of ${name} has no content change from the marketplace HEAD; it only lacks the bookkeeping version line. Applying this row aligns the copy to ${item.versions.upstream ?? "the marketplace version"} and writes the registry version line.`;
+  }
+  if (local.length === 0) {
+    return `The project copy of ${name} has no local change from base version ${item.versions.local ?? "unknown"}; it is the marketplace copy at that version. The adapter (project.md, *.local.*, the model line) stays out of the comparison.`;
+  }
+  const change = `The project copy of ${name} changes ${listNames(local)} from base version ${item.versions.local ?? "unknown"}.`;
+  const classification = `The local change is ${classificationText(item, resolution)}.`;
+  const behavior = item.upstreamMoved === true
+    ? "Applying this row writes the merged update into the project, then hands the local change to the two-PR sync."
+    : "Applying this row hands the local change to the two-PR sync; it writes nothing in the project now.";
+  return `${change} ${classification} ${behavior}`;
+}
+
+/** The `Remote change:` prose, two or three sentences. */
+function remoteChangeProse(item) {
+  const name = `${item.kind} ${item.name}`;
+  const upstream = item.versions.upstream ?? "unknown";
+  const commit = String(item.versions.upstreamCommit ?? "").slice(0, SHORT_COMMIT);
+  if (item.action === "install") {
+    return `The marketplace remote provides ${name} version ${upstream} at commit ${commit}. The package contains ${plural(item.files.length, "file")}: ${listNames(item.files.map((file) => file.path))}.`;
+  }
+  if (item.align) {
+    return `The marketplace HEAD for ${name} is version ${upstream} at commit ${commit}. The only remote difference is the bookkeeping version line, not the content.`;
+  }
+  if (item.action === "upstream") {
+    return `The marketplace remote has no newer content for this artifact; the newest version is ${upstream} at commit ${commit}. The remote therefore contributes no file change to this merge.`;
+  }
+  const remote = resultFiles(item, "upstream", "clean", "conflict");
+  if (remote.length === 0) {
+    return `The marketplace remote has no newer content for ${name}; its version is still ${upstream} at commit ${commit}. The remote did not move from the base version.`;
+  }
+  return `The marketplace remote changes ${listNames(remote)} from ${item.versions.local ?? "unknown"} to ${upstream}. The newest marketplace commit is ${commit}. This is newer marketplace content, not a project change.`;
+}
+
+/** The `Differences:` prose, five or six sentences. */
+function differencesProse(item) {
+  const files = item.files.map((file) => file.path);
+  const local = resultFiles(item, "local", "clean", "conflict");
+  const remote = resultFiles(item, "upstream", "clean", "conflict");
+  const clean = resultFiles(item, "clean");
+  const upstreamOnly = resultFiles(item, "upstream");
+  const localOnly = resultFiles(item, "local");
+  const conflicts = resultFiles(item, "conflict");
+  const proposed = item.proposedHashes && typeof item.proposedHashes === "object" ? Object.keys(item.proposedHashes).length : files.length;
+  if (item.action === "install") {
+    return [
+      `The comparison covers ${plural(files.length, "marketplace file")}: ${listNames(files)}.`,
+      "The project has no local copy, so every file is new.",
+      `The install writes all ${plural(files.length, "file")} into ${item.locations[0]}.`,
+      "No conflict exists because there is nothing to merge.",
+      `The proposed copy holds ${plural(proposed, "file")} and no adapter file.`,
+      "The lock records the marketplace commit and the approved content hash.",
+    ].join(" ");
+  }
+  return [
+    `The comparison covers ${plural(files.length, "file")}: ${listNames(files)}.`,
+    `Local changes touch ${listNames(local)}; remote changes touch ${listNames(remote)}.`,
+    item.action === "upstream"
+      ? "The proposed copy is the local copy, so no file takes remote text."
+      : `The merge is clean for ${listNames(clean)}, takes the remote text for ${listNames(upstreamOnly)}, and keeps the local text for ${listNames(localOnly)}.`,
+    conflicts.length > 0 ? `Conflicts: ${listNames(conflicts)}.` : "No conflict remains.",
+    `The proposed copy holds ${plural(proposed, "file")} and leaves out the adapter files.`,
+    item.localChange === true
+      ? item.upstreamMoved === true
+        ? "Applying the row writes the merged update and hands the local change to the two-PR sync."
+        : "Applying the row hands the local change to the two-PR sync; it writes nothing in the project now."
+      : item.kind === "skill"
+        ? `The front matter version is ${item.versions.upstream ?? "unchanged"}; the registry version line is written.`
+        : `The front matter version is ${item.versions.upstream ?? "unchanged"}; the project model line is preserved.`,
+  ].join(" ");
+}
+
+/** The `Recommendation:` prose, exactly one sentence. */
+function recommendationProse(item, resolution) {
+  if (item.action === "install") {
+    return "Install it if the installed agent or skill needs it.";
+  }
+  if (typeof item.versionConflict === "string") {
+    return "Do not apply it until the version conflict is resolved.";
+  }
+  if (item.files.some((file) => file.result === "conflict")) {
+    return "Apply it only after every conflict is resolved and marked sure.";
+  }
+  if (item.localChange === true) {
+    return item.upstreamMoved === true
+      ? "Check it to write the newer marketplace version and hand the local change to the two-PR sync, which opens the marketplace PR first and the local PR after the merge."
+      : "Check it to hand the local change to the two-PR sync, which opens the marketplace PR first and the local PR after the merge.";
+  }
+  if (item.align) {
+    return "Apply it to align the bookkeeping version line.";
+  }
+  return "Apply it to take the newer marketplace version.";
+}
+
+/** The `Risk:` prose, exactly two sentences. */
+function riskProse(item, resolution) {
+  if (item.action === "install") {
+    return "the new files add an artifact the project does not use yet, but nothing is overwritten because the target path is empty. The gain is the dependency the installed copy requires and a clean lock entry.";
+  }
+  if (typeof item.versionConflict === "string") {
+    return "applying over a version conflict can overwrite one side of a real change, so the row stays unchecked. The gain of waiting is a clean version history and no lost text.";
+  }
+  if (item.files.some((file) => file.result === "conflict")) {
+    return "choosing the wrong side of a conflicted hunk can drop local or upstream text, so the row stays unchecked until every hunk is explained and sure. The gain is a merged copy that keeps both intents where the resolver can prove it.";
+  }
+  if (item.localChange === true) {
+    return item.upstreamMoved === true
+      ? "the merge writes newer marketplace text over the base, then the two-PR sync opens the marketplace PR and the local PR, so local intent that is not portable or in the adapter can be lost. The gain is the marketplace update, a matching version in both repositories and a local PR for the project-specific part."
+      : "the marketplace PR lands before the local PR, so the project version stays behind until the sync installs the merged version, but the local change is not lost. The gain is a matching version in both repositories and a local PR for the project-specific part.";
+  }
+  if (item.align) {
+    return "only the bookkeeping version line changes, so no project content is lost. The gain is a clean status and a version that matches the registry.";
+  }
+  return "the update replaces the base text with newer marketplace text, so local intent that is not in the adapter is lost. The gain is the marketplace fix and the new version, while the adapter and model line stay.";
+}
+
+/** The indented evidence under `Local change:` and `Differences:`. */
+function detailEvidence(plan, item, resolution, { drift, exists }) {
+  const local = [];
+  const differences = [];
+  if (item.action === "install") {
+    differences.push(`Not installed: applying installs ${item.kind} ${item.name} ${item.versions.upstream ?? ""} from ${String(item.versions.upstreamCommit).slice(0, SHORT_COMMIT)}.`.trim());
+    differences.push(...driftLines(drift));
+    if (exists) {
+      differences.push("The target already exists; apply refuses this row.");
+    }
+    return { "Local change": local, Differences: differences };
+  }
+  if (item.align) {
+    local.push("Aligns to the current marketplace version: it adds or fixes the bookkeeping version line.");
+  }
+  local.push(...upstreamLines(item, resolution));
+  if (typeof item.versionConflict === "string") {
+    differences.push(item.versionConflict);
+  }
+  differences.push(...driftLines(drift));
+  if (item.baseGuessed) {
+    differences.push("Base guessed: the project lock does not record which marketplace version this copy came from.");
+  }
+  const clean = item.files.filter((file) => file.result !== "conflict");
+  if (clean.length > 0) {
+    differences.push(`Merged cleanly: ${clean.map((file) => `${file.path} (${file.result})`).join(", ")}`);
+  }
+  for (const file of item.files.filter((entry) => entry.result === "conflict")) {
+    differences.push(...conflictLines(plan, item, file, hunksOf(resolution)));
+  }
+  return { "Local change": local, Differences: differences };
+}
+
+/** The five-section detail of one merge row: local change, remote change, differences, recommendation, risk. */
+function buildDetail(plan, item, resolution, options) {
+  const risk = riskProse(item, resolution);
+  const prose = {
+    "Local change": localChangeProse(item, resolution),
+    "Remote change": remoteChangeProse(item),
+    Differences: differencesProse(item),
+    Recommendation: recommendationProse(item, resolution),
+    Risk: `${risk.charAt(0).toUpperCase()}${risk.slice(1)}`,
+  };
+  const evidence = detailEvidence(plan, item, resolution, options);
+  return SECTIONS.flatMap((label) => [`${label}: ${prose[label]}`, ...(evidence[label] ?? []).map((line) => `  ${line}`)]).join("\n");
+}
+
+/** The lines that say what would go upstream as a draft PR. */
+function upstreamLines(item, resolution) {
+  if (item.localChange !== true) {
+    return ["Upstream: nothing to send (no local change)."];
+  }
+  const lines = ["Handed off: applying hands this row to the two-PR sync (olko-marketplace-skill-sync). It bumps the version in the marketplace PR by patch, merges that PR first, then installs the merged version and opens the local PR."];
+  const upstream = resolution?.upstream;
+  if (!upstream || typeof upstream !== "object") {
+    return [...lines, "Upstream: not classified yet; the two-PR sync classifies the change before the marketplace PR."];
   }
   const portable = Array.isArray(upstream.portable) ? upstream.portable.map(String) : [];
   const adapter = Array.isArray(upstream.adapter) ? upstream.adapter.map(String) : [];
   return [
-    portable.length > 0 ? `Upstream draft PR: ${portable.join("; ")}` : "Upstream: nothing portable; the change stays in the project.",
+    ...lines,
+    portable.length > 0 ? `Upstream part: ${portable.join("; ")}` : "Upstream: nothing portable; the change stays in the project.",
     ...(adapter.length > 0 ? [`Stays in the project: ${adapter.join("; ")}`] : []),
   ];
 }
@@ -719,33 +1106,59 @@ function summaryRow(plan, item) {
   const location = item.id.includes("@") ? ` at ${item.locations.join(", ")}` : "";
   const drift = driftOf(item);
   const drifted = drift.changed.length > 0 || drift.extra.length > 0;
-  const detail = [
-    ...(typeof item.versionConflict === "string" ? [item.versionConflict] : []),
-    ...driftLines(drift),
-    ...(item.baseGuessed ? ["Base guessed: the project lock does not record which marketplace version this copy came from."] : []),
-    ...(clean.length > 0 ? [`Merged cleanly: ${clean.map((file) => `${file.path} (${file.result})`).join(", ")}`] : []),
-    ...conflicts.flatMap((file) => conflictLines(plan, item, file, hunks)),
-    ...upstreamLines(item, resolution),
-  ];
-  const classified = item.state !== "modified" || (resolution?.upstream !== null && typeof resolution?.upstream === "object");
+  const target = item.action === "install" ? targetOf(plan.project, item.kind, item.name, item.locations[0]) : undefined;
+  const exists = target !== undefined && fs.existsSync(target);
+  const detail = buildDetail(plan, item, resolution, { drift, exists });
+  const evaluation = evaluateDetail(detail, { name: item.name, files: item.files.map((file) => file.path) });
+  if (item.action === "install") {
+    return {
+      id: item.id,
+      label: `${item.kind} ${item.name} (missing) ${item.versions.upstream ?? ""}`.trim(),
+      detail,
+      checked: !drifted && !exists && evaluation.ok,
+      detailEvaluation: evaluation,
+    };
+  }
+  if (item.action === "upstream") {
+    return {
+      id: item.id,
+      label: `${item.kind} ${item.name}${location} (local change${item.versions.local ? `, base ${item.versions.local}` : ""})`,
+      detail,
+      checked: false,
+      upload: true,
+      detailEvaluation: evaluation,
+    };
+  }
+  const classified = item.state !== "modified" || item.localChange !== true || (resolution?.upstream !== null && typeof resolution?.upstream === "object");
   const sure = classified && hunks.every((hunk) => hunk.sure === true);
   return {
     id: item.id,
     label: `${item.kind} ${item.name}${location} (${item.state}) ${versionText(item.versions)}`,
-    detail: detail.join("\n"),
-    checked: !item.baseGuessed && !item.versionConflict && !unresolved && !drifted && unexplainedFiles(item).length === 0 && sure,
+    detail,
+    checked: !item.baseGuessed && !item.versionConflict && !unresolved && !drifted && unexplainedFiles(item).length === 0 && sure && evaluation.ok,
+    ...(item.localChange === true ? { upload: true } : {}),
+    detailEvaluation: evaluation,
   };
 }
 
 /**
  * The rows of the one merge question for the plan in `plan` (the file prepare wrote): per item a label (kind, name,
- * state, versions), a detail (files changed outside the conflicts, clean files, conflicts with the agent's reason per
- * hunk and the resolution diff, the upstream part) and whether it is checked by default (a known base, every conflict
- * resolved and explained, every hunk sure, no file changed outside the conflicts and a modified item classified). Reads only.
+ * state, versions), a five-section detail (local change, remote change, differences, recommendation, risk), whether it
+ * is checked by default (a known base, every conflict resolved and explained, every hunk sure, no file changed outside
+ * the conflicts, an update item classified and a detail that passes the evaluator), and `upload` for a row that pushes
+ * a local change. A push row always starts unchecked. Reads only.
  */
 export function summary({ plan: planFile }) {
   const plan = readPlan(planFile);
-  return { ids: plan.ids, items: plan.items.map((item) => (isSourceItem(item) ? sourceRow(plan.project, item) : summaryRow(plan, item))) };
+  const items = plan.items.map((item) => (isSourceItem(item) ? sourceRow(plan.project, item) : summaryRow(plan, item)));
+  const evaluated = items.filter((item) => item.detailEvaluation);
+  const failures = evaluated.filter((item) => !item.detailEvaluation.ok);
+  return {
+    ids: plan.ids,
+    items,
+    detailOk: failures.length === 0,
+    ...(failures.length > 0 ? { detailErrors: failures.map((item) => ({ id: item.id, errors: item.detailEvaluation.errors })) } : {}),
+  };
 }
 
 function requireFlag(options, key, flag) {
@@ -791,11 +1204,20 @@ function runSummary(rest) {
   return { result: summary({ plan: requireFlag(options, "plan", "--plan") }), json: options.json };
 }
 
+function runEvaluate(rest) {
+  const options = parseFlags(rest, { values: { "--plan": "plan" }, switches: { "--json": "json" } });
+  const result = evaluateSummary(summary({ plan: requireFlag(options, "plan", "--plan") }));
+  if (!result.ok) {
+    process.exitCode = 1;
+  }
+  return { result, json: options.json };
+}
+
 function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const commands = { [PREPARE]: runPrepare, [SUMMARY]: runSummary, [APPLY]: runApply };
+  const commands = { [PREPARE]: runPrepare, [SUMMARY]: runSummary, [EVALUATE]: runEvaluate, [APPLY]: runApply };
   if (!Object.hasOwn(commands, command ?? "")) {
-    throw new Error(`Unknown command: ${command}. Use ${PREPARE}, ${SUMMARY} or ${APPLY}.`);
+    throw new Error(`Unknown command: ${command}. Use ${PREPARE}, ${SUMMARY}, ${EVALUATE} or ${APPLY}.`);
   }
   const { result, json } = commands[command](rest);
   console.log(json ? JSON.stringify(result, null, 2) : JSON.stringify(result));

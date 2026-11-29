@@ -114,6 +114,19 @@ interface CurrentAgent {
   agentName: string | undefined;
 }
 
+/** A rendered call input: a JSON array or object is parsed, every other value stays a string. */
+function callInput(rendered: string): unknown {
+  const text = rendered.trim();
+  if (text.startsWith("[") || text.startsWith("{")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return rendered;
+    }
+  }
+  return rendered;
+}
+
 export class Factory {
   dataDir: string;
   executors: Executors;
@@ -157,6 +170,10 @@ export class Factory {
         this.event(run, "run_recovered", { previousOwnerPid });
         this.checkpoint(run);
         this.schedule(run);
+      }
+      if (run.status === "waiting_for_user" && !ownedByOtherProcess(run)) {
+        run.ownerPid = process.pid;
+        this.checkpoint(run);
       }
       if (run.supervisor?.status === "running" && !ownedByOtherProcess(run)) {
         run.supervisor.status = "pending";
@@ -487,7 +504,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     const spec = node.enterScope!;
     const parent = this.view(run, { ...node, scope: undefined } as WorkflowNode);
     const context = { goal: run.goal, input: run.input, state: parent.state };
-    const input = { ...(run.input ?? {}), ...Object.fromEntries(Object.entries(spec.input).map(([key, template]) => [key, Mustache.render(template, context)])) } as RunInput;
+    const input = { ...(run.input ?? {}), ...Object.fromEntries(Object.entries(spec.input).map(([key, template]) => [key, callInput(Mustache.render(template, context))])) } as RunInput;
     run.scopes ??= {};
     const iteration = (run.scopes[node.id]?.iteration ?? 0) + 1;
     run.scopes[node.id] = { iteration, input };
@@ -904,7 +921,7 @@ function itemsOf(state: WorkflowState, dotted: string): QuestionItem[] {
   if (!valid) {
     throw new Error(`itemsFrom ${dotted} is not a list of items with id, label, detail and checked`);
   }
-  return (items as QuestionItem[]).map(({ id, label, detail, checked }) => ({ id, label, detail, checked }));
+  return (items as QuestionItem[]).map(({ id, label, detail, checked, upload }) => ({ id, label, detail, checked, ...(upload === true ? { upload: true } : {}) }));
 }
 
 function allowedOf(state: WorkflowState, dotted: string): string[] {
