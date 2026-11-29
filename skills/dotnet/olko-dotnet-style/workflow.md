@@ -16,12 +16,14 @@ Configuration > Project Adapter > AGENTS.md > Marketplace Skill
 
 Read:
 - `.agents/skill-config.md`
-- `.agents/skills/olko-dotnet-style/project.md` when `projectAdapter: true`
-- nearest `AGENTS.md`, `CODING_STYLE.md`, and `TESTING.md` walking up from each changed file
+- `.agents/skills/olko-dotnet-style/project.md` when `projectAdapter: true`; when it is absent, run the marketplace defaults and say so
+- each doc in `dotnetStyleDocs` (default `AGENTS.md`, `CODING_STYLE.md`, `TESTING.md`), nearest first, walking up from each changed file; skip `TESTING.md` when `readTestingDocs: false`
 - nearest `ARCHITECTURE.md` when `readArchitectureDocs: true`
 - repo root `AGENTS.md`
 
 Docs are the rule source of truth. If a doc conflicts with this skill, follow the doc and report the conflict.
+
+Infer a convention that no layer states only when `conventionDiscovery: true` or the user asks for repo inspection in that turn.
 
 ### Step 3 - Map projects
 For every changed source file:
@@ -53,23 +55,12 @@ Do not enforce personal C# opinions unless the project docs say so.
 ### Step 6 - Handle violations
 If violations exist and `dotnetStyleFixCommand` is configured or documented, ask before running it unless the parent workflow already authorized auto-fix.
 
-If reporting:
-
-```text
-.NET style violations:
-  1. <file>:<line> - <rule broken> (source: <doc>:<line-or-section>)
-```
-
-If clean:
-
-```text
-No .NET style violations found.
-```
+Report shape and wording: `examples.md`. Cite `file:line`, the broken rule, and its source doc or section. State plainly which steps did not run (no command configured, no docs loaded, generated files excluded).
 
 ## Default .NET style rules
 
 Apply these defaults unless config, adapter, or project docs override them.
-Also apply the `olko-design-rules` catalogue to the changed lines: its design rules, code rules, and .NET-only rules.
+Also apply the rule catalogue named by `designRulesSkill` (default `olko-design-rules`) to the changed lines: its design rules, code rules, and .NET-only rules.
 
 ### Documentation and method shape
 - After reading a method name, a person should be able to understand what the method does.
@@ -102,7 +93,7 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 - Use `ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value)` for matching parameter validation.
 - Use pattern matching with records for discriminated unions and control flow.
 - Do not use the null-forgiving operator (`!`) unless the impossibility of null is clear and local.
-- Prefer `global using` directives in a dedicated `GlobalUsings.cs` file.
+- Never use `global using` directives or a shared `GlobalUsings.cs` file; declare `using` directives per file.
 - Use `FrozenDictionary` and `FrozenSet` for static readonly lookup data on .NET 8+ when lookup cost matters.
 - Do not use primary constructors for dependency injection; prefer explicit constructors for injected services.
 
@@ -150,9 +141,9 @@ Owner directives; they apply to every project that uses this skill.
 
 ### Idempotent writes and concurrency
 - A repository only stages (`AddAsync`/`AddRangeAsync`); the unit of work saves. The table's unique index is the concurrency guard, so an idempotent insert needs no `ON CONFLICT`, no hand-rolled transaction, and no entity-state surgery.
-- Translate a unique-index violation once, in the base unit of work: `SaveChangesAsync` catches the provider exception and rethrows a framework-agnostic `UniqueConstraintViolationException(constraintName)`, detaching the failed entries. Callers react to that specific constraint, never to EF Core or Npgsql exception types.
+- Translate a unique-index violation once, in the base unit of work: `SaveChangesAsync` catches the provider exception and rethrows a framework-agnostic `UniqueConstraintViolationException(constraintName)`, detaching the failed entries. Callers react to that specific constraint, never to EF Core or provider-specific exception types.
 - An idempotent insert treats that collision as "already stored" at the caller — a cache hit — and a multi-row batch lands whole or not at all because it is one `SaveChangesAsync`.
-- Never hand-roll a race: no `GetBy…` then filter "pending" then insert, no `ResolveRace*` helper, no catch of `DbUpdateException`/`PostgresException` outside the base unit of work.
+- Never hand-roll a race: no `GetBy…` then filter "pending" then insert, no `ResolveRace*` helper, no catch of `DbUpdateException` or a provider exception outside the base unit of work.
 - Never manipulate Entity Framework entity state to escape a failed write (`context.Entry(entity).State = EntityState.Detached/Modified`, `ChangeTracker` surgery). If the write needs that, the repository is doing the wrong thing.
 - Use a concurrency token (`Version`/`xmin` plus `.IsConcurrencyToken()`, `DbUpdateConcurrencyException`) only where rows are actually UPDATED; it does nothing for insert-only rows, so never add a dead token column.
 - Resolve an optimistic-concurrency failure by fixing its cause (missing token, stale tracked batch, read-modify-write) or by an explicit, user-visible conflict path; never swallow it.
@@ -160,7 +151,7 @@ Owner directives; they apply to every project that uses this skill.
 
 ### Mappers, endpoints, instrumentation
 - Put transport-to-domain and domain-to-read-model conversion in extension methods on a dedicated `<Thing>MappingExtensions` or `<Thing>ReadModelExtensions` type. Never inline a mapping lambda, projection, or DTO construction block in an endpoint, handler, or service body.
-- A private `Build*`/`Create*`/`Map*` method that only forwards arguments to a production factory is a mapper defect: convert it into a C# 14 extension block on a `<Thing>Extensions` static class (`extension(FeedbackAggregate aggregate) { public ErrorOr<WeatherMemoryFeedback> ToWeatherMemoryFeedback(DateTime evaluatedAtUtc) => ... }`) that returns the factory's `ErrorOr<T>` result.
+- A private `Build*`/`Create*`/`Map*` method that only forwards arguments to a production factory is a mapper defect: convert it into a C# 14 extension block on a `<Thing>Extensions` static class (`extension(FeedbackAggregate aggregate) { public ErrorOr<WeatherMemoryFeedback> ToWeatherMemoryFeedback(DateTime evaluatedAtUtc) => ... }`) that returns the factory's `resultWrapper` result. The sample shows the `ErrorOr<T>` default; substitute the configured `resultWrapper`.
 - Never use the classic `this` extension-method parameter form; extension blocks are required.
 - Keep a host endpoint file to routing, authorization, parameter parsing, and delegation. A non-trivial read composition goes to an `I<Thing>ReadService` registered in host DI. Never place repository or unit-of-work access, mapping, formatting, ordering, or state-name selection in an endpoint.
 - Extract a group of `activity?.SetTag(...)` calls into a private `Setup<Operation>Instrumentation` method and call it once per operation.

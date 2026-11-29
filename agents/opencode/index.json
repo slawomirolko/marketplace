@@ -4,7 +4,7 @@
   "agents": [
     {
       "name": "olko-question-reviewer",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "file": "olko-question-reviewer.md",
       "stack": "cross-stack",
       "role": "auditor",
@@ -14,7 +14,7 @@
     },
     {
       "name": "olko-implementation-orchestrator",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "file": "olko-implementation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -67,7 +67,7 @@
     },
     {
       "name": "olko-test-first-author",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "file": "olko-test-first-author.md",
       "stack": "cross-stack",
       "role": "implementer",
@@ -102,7 +102,7 @@
     },
     {
       "name": "olko-obsidian-knowledge-manager",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "file": "olko-obsidian-knowledge-manager.md",
       "stack": "cross-stack",
       "role": "writer",
@@ -146,7 +146,7 @@
     },
     {
       "name": "olko-git-delivery-manager",
-      "version": "1.4.1",
+      "version": "1.5.0",
       "file": "olko-git-delivery-manager.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -159,7 +159,7 @@
     },
     {
       "name": "olko-worktree-lifecycle-manager",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "file": "olko-worktree-lifecycle-manager.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -171,7 +171,7 @@
     },
     {
       "name": "olko-e2e-acceptance-runner",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "file": "olko-e2e-acceptance-runner.md",
       "stack": "cross-stack",
       "role": "test-runner",
@@ -181,7 +181,7 @@
     },
     {
       "name": "olko-e2e-matrix-author",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "file": "olko-e2e-matrix-author.md",
       "stack": "cross-stack",
       "role": "writer",
@@ -194,7 +194,7 @@
     },
     {
       "name": "olko-plan-documentation-orchestrator",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "file": "olko-plan-documentation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -294,7 +294,7 @@
     },
     {
       "name": "olko-dotnet-auditor",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "file": "olko-dotnet-auditor.md",
       "stack": "dotnet",
       "role": "auditor",
@@ -325,7 +325,7 @@
     },
     {
       "name": "olko-dotnet-implementer",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "file": "olko-dotnet-implementer.md",
       "stack": "dotnet",
       "role": "implementer",
@@ -340,7 +340,7 @@
     },
     {
       "name": "olko-mobile-auditor",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "file": "olko-mobile-auditor.md",
       "stack": "mobile",
       "role": "auditor",
@@ -355,7 +355,7 @@
     },
     {
       "name": "olko-mobile-test-runner",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "file": "olko-mobile-test-runner.md",
       "stack": "mobile",
       "role": "test-runner",
@@ -369,7 +369,7 @@
     },
     {
       "name": "olko-mobile-implementer",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "file": "olko-mobile-implementer.md",
       "stack": "mobile",
       "role": "implementer",
@@ -471,7 +471,7 @@
     },
     {
       "name": "olko-army-python-auditor",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "file": "olko-army-python-auditor.md",
       "stack": "army-python",
       "role": "auditor",
@@ -485,7 +485,7 @@
     },
     {
       "name": "olko-army-python-test-runner",
-      "version": "1.3.1",
+      "version": "1.4.0",
       "file": "olko-army-python-test-runner.md",
       "stack": "army-python",
       "role": "test-runner",
@@ -500,7 +500,7 @@
     },
     {
       "name": "olko-army-python-implementer",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "file": "olko-army-python-implementer.md",
       "stack": "army-python",
       "role": "implementer",
@@ -701,7 +701,7 @@
     },
     {
       "name": "olko-review-feedback-handler",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "file": "olko-review-feedback-handler.md",
       "stack": "cross-stack",
       "role": "implementer",

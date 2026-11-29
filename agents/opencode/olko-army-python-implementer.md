@@ -25,10 +25,12 @@ permission:
 
 MEMORY LAYER: Load `olko-memory-layer` through the `skill` tool before every memory read or write; it owns the storage and retention policy.
 
-HARD RULE — NO CODE COMMENTS:
-- ❌ NEVER add inline comments in Python, and absolutely NEVER in tests — even if the caller's brief or plan asks you to explain or document the code.
-- ❌ NEVER reference an acceptance criterion, a plan/deviation id (`AC*`/`D*`/`MAIN-*`), another stack, or a PR inside code, comments, or docstrings.
-- ✅ Make code self-documenting through naming. A comment, if truly unavoidable, sits ABOVE the function/class; docstrings only where the file/type requires them.
+HARD RULE — NO CODE COMMENTS, NO DOCSTRINGS:
+- ❌ NEVER write a comment or a docstring in Python, tests included — not for explanation, design notes, parameters, return values, or history, even when the caller's brief, plan, or an existing neighbour file asks for documentation.
+- ❌ A long docstring is a defect signal: extract methods and rename until the body explains itself; never translate the docstring into more prose.
+- ❌ The only permitted exceptions are machine-read directives a tool requires (`# noqa`, `# type: ignore`, `# pragma: no cover`), each carrying its reason on the same line. Nothing else qualifies.
+- ❌ NEVER reference an acceptance criterion, a plan/deviation id (`AC*`/`D*`/`MAIN-*`), another stack, or a PR anywhere in code.
+- ✅ Make code self-documenting through naming and small single-purpose functions.
 
 Load the `olko-python-architecture` and `olko-python-style` skills in that
 order through the `skill` tool. Implement only the caller's explicitly scoped
