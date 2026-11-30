@@ -10,11 +10,17 @@ export interface HeaderProps {
   onMode: (mode: ViewMode) => void;
   /** The workflows whose source changed; their count is shown at the end of the header. */
   stale: Record<string, StaleWorkflow>;
+  /** Whether a workflow sync is starting. */
+  syncing: boolean;
+  /** The result of the last workflow sync the viewer started. */
+  syncNote: string | null;
+  /** Starts the workflow sync of the changed sources: the run `factory_start` creates for that workflow. */
+  onSync: () => void;
   /** The controls of the current view, after the view switch. */
   children: ReactNode;
 }
 
-export function Header({ showCounts, onShowCounts, mode, onMode, stale, children }: HeaderProps) {
+export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing, syncNote, onSync, children }: HeaderProps) {
   const staleCount = Object.keys(stale).length;
   return (
     <header>
@@ -24,7 +30,17 @@ export function Header({ showCounts, onShowCounts, mode, onMode, stale, children
       <h1>Factory viewer</h1>
       <ModeSwitch mode={mode} onMode={onMode} />
       {children}
-      <span className="update">{staleCount > 0 && <span className="stale-count">⚠ {staleCount} workflows: source changed</span>}</span>
+      <span className="update">
+        {staleCount > 0 && (
+          <>
+            <span className="stale-count">⚠ {staleCount} workflows: source changed</span>
+            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncing} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes">
+              {syncing ? "Starting…" : "Sync workflows"}
+            </button>
+          </>
+        )}
+        {syncNote && <span className="muted" role="status"> {syncNote}</span>}
+      </span>
     </header>
   );
 }

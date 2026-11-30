@@ -369,3 +369,65 @@ describe("App load notes", () => {
     expect(posted).toEqual(["update"]);
   });
 });
+
+/** Serves one workflow whose source changed, so the header offers the workflow sync. */
+function serveChangedSource(): void {
+  server.use(
+    http.get(API.stale, () =>
+      HttpResponse.json({
+        marketplace: "/home/someone/marketplace",
+        stale: [{ workflow: "main", changed: ["agents/opencode/olko-implementation-orchestrator.md"], missing: [] }],
+      }),
+    ),
+  );
+}
+
+describe("App changed source badge", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/?mode=workflows&workflow=main"));
+
+  test("Sync workflows starts olko-workflow-sync and says it asks before the lock changes", async () => {
+    const posted: string[] = [];
+    serveChangedSource();
+    server.use(
+      http.post(API.sync, () => {
+        posted.push("sync");
+        return HttpResponse.json({ runId: "r-0000000f", status: "running", reused: false });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("⚠ 1 workflows: source changed")).toBeInTheDocument();
+    const button = screen.getByTestId("sync-workflows");
+    expect(button).toHaveTextContent("Sync workflows");
+    expect(button).toHaveAttribute("title", expect.stringMatching(/^Start the olko-workflow-sync run: /));
+
+    await user.click(button);
+
+    expect(await screen.findByText("Started workflow sync r-0000000f; it asks before the lock changes.")).toBeInTheDocument();
+    expect(posted).toEqual(["sync"]);
+  });
+
+  test("a sync that cannot start says why and keeps the badge", async () => {
+    serveChangedSource();
+    server.use(http.post(API.sync, () => HttpResponse.json({ error: "workflow olko-workflow-sync is not installed" }, { status: 409 })));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByTestId("sync-workflows"));
+
+    expect(await screen.findByText("workflow olko-workflow-sync is not installed")).toBeInTheDocument();
+    expect(screen.getByText("⚠ 1 workflows: source changed")).toBeInTheDocument();
+  });
+
+  test("a running sync is reported as reused rather than started again", async () => {
+    serveChangedSource();
+    server.use(http.post(API.sync, () => HttpResponse.json({ runId: "r-0000000f", status: "running", reused: true })));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByTestId("sync-workflows"));
+
+    expect(await screen.findByText("Workflow sync r-0000000f is already running; it asks before the lock changes.")).toBeInTheDocument();
+  });
+});
