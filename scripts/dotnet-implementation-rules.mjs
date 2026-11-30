@@ -5,10 +5,14 @@ const CLASSIC_EXTENSION =
   /\bstatic\b[^;{}]*\bthis\s+[A-Za-z_][\w<>.?\[\],\n ]*\s+[A-Za-z_]\w*\s*[,)]/;
 const TYPE_DECL =
   /^\s*(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial|readonly|unsafe|new)\s+)*(?:class|record|interface|struct|enum)\s+\w/;
+const SETTINGS_TYPE = /Settings\.cs$/;
+const SETTINGS_PROPERTY = /\{\s*get\s*;\s*(?:init|set)\s*;\s*\}\s*=\s*(.+?);\s*$/;
+const SETTINGS_UNSET_VALUE = /^(?:string\.Empty|\[\]|new\(\)|Array\.Empty<.+>\(\))$/;
 
 export function validateDotnetSource(source, context) {
   const violations = [];
   const lines = source.split(/\r?\n/);
+  const settingsType = SETTINGS_TYPE.test((context.file ?? "").split(/[\\/]/).pop());
   let typeCount = 0;
   let firstTypeLine = 0;
 
@@ -39,6 +43,20 @@ export function validateDotnetSource(source, context) {
         line: lineNumber,
         detail:
           "classic `this` extension method; use a C# 14 extension block: extension(Type value) { ... }",
+      });
+    }
+
+    const settingsInitializer = SETTINGS_PROPERTY.exec(line);
+    if (
+      settingsType &&
+      settingsInitializer &&
+      !SETTINGS_UNSET_VALUE.test(settingsInitializer[1].trim())
+    ) {
+      violations.push({
+        rule: "settings-default-value",
+        line: lineNumber,
+        detail:
+          "default value in a settings type; keep defaults in appsettings*.json and leave the property unset",
       });
     }
 

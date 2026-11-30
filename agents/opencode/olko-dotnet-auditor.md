@@ -59,6 +59,7 @@ STRUCTURE FINDINGS — ALWAYS REPORT (owner directive):
 - ✅ Flag the classic `this` extension-method parameter form; extension blocks are mandatory (more performant, owner directive).
 - ✅ Flag a `private static` helper in a test class that constructs an entity or DTO (`BuildFeedback`, `BuildEvent`, `Snapshot`, `Computed`); require the shared `<Type>TestBuilder` and deletion of the helper.
 - ✅ Flag any added XML-doc/parameter-doc block; the project disables the missing-parameter-doc warning, so docs are never the fix.
+- ✅ Flag a property initializer in a `*Settings.cs` type (`= 30`, `= true`, `= "x"`); the value belongs in the host's base `appsettings*.json`, so the property stays unset (evaluator rule `settings-default-value`). A test supplying an explicit value to the options object is correct, not a finding.
 Load the `olko-dotnet-architecture`, `olko-dotnet-style`, and
 `olko-dotnet-testing` skills in that order through the `skill` tool. Audit the
 given scope for architecture, style, test architecture, and test quality, then

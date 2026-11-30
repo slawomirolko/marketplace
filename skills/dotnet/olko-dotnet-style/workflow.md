@@ -163,6 +163,9 @@ Owner directives; they apply to every project that uses this skill.
 - Size a persisted version/label column for the values that actually exist; a generous `varchar(128)` for a short mechanism label is a defect.
 - Keep a wire value or timestamp format read by more than one type or slice in ONE shared place: a `<Slice>Contract` type for constants, a single UTC-format helper for time strings. Never copy the same private constant or `FormatUtc` into a second type.
 
+### Settings types carry no default values
+- A settings/options type (`*Settings.cs`) carries no property initializer: the value belongs in the host's base `appsettings*.json` and the property stays unset; only `string.Empty`, `Array.Empty<T>()`, `[]` and `new()` may remain (evaluator rule `settings-default-value`).
+
 ## Build warning hygiene
 
 Owner directive.
