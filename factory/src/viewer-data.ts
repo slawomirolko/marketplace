@@ -8,7 +8,7 @@ import { runReport, subgraphCosts } from "./run-report.ts";
 import type { SubgraphCost } from "./run-report.ts";
 import { runTimeline } from "./run-timing.ts";
 import type { RunTimeline } from "./run-timing.ts";
-import { homeDataDir, readSources } from "./paths.ts";
+import { homeDataDir, longPath, readSources } from "./paths.ts";
 import { describeAgent, marketplaceDir } from "./marketplace-agents.ts";
 import { readQuestions } from "./questions.ts";
 import type { AskedQuestion } from "./questions.ts";
@@ -28,6 +28,16 @@ import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
 
 const RUN_ID = /^r-[a-f0-9]{8}$/;
+
+/** The workflow the stale badge starts: it brings the factory workflows back in line with their changed sources. */
+export const SYNC_WORKFLOW = "olko-workflow-sync";
+
+/** A run the viewer started: its id, its status, and whether it returned the run already in progress. */
+export interface StartedRun {
+  runId: string;
+  status: Run["status"];
+  reused: boolean;
+}
 
 export interface DataApiOptions {
   factoryDir: string;
@@ -134,6 +144,7 @@ export interface DataApi {
   run(runId: string): RunDetail | null;
   stale(): MarketplaceScan;
   update(): Promise<UpdateResult & MarketplaceScan>;
+  sync(): Promise<StartedRun>;
   projects(): { roots: string[]; projects: ProjectView[]; statusWorkflow: string; statusWorkflowInstalled: boolean; mergeWorkflow: string; mergeWorkflowInstalled: boolean; canAnalyze: boolean };
   projectStatus(id: string): ProjectStatusView | null;
   projectsAction(request: ViewerProjectsRequest): object | Promise<object>;
@@ -265,6 +276,9 @@ export function createDataApi(options: DataApiOptions): DataApi {
   }
 
   let demoRun: Promise<Run> | null = null;
+
+  /** The starts of this process still in flight, one per workflow: a second click waits for the first instead of doubling it. */
+  const starting = new Map<string, Promise<StartedRun>>();
 
   return {
     dataDir,
@@ -410,6 +424,10 @@ export function createDataApi(options: DataApiOptions): DataApi {
       return projectsAction({ ...request, action: request.action });
     },
 
+    sync() {
+      return startSyncRun();
+    },
+
     models() {
       return modelsView();
     },
@@ -473,35 +491,89 @@ export function createDataApi(options: DataApiOptions): DataApi {
     throw new Error(`The ${cli} CLI does not list ${missing.length === 1 ? "the model of a tier this run uses" : "the models of tiers this run uses"}: ${detail}. The run would stop at its first model call. Set the tier models in the Models section of the Projects page.`);
   }
 
-  async function analyze(id: string): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
+  async function analyze(id: string): Promise<StartedRun> {
     const scoped = projectScopedInput(id, {});
     return startProjectRun(id, projectsOf(readConfig()).statusWorkflow, `Status of project ${id}`, { marketplace: scoped.marketplace ?? marketplaceDir() });
   }
 
-  async function merge(id: string): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
+  async function merge(id: string): Promise<StartedRun> {
     const scoped = projectScopedInput(id, {});
     return startProjectRun(id, projectsOf(readConfig()).mergeWorkflow, `Merge marketplace updates into project ${id}`, { marketplace: scoped.marketplace ?? marketplaceDir() });
   }
 
-  async function startProjectRun(id: string, workflow: string, goal: string, extra: RunInput): Promise<{ runId: string; status: Run["status"]; reused: boolean }> {
+  async function startProjectRun(id: string, workflow: string, goal: string, extra: RunInput): Promise<StartedRun> {
     if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
     if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
     const input = projectScopedInput(id, extra);
-    const active = activeStatus(projectRuns().filter((r) => r.run.input?.projectId === id), workflow);
+    return startViewerRun(workflow, goal, input, () => activeStatus(projectRuns().filter((r) => r.run.input?.projectId === id), workflow));
+  }
+
+  /**
+   * Starts the workflow sync the stale badge names: the run `factory_start` creates for `olko-workflow-sync`, over
+   * the marketplace checkout and the factory workflows folder. A sync this process already runs is reused.
+   */
+  async function startSyncRun(): Promise<StartedRun> {
+    if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
+    if (!loadedWorkflows().has(SYNC_WORKFLOW)) throw new Error(`workflow ${SYNC_WORKFLOW} is not installed`);
+    const input: RunInput = { marketplace: longPath(marketplaceDir()), workflowsDir: longPath(path.join(factoryDir, "workflows")) };
+    return startViewerRun(SYNC_WORKFLOW, "Sync the factory workflows with the marketplace", input, () => activeStatus(ownedRuns(factory), SYNC_WORKFLOW));
+  }
+
+  /**
+   * Starts a workflow on the configured status backend, or returns the run of that workflow already in progress.
+   * The reuse check runs again after the model probe and once per workflow at a time, so a double click never
+   * starts two runs.
+   */
+  async function startViewerRun(workflow: string, goal: string, input: RunInput, running: () => Run | null): Promise<StartedRun> {
+    if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
+    const active = running();
     if (active) return { runId: active.runId, status: active.status, reused: true };
-    const { statusBackend } = loadFactoryConfig().projects;
-    if (!statusBackend && factory.backendKind === "delegate") throw new Error("the status workflow needs a CLI backend: set projects.statusBackend in the factory config");
-    await assertModels(workflow);
-    const { run } = factory.start(goal, undefined, { workflow, input });
-    const started = factory.confirm(run.runId, statusBackend ? { backend: statusBackend } : {});
-    return { runId: started.runId, status: started.status, reused: false };
+    const pending = starting.get(workflow);
+    if (pending) return pending;
+    const start = (async (): Promise<StartedRun> => {
+      const { statusBackend } = loadFactoryConfig().projects;
+      if (!statusBackend && factory.backendKind === "delegate") throw new Error(`workflow ${workflow} needs a CLI backend: set projects.statusBackend in the factory config`);
+      await assertModels(workflow);
+      const appeared = running();
+      if (appeared) return { runId: appeared.runId, status: appeared.status, reused: true };
+      const { run } = factory.start(goal, undefined, { workflow, input });
+      try {
+        const started = factory.confirm(run.runId, statusBackend ? { backend: statusBackend } : {});
+        return { runId: started.runId, status: started.status, reused: false };
+      } catch (error) {
+        factory.cancel(run.runId);
+        throw error;
+      }
+    })();
+    starting.set(workflow, start);
+    try {
+      return await start;
+    } finally {
+      starting.delete(workflow);
+    }
+  }
+
+  /**
+   * The runs this process runs, so it can report and answer them: the live ones it holds, and the files a run it
+   * started left behind even before its owner was written to disk.
+   */
+  function ownedRuns(owner: Factory): { run: Run }[] {
+    const live = [...owner.runs.values()].map((run) => ({ run }));
+    const ids = new Set(live.map(({ run }) => run.runId));
+    return [...live, ...storedRuns().filter(({ run }) => !ids.has(run.runId) && run.ownerPid === process.pid)];
   }
 
   function projectRuns(): { run: Run; createdAt: string | null }[] {
+    return storedRuns()
+      .filter(({ run }) => run.input?.projectId)
+      .map(({ run }) => ({ run, createdAt: run.events[0]?.at ?? null }));
+  }
+
+  /** Every run file the viewer can read, from the given data dir and the registered data sources. */
+  function storedRuns(): { run: Run }[] {
     return allRunFiles().flatMap(({ file }) => {
       try {
-        const run = readJson(file) as Run;
-        return run.input?.projectId ? [{ run, createdAt: run.events[0]?.at ?? null }] : [];
+        return [{ run: readJson(file) as Run }];
       } catch {
         return [];
       }
@@ -568,6 +640,14 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
       if (!isViewerAction(req, "update", allowedHosts)) return send(403, { error: "update needs the viewer's own request" });
       try {
         return send(200, await api.update());
+      } catch (error) {
+        return send(409, { error: errorMessage(error) });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/api/sync") {
+      if (!isViewerAction(req, "sync", allowedHosts)) return send(403, { error: "sync needs the viewer's own request" });
+      try {
+        return send(200, await api.sync());
       } catch (error) {
         return send(409, { error: errorMessage(error) });
       }

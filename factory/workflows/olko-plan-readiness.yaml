@@ -1,6 +1,6 @@
 name: olko-plan-readiness
-version: 0.5.0
-description: "Steps 9 to 12: cleanup of rejected options, consistency gate, the acceptance-to-E2E manifest of every Task (written by the matrix author, validated by the runner), then blocker batches (including the GAP and E2E items) checked by the question reviewer until every plan says Ready for implementation: yes; the answered blocker batch is recorded in tracker.md in one step, the batch is applied together and the manifests are validated again."
+version: 0.5.1
+description: "Steps 9 to 12: cleanup of rejected options, consistency gate, the acceptance-to-E2E manifest of every Task (written by the matrix author, validated by the runner), then blocker batches (including the GAP and E2E items) checked by the question reviewer until every plan says Ready for implementation: yes; the answered blocker batch is recorded in tracker.md in one step, the batch is applied together and the manifests are validated again; the phase stops without asking anything when grill-with-docs cannot be loaded."
 source: "agents/opencode/olko-plan-documentation-orchestrator.md (E2E ACCEPTANCE MANIFEST hard rule; USER QUESTION GATE: questions composed by grill-with-docs, checked by olko-question-reviewer); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 9-12: cleanup, consistency gate, acceptance-to-E2E matrix gate, readiness, blocker batches until every plan is ready)"
 roles:
   plan-gate: medium
@@ -78,22 +78,27 @@ nodes:
     op: builtin.count
     maxVisits: 4
   - id: readiness
-    description: "grill-with-docs reads every Implementation readiness section and turns each BLOCKING item into a question with the full plan context and the locked decisions, in the user's response language; the workflow puts the questions to the user."
+    description: "grill-with-docs reads every Implementation readiness section and turns each BLOCKING item into a question with the full plan context and the locked decisions, in the user's response language; the workflow puts the questions to the user; when the skill cannot be loaded it returns a blocker instead of questions."
     kind: llm
     role: plan-gate
     skill: grill-with-docs
     tools: [read]
     dirs: ["{{input.project}}"]
     maxVisits: 4
-    parse: { json: [questions] }
+    parse: { json: [questions, "blocker?"] }
     prompt: |
       Do only the read of step 12 of olko-feature-plan-workflow for {{state.feature.feature.featureDir}} (project {{input.project}}): read `## Implementation readiness` and `## Open items` of implementation.md and every Task file, with the full plan context and the locked decisions in tracker.md. Read only; do not delegate, change no file and do not ask the user yourself.
       Return every BLOCKING item as a question with exactly 3 options (the first recommended); return no questions when every plan says `Ready for implementation: yes`. A Task without a current runner PASS for its acceptance manifest is not ready: its `E2E-<task-id>` item is a BLOCKING item. A `GAP-<n>` item from a consistency gate is a BLOCKING item: name its mismatch and offer these 3 options, the recommended one first: accept it as ACCEPTED-GAP in tracker.md; correct the plan; keep it BLOCKING so the plan stays not ready. Do not split a question or paraphrase it into new choices, and do not repeat a locked decision.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it. Write the questions and options in that language, concisely.
-      If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.
+      If the skill cannot be loaded, ask nothing and end with one ```json block: {"questions": [], "blocker": "grill-with-docs cannot be loaded"}. The workflow then stops and reports the tooling blocker. In every other reply the blocker field is null.
       End with one ```json block, one item per blocker, its text in this layout:
       {"questions": [{"text": "Blocker: <problem>\nWhy I am asking: <why>\n1. <recommended option> (recommended)\n   Business: <business consequence>\n   Change scope: <scope>\n2. <option>\n   Business: <business consequence>\n   Change scope: <scope>\n3. <option>\n   Business: <business consequence>\n   Change scope: <scope>"}]}
       When .agents/skill-config.md sets questionReviewerAgent, also give each item the proposal fields the question reviewer requires: cluster, topic, topicTerms, decisionStatement or cites, artifacts (never empty), and the 3 options as {label, semantics, effect}.
+  - id: readiness-load-blocked
+    description: "Stops the run when grill-with-docs cannot be loaded: the tooling blocker is reported and nothing is asked of the user."
+    kind: script
+    op: builtin.stop
+    with: { reason: "grill-with-docs cannot be loaded: the readiness phase stopped without asking the user; the plan files and tracker.md are unchanged." }
   - id: readiness-review
     description: "The question reviewer approves or rejects every blocker question against the decision registry before the user sees it; only approved questions go on, copied unchanged."
     kind: llm
@@ -174,6 +179,7 @@ edges:
   - { from: e2e-fold, to: e2e-next }
   - { from: blocker-round, to: END, when: "blocker-round.count == 4", description: "three blocker rounds done" }
   - { from: blocker-round, to: readiness, description: "fewer than three blocker rounds" }
+  - { from: readiness, to: readiness-load-blocked, when: "readiness.readiness.blocker != null", description: "grill-with-docs could not be loaded: the tooling blocker is reported and no blocker question is put to the user" }
   - { from: readiness, to: END, when: "readiness.readiness.questions == 0", description: "every plan is ready" }
   - { from: readiness, to: readiness-review, description: "blockers remain: the question reviewer checks the batch" }
   - { from: readiness-review, to: END, when: "readiness-review.readiness-review.questions == 0", description: "the reviewer rejected every blocker question: none is put to the user and the plans keep their readiness verdict" }

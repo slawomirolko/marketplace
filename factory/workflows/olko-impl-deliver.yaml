@@ -1,11 +1,12 @@
 name: olko-impl-deliver
-version: 0.3.0
-description: "Steps 8-9: commit, push and a draft PR only after your explicit yes; PR check where you choose which findings to fix; Obsidian and editor gates; PR merge only after your yes, which leaves the Task worktree intact. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). Answering no ends the run with the work left in the worktree."
-source: "agents/opencode/olko-implementation-orchestrator.md and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
+version: 0.3.1
+description: "Steps 8-9: the FILE-SIZE GATE before every commit, then commit, push and a draft PR only after your explicit yes; PR check where you choose which findings to fix; Obsidian and editor gates; PR merge only after your yes, which leaves the Task worktree intact. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). Answering no ends the run with the work left in the worktree. An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
+source: "agents/opencode/olko-implementation-orchestrator.md (FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
 roles:
   publisher: medium
   implementer: medium
   reviewer: medium
+  orchestrator: medium
 entry: ask-commit
 limits:
   maxCycleIterations: 3
@@ -17,6 +18,24 @@ nodes:
       id: q-impl-commit
       text: "Task {{state.task.task.taskName}} is implemented in {{state.worktree.worktree.path}} ({{state.scope-gate.scope-gate.count}} code paths, review: {{state.review-gate.review-gate.blocking.length}} blocking findings). Commit, push and open a draft PR now?"
       allowed: [commit, "no"]
+  - id: file-size
+    description: "FILE-SIZE GATE before every commit: the implementation orchestrator reads the file-size cap and its command from the project adapter (AGENTS.md or .agents/skill-config.md; with no command there, the repository's own gate command), runs it on this worktree, treats any non-zero exit as a failure, and records the checked=/violations= line in the Task journal. CI and a pre-commit hook are never evidence for it. The verdict decides the way on: a passing gate commits, a gate that fails on a Task deliverable stops because an over-cap file is never committed, and a gate that fails only on short-lived experiment files commits anyway because nothing stops a commit mechanically."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 4
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      FILE-SIZE GATE for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}, before this commit. The cap is whatever the project adapter declares (AGENTS.md or .agents/skill-config.md) and it is verified here, not by CI and not by a pre-commit hook. Run the adapter's file-size command; when the adapter names none, use the repository's own gate command (for example `python3 scripts/lint/check_file_size.py --all`). Any non-zero exit is a failed gate. Change no code, stage nothing and commit nothing. Record the `checked=/violations=` line in the implementation journal of {{state.task.task.taskFile}}.
+      An over-cap file of a Task deliverable is never committed: split it. Short-lived experiments stay unblocked on purpose because nothing stops a commit mechanically, so when the gate fails only because of files that belong to a short-lived experiment and not to this Task's deliverables, the verdict is `experiment` and this commit goes ahead with the same checked=/violations= line recorded.
+      End with one line, the verdict in lowercase: `file-size | <pass|fail|experiment> | <the checked=/violations= line, then every over-cap file to split, or none>`
+  - id: stop-file-size
+    description: "Stops before the commit: the file-size gate failed on a Task deliverable, and an over-cap file of a Task deliverable is never committed; it has to be split first. A short-lived experiment never reaches this node."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped before the commit: the FILE-SIZE GATE failed on a Task deliverable and an over-cap file is never committed. Split the over-cap files, then start the Task again:\n{{state.file-size.file-size.detail}}" }
   - id: commit
     description: "Git delivery manager runs the style and Docker checks again, commits, pushes and opens a draft PR."
     kind: llm
@@ -31,6 +50,7 @@ nodes:
       - {{.}}
       {{/state.scope-gate.scope-gate.paths}}
       Open the PR as a draft; never mark it ready and never request reviewers. Do not merge. Do not add CI/CD workflow files.
+      Put the FILE-SIZE GATE line in the PR description: {{state.file-size.file-size.detail}}
       End with one line: `delivery | <commit hash> | <PR url> | <code-path count>`
   - id: pr-check
     description: "olko-pr-check reads CI and the newest review comments and classifies each finding (read only)."
@@ -82,6 +102,7 @@ nodes:
     parse: text
     prompt: |
       The user approved this follow-up: commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
+      Keep the FILE-SIZE GATE line in the PR description current: {{state.file-size.file-size.detail}}
   - id: obsidian
     description: "Obsidian knowledge-base gate; skipped when switches.obsidian is off."
     kind: subgraph
@@ -116,15 +137,18 @@ nodes:
     kind: group
     workflow: olko-impl-closure
 edges:
-  - { from: ask-commit, to: commit, when: 'ask-commit.answer == "commit"', description: "you approved commit and draft PR" }
+  - { from: ask-commit, to: file-size, when: 'ask-commit.answer == "commit"', description: "you approved commit and draft PR: the file-size gate runs before the commit" }
   - { from: ask-commit, to: END, description: "you answered no: the work stays in the worktree" }
+  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
+  - { from: file-size, to: pr-push, when: 'file-size.file-size.verdict == "pass" || file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, before the follow-up commit: push the PR fixes" }
+  - { from: file-size, to: stop-file-size, description: "the gate failed on a Task deliverable: an over-cap file of a Task deliverable is never committed" }
   - { from: commit, to: pr-check }
   - { from: pr-check, to: ask-fix-round }
   - { from: ask-fix-round, to: ask-fix }
   - { from: ask-fix, to: obsidian, when: 'ask-fix.answer == "none"', description: "no finding to fix" }
   - { from: ask-fix, to: pr-fix, description: "you selected findings" }
   - { from: pr-fix, to: pr-recheck }
-  - { from: pr-recheck, to: pr-push }
+  - { from: pr-recheck, to: file-size, description: "the checks passed after the PR fixes: the file-size gate runs again before the follow-up commit" }
   - { from: pr-push, to: pr-check }
   - { from: obsidian, to: editor }
   - { from: editor, to: ask-merge }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { API, getJson, messageOf, postAction } from "../api.ts";
+import { API, LIVE_REFRESH_MS, getJson, messageOf, postAction } from "../api.ts";
+import { LIVE_STATUSES } from "../live.ts";
 import type { AgentInfo, FactoryConfig, StaleWorkflow, Workflow } from "../types.ts";
 import type { NoteLoad } from "./useLoadNotes.ts";
 
@@ -8,6 +9,13 @@ interface UpdateResult {
   after?: string;
   changedFiles?: string[];
   stale?: StaleWorkflow[];
+}
+
+/** A started workflow sync: the run id, its status, and whether a running sync was reused instead. */
+interface SyncStart {
+  runId: string;
+  status: string;
+  reused: boolean;
 }
 
 export interface FactoryData {
@@ -21,6 +29,9 @@ export interface FactoryData {
   updating: boolean;
   updateNote: string | null;
   update: () => Promise<void>;
+  syncing: boolean;
+  syncNote: string | null;
+  sync: () => Promise<void>;
 }
 
 function staleByWorkflow(entries: StaleWorkflow[]): Record<string, StaleWorkflow> {
@@ -30,6 +41,12 @@ function staleByWorkflow(entries: StaleWorkflow[]): Record<string, StaleWorkflow
 function updateSummary(result: UpdateResult): string {
   const moved = result.before === result.after ? "already up to date" : `${result.before?.slice(0, 7)} → ${result.after?.slice(0, 7)}, ${result.changedFiles?.length ?? 0} files changed`;
   return `Marketplace ${moved}; agents and skills reloaded; ${result.stale?.length ?? 0} workflows have a changed source.`;
+}
+
+function syncSummary(result: SyncStart): string {
+  return result.reused
+    ? `Workflow sync ${result.runId} is already running; it asks before the lock changes.`
+    : `Started workflow sync ${result.runId}; it asks before the lock changes.`;
 }
 
 /** The workflows, config, agents and changed sources of the factory, and the update from the marketplace that reloads them. */
@@ -42,6 +59,9 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   const [marketplace, setMarketplace] = useState("");
   const [updating, setUpdating] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [watchedRun, setWatchedRun] = useState<string | null>(null);
 
   const loadStale = useCallback(() => {
     getJson<{ marketplace: string; stale: StaleWorkflow[] }>("/stale")
@@ -92,5 +112,46 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, []);
 
-  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update };
+  /** Starts the workflow sync of the changed sources, or reuses the one already running. */
+  const sync = useCallback(async () => {
+    setSyncing(true);
+    setSyncNote(null);
+    try {
+      const result = await postAction<SyncStart>(`${API}/sync`, "sync");
+      setSyncNote(syncSummary(result));
+      if (LIVE_STATUSES.includes(result.status)) {
+        setWatchedRun(result.runId);
+      } else {
+        loadStale();
+      }
+    } catch (syncError) {
+      setSyncNote(messageOf(syncError));
+    } finally {
+      setSyncing(false);
+    }
+  }, [loadStale]);
+
+  // The badge must drop when the sync updates the lock, so its sources are read again once the watched run ends.
+  useEffect(() => {
+    if (!watchedRun) {
+      return;
+    }
+    const timer = setInterval(() => {
+      getJson<{ run: { status: string } }>(`/runs/${watchedRun}`)
+        .then((detail) => {
+          if (LIVE_STATUSES.includes(detail.run.status)) {
+            return;
+          }
+          setWatchedRun(null);
+          loadStale();
+        })
+        .catch(() => {
+          setWatchedRun(null);
+          loadStale();
+        });
+    }, LIVE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [watchedRun, loadStale]);
+
+  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync };
 }

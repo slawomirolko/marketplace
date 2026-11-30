@@ -57,7 +57,7 @@ export function failRequest(res: ServerResponse, error: unknown): void {
   res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "internal error" }));
 }
 
-const POST_PATHS = [/^\/viewer\/api\/update$/, /^\/viewer\/api\/projects$/, /^\/viewer\/api\/models$/, /^\/viewer\/api\/runs\/[^/]+\/answer$/];
+const POST_PATHS = [/^\/viewer\/api\/update$/, /^\/viewer\/api\/sync$/, /^\/viewer\/api\/projects$/, /^\/viewer\/api\/models$/, /^\/viewer\/api\/runs\/[^/]+\/answer$/];
 
 export function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHosts, factory, demo = false, serveStatic = true }: ViewerOptions): (req: IncomingMessage, res: ServerResponse) => boolean {
   const api = apiMiddleware(createDataApi({ factoryDir, dataDir, configFile, demo, ...(factory ? { factory } : {}) }), allowedHosts);

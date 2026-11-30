@@ -1,7 +1,7 @@
 import "./helpers/no-turn-delay.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applied, driveWorkflow, questions, type PlanRun } from "./helpers/plan-driver.ts";
+import { applied, driveWorkflow, fencedJson, questions, stoppedBy, type PlanRun } from "./helpers/plan-driver.ts";
 
 const { missingEdges, SCENARIOS_FILTERED } = await import("./edge-coverage.ts");
 
@@ -93,6 +93,14 @@ test("after three rounds with questions the grill stops without a fourth batch",
   assert.equal(prompts["grill"]!.length, 3);
   assert.deepEqual(asked, ["q-plan-grill-1-0", "q-plan-grill-2-0", "q-plan-grill-3-0"]);
   assert.equal(prompts["grill-record"]!.length, 3);
+});
+
+test("a grill-with-docs that cannot be loaded stops the grill without asking the user", async () => {
+  const { done, prompts, asked } = await drive((step) => (step === "grill" ? fencedJson({ questions: [], blocker: "grill-with-docs cannot be loaded" }, "Blocker.") : undefined));
+  assert.equal(done.status, "failed", JSON.stringify(done.events.at(-1)));
+  assert.ok(stoppedBy(done, /grill-with-docs cannot be loaded/));
+  assert.deepEqual(asked, []);
+  assert.equal(prompts["grill-review"], undefined, "no question goes to the reviewer");
 });
 
 test("the scenarios above take every edge of the grill workflow", { skip: SCENARIOS_FILTERED }, () => {

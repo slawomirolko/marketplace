@@ -15,6 +15,7 @@ export const API = {
   stale: "/api/stale",
   pending: "/api/pending",
   update: "/api/update",
+  sync: "/api/sync",
   runs: "/api/runs",
   anyRun: "/api/runs/:runId",
   run: (runId: string) => `/api/runs/${encodeURIComponent(runId)}`,
