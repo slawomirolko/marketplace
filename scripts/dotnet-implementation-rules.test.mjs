@@ -212,12 +212,85 @@ test("accepts a plain static helper that is not an extension", () => {
   assert.deepEqual(validateDotnetSource(source, { file: "MathHelpers.cs" }), []);
 });
 
+test("flags an explicit default value on a settings property", () => {
+  const source = [
+    "public sealed class SomeSettings",
+    "{",
+    "    public int DivergenceWindowDays { get; init; } = 30;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SomeSettings.cs" }), [
+    {
+      rule: "settings-default-value",
+      line: 3,
+      detail:
+        "default value in a settings type; keep defaults in appsettings*.json and leave the property unset",
+    },
+  ]);
+});
+
+test("accepts a settings property without an initializer", () => {
+  const source = [
+    "public sealed class SomeSettings",
+    "{",
+    "    public int DivergenceWindowDays { get; init; }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SomeSettings.cs" }), []);
+});
+
+test("accepts the four unset settings values", () => {
+  for (const value of ["string.Empty", "Array.Empty<string>()", "[]", "new()"]) {
+    const source = [
+      "public sealed class SomeSettings",
+      "{",
+      `    public string Value { get; init; } = ${value};`,
+      "}",
+    ].join("\n");
+    assert.deepEqual(
+      validateDotnetSource(source, { file: "SomeSettings.cs" }),
+      [],
+      `value ${value} must be accepted`,
+    );
+  }
+});
+
+test("does not flag a default value outside a settings type", () => {
+  const source = [
+    "public sealed class SomeService",
+    "{",
+    "    public int DivergenceWindowDays { get; init; } = 30;",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SomeService.cs" }), []);
+});
+
+test("flags decimal, bool, string and set-accessor defaults in a settings type", () => {
+  const source = [
+    "public sealed class SomeSettings",
+    "{",
+    "    public decimal Threshold { get; init; } = 0.5m;",
+    "    public bool Enabled { get; init; } = true;",
+    '    public string Label { get; set; } = "signals";',
+    "}",
+  ].join("\n");
+  assert.deepEqual(
+    validateDotnetSource(source, { file: "SomeSettings.cs" }).map((v) => [v.rule, v.line]),
+    [
+      ["settings-default-value", 3],
+      ["settings-default-value", 4],
+      ["settings-default-value", 5],
+    ],
+  );
+});
+
 test("implementer carries all structural hard rules exactly once", () => {
   for (const heading of [
     "HARD RULE — ONE TYPE PER FILE, NO NESTED TYPES",
     "HARD RULE — ZERO COMMENTS, INCLUDING XML DOCS",
     "HARD RULE — NO UNBOUNDED LOOPS",
     "HARD RULE — MAPPING VIA C# 14 EXTENSION BLOCKS",
+    "HARD RULE — SETTINGS TYPES CARRY NO DEFAULT VALUES",
     "HARD RULE — RUN THE MARKETPLACE SOURCE-RULE EVALUATOR BEFORE REPORTING",
     "HARD RULE — TESTS USE PRODUCTION TYPES AND SHARED BUILDERS",
   ]) {
@@ -228,6 +301,9 @@ test("implementer carries all structural hard rules exactly once", () => {
   assert.match(implementer, /NEVER declare a `private static` factory\/helper/);
   assert.match(implementer, /C# 14 EXTENSION BLOCK/);
   assert.match(implementer, /NEVER use the classic `this` extension-method parameter form/);
+  assert.match(implementer, /the value belongs in the host's base `appsettings\*\.json`/);
+  assert.match(implementer, /evaluator rule `settings-default-value` fails the build/);
+  assert.match(implementer, /A test that supplies an explicit value to the options object is correct/);
   assert.doesNotMatch(implementer, /scripts\/evals\/dotnet-implementation-rules/);
 });
 
@@ -249,6 +325,7 @@ test("auditor reports nested types, unbounded loops, private mappers and builder
   assert.match(auditor, /`private static` helper in a test class/);
   assert.match(auditor, /Flag any added XML-doc\/parameter-doc block/);
   assert.match(auditor, /Flag the classic `this` extension-method parameter form/);
+  assert.match(auditor, /Flag a property initializer in a `\*Settings\.cs` type/);
 });
 
 test("test runner reports builder, naming and comment violations read-only", () => {
@@ -296,6 +373,8 @@ test("style skill carries the one-type, bounded-loop, zero-comment and mapper ru
   assert.doesNotMatch(styleWorkflow, /unless a tiny helper type is tightly bound/);
   assert.match(styleWorkflow, /C# 14 extension block/);
   assert.match(styleWorkflow, /extension blocks are required/);
+  assert.match(styleWorkflow, /A settings\/options type \(`\*Settings\.cs`\) carries no property initializer/);
+  assert.match(styleWorkflow, /evaluator rule `settings-default-value`/);
 });
 
 test("testing skill requires shared builders and bans private static factories", () => {
