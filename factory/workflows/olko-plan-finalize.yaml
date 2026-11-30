@@ -1,7 +1,7 @@
 name: olko-plan-finalize
-version: 0.3.0
-description: "Step 13 and the triage of step 8: tracker triage (switch on), the write-free Domain changes recommendation, the memory record, opening the plan in the editor (switch on) and the completion report."
-source: "skills/workflow/olko-feature-plan-workflow/workflow.md (step 8: impact triage when a Task boundary changed; step 13: olko-plan-finalization with Domain changes recommendation, memory, editor, scope check, completion report)"
+version: 0.3.1
+description: "Step 13 and the triage of step 8: tracker triage (switch on), the write-free Domain changes recommendation, the memory record, opening the plan in the editor (switch on) and the completion report; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line and the disguised-question check must print `PASS no disguised question`."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEEDBACK CLOSURE GATE rule 8: the body above the verdict asks nothing, a gap is only a `Missing <value>:` line, `node scripts/evals/plan-orchestrator-feedback/check.ts` prints `PASS no disguised question`); skills/workflow/olko-feature-plan-workflow/workflow.md (step 8: impact triage when a Task boundary changed; step 13: olko-plan-finalization with Domain changes recommendation, memory, editor, scope check, completion report)"
 roles:
   plan-gate: medium
   plan-worker: medium
@@ -47,15 +47,17 @@ nodes:
     workflow: olko-plan-editor-open
     enabledWhen: "switches.editor == true"
   - id: report
-    description: "The plan documentation orchestrator writes the completion report with every plan path, the Domain changes result, the auditors and the readiness verdict."
+    description: "The plan documentation orchestrator writes the completion report with every plan path, the Domain changes result, the auditors and the readiness verdict; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line and the disguised-question check prints `PASS no disguised question`."
     kind: llm
     role: plan-gate
     agent: olko-plan-documentation-orchestrator
-    tools: [read]
+    tools: [read, bash]
     parse: text
     prompt: |
-      Write only the COMPLETION REPORT of olko-plan-finalization for full Feature planning of {{state.feature.feature.featureDir}} (project {{input.project}}). Read the plan folder and its tracker.md; change no file, delegate nothing and ask nothing.
+      Write only the COMPLETION REPORT of olko-plan-finalization for full Feature planning of {{state.feature.feature.featureDir}} (project {{input.project}}). Read the plan folder and its tracker.md; change no plan file, delegate nothing and ask nothing.
       Include all four shared Feature paths and every Task plan path, the `## Domain changes` result of business.md (write-free recommendation, vault changes pending a separate approval after implementation), the consistency result or each resolved mismatch, grill approval, the auditors selected or skipped with reasons, whether either document changed, evidence-backed findings, the `Ready for implementation` verdict and unresolved blockers.
+      The body above the verdict asks for nothing: no sentence that an item needs the user's approval or decision, no closing list of things still to decide, no closing colon followed by numbered items, and no question mark outside a grill turn. State a gap only as a `Missing <value>: <one sentence>.` line, one line and one value per gap, and leave the choice to a grill turn.
+      A message that matches the disguised-question definition in `scripts/evals/plan-orchestrator-feedback/question-disguise.ts` is invalid even when the verdict line is correct. Write the message to a file and run `node scripts/evals/plan-orchestrator-feedback/check.ts <message-file>`; it must print `PASS no disguised question`, and correct the message until it does.
 edges:
   - { from: tracker-triage, to: knowledge-final }
   - { from: knowledge-final, to: domain }

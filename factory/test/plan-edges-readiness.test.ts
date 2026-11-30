@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { tempDir } from "./helpers/temp.ts";
-import { driveWorkflow, fencedJson, type PlanRun } from "./helpers/plan-driver.ts";
+import { driveWorkflow, fencedJson, stoppedBy, type PlanRun } from "./helpers/plan-driver.ts";
 
 const { loadedWorkflows } = await import("../src/engine.ts");
 const { loadWorkflowDir } = await import("../src/workflow-yaml.ts");
@@ -17,7 +17,7 @@ const TASKS = ["T-1", "T-2"];
 const RUNS: PlanRun[] = [];
 
 type Gate = "gate-cleanup" | "gate-blocker";
-type Scenario = { blockers?: number[]; rejectAll?: boolean; failingGate?: Gate };
+type Scenario = { blockers?: number[]; rejectAll?: boolean; failingGate?: Gate; loadBlocked?: boolean };
 
 /** Registers a wrapper that supplies the Feature state the readiness phase reads, then runs olko-plan-readiness as a group with its own node ids. */
 function registerWrapper(): void {
@@ -62,7 +62,7 @@ function questions(count: number, round: number): string {
   return json({ questions: Array.from({ length: count }, (_, i) => ({ text: `Blocker GAP-${round}.${i + 1}\n1. accept (recommended)\n2. correct\n3. keep blocking` })) });
 }
 
-function reply(key: string, visit: number, last: Record<string, string>, { blockers = [], rejectAll = false, failingGate }: Scenario): string {
+function reply(key: string, visit: number, last: Record<string, string>, { blockers = [], rejectAll = false, failingGate, loadBlocked = false }: Scenario): string {
   const [gate, step] = key.includes("/") ? key.split("/") : [undefined, key];
   if (step === "feature") return json({ featureDir: "plans/features/f-1", taskIds: TASKS, tasks: "T-1: AC-1\nT-2: AC-2", feature: "F-1" });
   if (step === "cleanup") return "cleaned";
@@ -73,7 +73,7 @@ function reply(key: string, visit: number, last: Record<string, string>, { block
   if (step === "e2e-matrix") return "plans/features/f-1/e2e/T.acceptance.json\nAC-1 | scenario | ok | screenshot";
   if (step === "e2e-validate") return "validation | pass | /repo/plans/features/f-1/e2e/T.acceptance.json | none";
   if (step === "e2e-fold") return "e2e | T | pass";
-  if (step === "readiness") return questions(blockers[visit - 1] ?? 0, visit);
+  if (step === "readiness") return loadBlocked ? json({ questions: [], blocker: "grill-with-docs cannot be loaded" }) : questions(blockers[visit - 1] ?? 0, visit);
   if (step === "readiness-review") return rejectAll ? json({ questions: [] }) : last["readiness"]!;
   if (step === "blocker-record") return "recorded | batch";
   if (step === "blocker-apply") return "applied";
@@ -145,6 +145,15 @@ test("a consistency gate after the blocker decisions that keeps failing records 
   assert.equal(prompts["gate-blocker/record-gap"]?.length, 1);
   assert.equal(prompts["e2e-matrix"]?.length, TASKS.length * 2);
   assert.equal(prompts["readiness"]?.length, 2, "the readiness is read again after the GAP item");
+});
+
+test("a grill-with-docs that cannot be loaded stops the readiness without asking the user", async () => {
+  const { done, prompts, asked } = await drive({ loadBlocked: true });
+  assert.equal(done.status, "failed", JSON.stringify(done.events.at(-1)));
+  assert.ok(stoppedBy(done, /grill-with-docs cannot be loaded/));
+  assert.deepEqual(asked, []);
+  assert.equal(prompts["readiness"]?.length, 1, "the blocker is reported by the first read");
+  assert.equal(prompts["readiness-review"], undefined, "no blocker question is checked");
 });
 
 test("the scenarios above take every edge of the readiness workflow", { skip: SCENARIOS_FILTERED }, () => {
