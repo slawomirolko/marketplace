@@ -294,7 +294,7 @@
     },
     {
       "name": "olko-dotnet-auditor",
-      "version": "1.8.0",
+      "version": "1.8.1",
       "file": "olko-dotnet-auditor.md",
       "stack": "dotnet",
       "role": "auditor",
@@ -325,7 +325,7 @@
     },
     {
       "name": "olko-dotnet-implementer",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "file": "olko-dotnet-implementer.md",
       "stack": "dotnet",
       "role": "implementer",

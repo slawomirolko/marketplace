@@ -56,6 +56,10 @@ HARD RULE — STRUCTURE OF NEW AND CHANGED CODE (owner directive):
 - ✅ Give a recurring invalid-input rule that must surface as a specific transport failure code its own exception type instead of repeating a generic error conversion at several call sites.
 - ✅ When test code is in scope, follow the project's documented test naming and builder conventions.
 
+HARD RULE — SETTINGS TYPES CARRY NO DEFAULT VALUES (owner directive):
+- ❌ NEVER give a settings/options type (`*Settings.cs`, e.g. `ArticleSignalConformanceSettings`) a property initializer (`= 30`, `= true`, `= "x"`, `= TimeSpan.From...`): the value belongs in the host's base `appsettings*.json`, so the property stays unset. Only `string.Empty`, `Array.Empty<T>()`, `[]` and `new()` may remain, and the evaluator rule `settings-default-value` fails the build on anything else.
+- ✅ A test that supplies an explicit value to the options object is correct and is never a violation.
+
 HARD RULE — BUILD WARNING HYGIENE (owner directive):
 - ✅ Build the changed projects and treat EVERY new analyzer warning on a changed file as a defect, including StyleCop spacing (`SA1117` parameters on one line or one per line, `SA1000`, `SA1011`, `SA1118`, `SA1137` block elements at identical indentation) and `IDE0130` namespace/folder mismatch, and fix the WHOLE file, not only the edited hunk. `dotnet format` does NOT fix them.
 - ✅ `var` is correct where the initializer makes the type obvious. NEVER convert `var` to an explicit type for `IDE0008`, and never treat `IDE0007`/`IDE0008` as violations.
