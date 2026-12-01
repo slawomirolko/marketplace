@@ -79,6 +79,8 @@ export interface Workflow {
   version: string;
   source?: string;
   description?: string;
+  /** Help text for the parameters a caller puts in the run input. */
+  inputs?: string;
   standalone?: boolean;
   roles?: Record<string, string>;
   entry: string;

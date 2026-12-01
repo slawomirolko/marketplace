@@ -56,7 +56,7 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   const [onlyAgents, changeOnlyAgents] = useStoredFlag(AGENTS_ONLY_KEY);
 
   const { loadNotes, noteLoad } = useLoadNotes();
-  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync } = useFactoryData(noteLoad);
+  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow } = useFactoryData(noteLoad);
   const projectIds = useProjectIds(mode, noteLoad);
   const filters = { projectFilter, runFilter, onlyRan };
   const { setRuns, runId, setRunId, runError, setRunError, shownRuns, openRun: openListedRun } = useRuns(mode, requestedRun, workflows, filters);
@@ -143,7 +143,23 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   const modeControls = (): ReactNode => {
     switch (mode) {
       case "workflows":
-        return <WorkflowControls workflows={workflows} stale={stale} workflowName={workflowName} onWorkflowName={setWorkflowName} />;
+        return (
+          <WorkflowControls
+            workflows={workflows}
+            stale={stale}
+            workflowName={workflowName}
+            onWorkflowName={setWorkflowName}
+            projects={projectIds}
+            checking={checking}
+            checkNote={checkNote}
+            onCheck={(name) => void checkWorkflow(name)}
+            starting={starting}
+            startNote={startNote}
+            startedRun={startedRun}
+            onStart={(request) => void startWorkflow(request)}
+            onOpenRun={openRun}
+          />
+        );
       case "runs":
         return <RunControls workflows={workflows} stale={stale} projectIds={projectIds} filters={filters} onProjectFilter={setProjectFilter} onRunFilter={setRunFilter} onOnlyRan={setOnlyRan} runId={runId} onRunId={setRunId} shownRuns={shownRuns} runError={runError} runDetail={runDetail} live={live} onShowCurrent={showCurrent} />;
       case "projects":
