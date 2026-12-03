@@ -1,0 +1,15 @@
+{
+  "description": "Remind about learning reviews that are due",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/olko-tutor-state/scripts/session-start.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}
