@@ -1,0 +1,11 @@
+{
+  "name": "olko-tutor",
+  "version": "1.0.0",
+  "description": "Personal tutor for any topic: learning plans, Socratic quizzes graded against key points, SM-2 spaced repetition, a session-start review reminder, a local progress dashboard, and a privacy gate in front of every web search",
+  "author": {
+    "name": "Slawomir Olko"
+  },
+  "repository": "https://github.com/slawomirolko/marketplace",
+  "license": "MIT",
+  "keywords": ["learning", "tutor", "quiz", "spaced-repetition", "privacy"]
+}

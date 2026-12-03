@@ -11,6 +11,11 @@
       "description": "Sync skills and agents between a Claude plugin marketplace, the Olko marketplace, and ~/.claude; consolidate overlapping skills"
     },
     {
+      "name": "olko-tutor",
+      "source": "./plugins/olko-tutor",
+      "description": "Personal tutor for any topic: Socratic quizzes, spaced repetition, review reminder, local dashboard, privacy gate for web searches"
+    },
+    {
       "name": "skill-factory",
       "source": "./factory",
       "description": "Software factory over MCP with per-agent cost and a local run page; starts by itself when the plugin is enabled"
