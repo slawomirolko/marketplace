@@ -213,14 +213,15 @@ export function initTopic(root: string, slug: string, date: string): { slug: str
   if (plan === null || plan.subskills.length === 0) {
     throw new Error(`Write ${planPath(root, slug)} with at least one subskill before init.`);
   }
-  const progress: TopicProgress = readProgress(root, slug) ?? { topic: plan.topic, subskills: {} };
+  const previous = readProgress(root, slug)?.subskills ?? {};
+  const progress: TopicProgress = { topic: plan.topic, subskills: {} };
   for (const subskill of plan.subskills) {
     if (!idPattern.test(subskill.id)) {
       throw new Error(`Subskill id must match ${idPattern.source}.`);
     }
-    if (!Object.hasOwn(progress.subskills, subskill.id)) {
-      progress.subskills[subskill.id] = { name: subskill.name, level: 0, checks: [], repetition: newRepetition(date) };
-    }
+    progress.subskills[subskill.id] = Object.hasOwn(previous, subskill.id)
+      ? previous[subskill.id]
+      : { name: subskill.name, level: 0, checks: [], repetition: newRepetition(date) };
   }
   writeJson(progressPath(root, slug), progress);
   const index = readIndex(root);

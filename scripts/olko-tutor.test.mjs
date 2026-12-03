@@ -12,8 +12,11 @@ import {
   dueItems,
   gateMemoryPath,
   indexPath,
+  initTopic,
   newRepetition,
+  planPath,
   progressPath,
+  readProgress,
   recordCheck,
   scheduleReview,
   setLevel,
@@ -85,6 +88,18 @@ test("a subskill becomes due only after a check, also after a wrong answer", () 
     assert.deepEqual(dueItems(root, "2026-01-05"), []);
     recordCheck(root, "wildcard", "meaning", { date: "2026-01-01", kind: "why", verdict: "wrong", recall: true });
     assert.equal(dueItems(root, "2026-01-02")[0]?.subskill, "meaning");
+  }));
+
+test("init drops subskills removed from the plan and keeps the others", () => withFixtureStore((root) => {
+    recordCheck(root, "wildcard", "meaning", { date: "2026-01-01", kind: "why", verdict: "wrong", recall: true });
+    writeJson(planPath(root, "wildcard"), { topic: "Wildcards", subskills: [{ id: "prefix", name: "Prefix" }] });
+    initTopic(root, "wildcard", "2026-01-03");
+    assert.deepEqual(Object.keys(readProgress(root, "wildcard").subskills), ["prefix"]);
+    assert.deepEqual(dueItems(root, "2026-01-05"), []);
+    writeJson(planPath(root, "wildcard"), { topic: "Wildcards", subskills: [{ id: "prefix", name: "Prefix" }, { id: "meaning", name: "Meaning" }] });
+    recordCheck(root, "wildcard", "prefix", { date: "2026-01-03", kind: "why", verdict: "ok", recall: true });
+    initTopic(root, "wildcard", "2026-01-04");
+    assert.equal(readProgress(root, "wildcard").subskills.prefix.checks.length, 1);
   }));
 
 test("store rejects unknown or inherited subskills and out-of-range levels", () => withFixtureStore((root) => {
