@@ -1,6 +1,6 @@
 # Code Assessment Checklist
 
-Systematic process for assessing code optimization, extension, and error prediction opportunities. Findings that are non-obvious and operationally significant become gotcha candidates for the context file. Use alongside [`gotcha-mining.md`](gotcha-mining.md) during Step 2b.
+Systematic process for assessing code optimization, extension, and error prediction opportunities. Findings that are non-obvious and operationally significant become gotcha candidates for the context file. Use alongside [`gotcha-mining.md`](gotcha-mining.md) during Step 2b. Categories 4 to 7 also name the boundary cases that Step 2d runs. The Grep patterns cover .NET, JavaScript/Node, shell and agent instruction files; run every category on every source type.
 
 ## Assessment Process
 
@@ -94,6 +94,81 @@ For each predicted error, describe:
 **What to document vs fix:**
 - Document in context file: non-obvious error contract (e.g., "saga timeout leaves `PendingDecision` rows stuck — `StuckDecisionCleanupService` must run")
 - Fix in code: missing validation, missing retry, broad catch swallowing errors
+
+## Category 4: Security
+
+Command allowlists, hooks and scripts that take paths or commands from a caller. A regex that names a trusted script is not a trust check.
+
+**Grep patterns:**
+```
+\^node|\^code|\^git|\^bash|\.test\(command\)|allow(ed|list)\s*=   → command allowlist (option injection, lookalike paths)
+child_process|\bexec(Sync)?\(|\bspawn(Sync)?\(                     → process launch (argument and option injection)
+eval\(|new Function\(|--eval|--require                             → code execution from input
+process\.argv|tool_input                                           → caller-controlled input (paths, commands)
+```
+
+**What to look for:**
+- An allowlist regex that accepts runtime options before the script (`node --eval=...`, `node -e`, `--require`) or any path that only contains the trusted folder name (`/tmp/x/<plugin>/scripts/<name>.js`)
+- Script paths compared as text instead of resolved to the real trusted file
+- Shell metacharacters (`;`, `&&`, `|`, `$()`, backticks) accepted inside quoted arguments
+- Paths from arguments used without a check that they stay inside the expected folder
+
+**Boundary cases to run (Step 2d):** option injection, lookalike path, chained command; each must be blocked.
+
+## Category 5: Side Effects and Ordering
+
+Writes that happen before the user approves, before the work succeeds, or in an order that a cancel or failure leaves half done.
+
+**Grep patterns:**
+```
+AskUserQuestion|approv|confirm|cancel                              → approval or cancel gate: list every write before it
+writeFileSync\(|appendFileSync\(|renameSync\(|\bINSERT\b|\bUPDATE\b → state writes (watermark, cursor, last-run marker)
+last.?(check|run|seen)|watermark|cursor|checkpoint                 → progress markers
+```
+
+**What to look for:**
+- A progress marker (last check, cursor, watermark, `processed` list) written before the approval gate or before the work it marks is done
+- A cancel or failure path after a write: does the next run skip items that were never processed?
+- Two writes that must change together but are not in one transaction or one file write
+
+**Boundary cases to run (Step 2d):** run up to the gate, cancel; run, fail in the middle; then run again and check that no item is skipped.
+
+## Category 6: Text Transformation Boundaries
+
+Code that splits, filters or rewrites Markdown, logs or other text by anchors and line patterns.
+
+**Grep patterns:**
+```
+\bsplit\(|splitAt\(|\.slice\(|\.substring\(                        → block splitting (first, last and partial block)
+\.filter\(|\.splice\(|\bdelete |\.has\(                             → item removal (references left to removed ids)
+\.replace\(.*\/g|matchAll\(                                        → global rewrite (unrelated matches)
+```
+
+**What to look for:**
+- The last block also carries the trailing sections (the next heading level up); removing the block removes them too
+- A parent that keeps some children: its own summary, links, counts and lists still name the removed children
+- Lists in other sections (tables of contents, same-issue lists, indexes) that still name removed items
+- Fixtures in the tests that only remove the first item, or only whole parents
+
+**Boundary cases to run (Step 2d):** remove the first, the last and a partial item; then check that every anchor that a link names still exists and that the trailing sections survive.
+
+## Category 7: Reruns and Idempotency
+
+Agents and scripts that edit files or stores that an earlier run already wrote.
+
+**Grep patterns:**
+```
+earlier run|re-?run|already (in|exists|there)|replace it           → rerun: stale output from an earlier run
+write \*\*nothing\*\*|write nothing|no change                       → no-op branch: remove what an earlier run wrote
+existsSync\(|INSERT OR IGNORE|ON CONFLICT                           → duplicate input on a second run
+```
+
+**What to look for:**
+- A "write nothing" branch for the good case while an earlier run wrote a warning for the same item: the stale warning stays
+- Replace-in-place rules that only cover "a new value exists", not "the value is gone"
+- Counters and letters that change when the same input runs twice
+
+**Boundary cases to run (Step 2d):** run twice; before the second run, change the input so that the earlier output no longer applies; the earlier output must be gone.
 
 ## Assessment Summary Template
 

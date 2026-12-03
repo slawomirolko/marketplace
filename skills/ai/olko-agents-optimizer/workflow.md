@@ -124,13 +124,21 @@ const\s+\d+|static\s+readonly\s+\w+\s+=\s+"[^"]*"     → hardcoded values (conf
 catch\s*\(\s*\)|catch\s*\(\s*Exception\s*\)            → broad catch (swallowed errors)
 timeout|retry|Polly                                    → timeout/retry exhaustion
 \.SendAsync|\.Publish\(|\.Produce\(                    → external calls (idempotency check)
+\^node|\.test\(command\)|child_process|--eval          → security: command allowlists and process launch
+AskUserQuestion|cancel|writeFileSync\(|watermark        → side effects before the approval gate
+splitAt\(|\.filter\(|\.has\(                             → text transformation boundaries
+earlier run|write \*\*nothing\*\*                        → reruns and stale output
 ```
+
+The full lists per category are in the reference; run all seven categories on every source type (.NET, JavaScript/Node, shell, agent instructions).
 
 For each finding, decide:
 - **Document as gotcha** — non-obvious operational constraint or error contract that changes agent behavior
 - **Fix in code** — obvious code improvement (N+1, missing cache, sync-over-async, broad catch)
 
 Only "Document as gotcha" findings feed into Step 3 alongside gotcha mining results. Code fixes are reported to the user but not applied by this skill.
+
+When this session also changes code (the user asks for fixes, or one commit changes instructions and scripts), the findings are not report-only: run Step 2d on every changed script and hook before Step 3, and add a regression test for each defect class found.
 
 Present findings:
 
@@ -176,6 +184,30 @@ Size: <words> words, ~<tokens> tokens (budget <budget>); allowed skills: <n>, de
 | 1 | prefix | line 366 | dated user rule in always-loaded prompt | move to memory or delete | 12 |
 | 2 | examples | step 7b | 6 rules on path counting | 2 examples + keep the 15-path ceiling rule | 140 |
 | 3 | split | step 11a | runs once per feature | skill `<name>`, step 11a loads it | 675 |
+```
+
+### Step 2d: Boundary Run
+
+Reading code does not prove its behavior. Run this step when the target names scripts or hooks, or when this session changes code.
+
+1. Run each changed or referenced script and hook with invented data in a temporary folder. Use the boundary cases of [`references/code-assessment.md`](references/code-assessment.md) categories 4 to 7:
+   - **Allowlists and hooks**: a command with option injection (`node --eval=...`, `node -e`, `--require`) and a lookalike path (`<temp>/<plugin>/scripts/<name>.js`). Both must be blocked.
+   - **Text transformations**: remove the first, last and partial item (a parent that keeps some of its children). The trailing sections must survive, and no link may name a removed anchor.
+   - **Progress markers**: run up to the approval gate and cancel, and run and fail in the middle. The next run must still see every unprocessed item.
+   - **Reruns**: run twice, and change the input before the second run so that the output of the earlier run no longer applies. That output must be gone.
+2. Record the command, the exit code and the output line that proves the result.
+3. A failing case is a predicted error. When this session changes code, fix it and add a regression test with the same input; otherwise report it.
+4. Without Bash (for example an agent that may not run Bash), list each boundary case as a required manual check in the report. Never mark the code as verified.
+
+Present:
+
+```
+## Boundary Run
+
+| # | Category | Case | Command | Exit | Result |
+|---|----------|------|---------|------|--------|
+| 1 | Security | option injection | node hook.js < payload-eval.json | 0 | FAIL: allowed `node --eval=...` |
+| 2 | Text | last item removed | node tool.js carry old.md new.md <now> | 0 | FAIL: section e missing |
 ```
 
 ### Step 3: Generate Optimized File
@@ -224,6 +256,7 @@ Re-run statistics (using the same script or fallback method from Step 1) and pre
 | Words / est. tokens | 5419 / 9241 | 2900 / 5100 | -46% |
 | Prefix issues | 2 | 0 | Fixed |
 | Rule groups → examples | 0 | 3 | Replaced |
+| Boundary cases run (Step 2d) | 0 | 8 | 2 failed, fixed |
 
 Discoverability filter: all remaining lines pass "not discoverable from code" check.
 ```
