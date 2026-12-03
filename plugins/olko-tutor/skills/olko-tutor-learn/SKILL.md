@@ -1,6 +1,6 @@
 ---
 name: olko-tutor-learn
-description: "Start or resume learning any topic with a personal Socratic tutor. Runs a short diagnostic, builds a plan of 4-10 subskills with levels 0-5, optionally finds resources through a privacy gate, then teaches by questioning and grades every answer. Use when the user says \"teach me\", \"tutor me\", \"I want to learn\", \"naucz mnie\", \"chcę się nauczyć\". Not for a one-off \"what is X\" question."
+description: "Start or resume learning a topic with a Socratic tutor: short diagnostic, plan of 4-10 subskills (levels 0-5), optional gated web resources, then teaching by graded questions. Use for \"teach me\", \"tutor me\", \"I want to learn\", \"naucz mnie\". Not for a one-off \"what is X\"."
 version: 1.0.0
 ---
 

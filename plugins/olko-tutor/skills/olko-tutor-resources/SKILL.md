@@ -1,6 +1,6 @@
 ---
 name: olko-tutor-resources
-description: "Find external learning resources for a topic through the olko-tutor privacy gate — every query and URL is checked for names, personal data and non-public knowledge before it leaves, flagged items need the user's approval. Use when the user asks \"find me resources on\", \"what should I read about\", \"materiały do nauki\"."
+description: "Find external learning resources for a topic through the olko-tutor privacy gate: every query and URL is checked for names, personal data and non-public knowledge first, and flagged items need the user's approval. Use for \"find me resources on\", \"materiały do nauki\"."
 version: 1.0.0
 ---
 

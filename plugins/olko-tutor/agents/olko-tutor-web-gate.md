@@ -1,6 +1,6 @@
 ---
 name: olko-tutor-web-gate
-description: "Privacy gate for the olko-tutor skills. Checks every proposed web search query and fetch URL for proper names, personal data and non-public knowledge before anything leaves the machine, proposes a generalized rewrite for each flagged item, and turns each rejection into a reusable pattern lesson for its memory. Dispatched only by olko-tutor skills."
+description: "Privacy gate for olko-tutor web research. Checks each search query and URL for personal data, non-public names and non-public knowledge before it leaves, proposes a generalized rewrite per flagged item, and turns each rejection into a reusable pattern lesson. Dispatched only by olko-tutor skills."
 tools: Read
 model: claude-haiku-5-5
 ---

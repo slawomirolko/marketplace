@@ -1,6 +1,6 @@
 ---
 name: olko-tutor-quiz
-description: "Quiz the user on a topic they are learning with olko-tutor — one question at a time, weakest and due subskills first, each answer graded against hidden key points with evidence, results fed into spaced repetition. Use when the user says \"quiz me\", \"test me\", \"przepytaj mnie\", \"sprawdź mnie z\"."
+description: "Quiz the user on an olko-tutor topic: one question at a time, due and weakest subskills first, each answer graded against hidden key points with evidence and fed into spaced repetition. Use for \"quiz me\", \"test me\", \"przepytaj mnie\", \"sprawdź mnie z\"."
 version: 1.0.0
 ---
 
