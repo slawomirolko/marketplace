@@ -28,7 +28,7 @@ never edit the JSON files by hand. It validates ids and writes atomically.
 
 | Command | Does |
 |---------|------|
-| `init <slug>` | Creates progress and index entries from `plans/<slug>.json` |
+| `init <slug>` | Syncs progress with `plans/<slug>.json`: adds new subskills, drops removed ones with their history |
 | `record <slug> <subskill> <ok\|partial\|wrong\|skip> <kind> [--recall]` | Stores a graded check and schedules the next review (SM-2) |
 | `level <slug> <subskill> <0-5>` | Sets a subskill level |
 | `due` | Lists subskills due for review today |
