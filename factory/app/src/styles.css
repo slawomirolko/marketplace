@@ -138,6 +138,12 @@ select hr { border: none; border-top: 3px solid var(--fg); margin: 6px 0; }
 .stale-label, .stale-count { color: #b45309; font-weight: 600; }
 .update { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; font-size: 0.9em; }
 .update-control { display: inline-flex; gap: 8px; align-items: center; }
+.run-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; font-size: 0.9em; }
+.run-form[hidden] { display: none; }
+.run-form .error { padding: 0; background: none; }
+.run-form label { display: inline-flex; gap: 6px; align-items: center; }
+.run-form input { font: inherit; min-width: 200px; padding: 4px 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+.run-form textarea { font: inherit; min-width: 240px; padding: 4px 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
 .required-off { color: var(--unknown); font-weight: 600; text-decoration: none; }
 .not-run { opacity: 0.45; filter: grayscale(1); }
 .disabled { opacity: 0.45; filter: grayscale(1); border-style: dashed; }

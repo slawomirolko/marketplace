@@ -18,6 +18,27 @@ interface SyncStart {
   reused: boolean;
 }
 
+/** A run the page starts: the sync fields plus the workflow and goal the page sent. */
+interface RunStart extends SyncStart {
+  workflow: string;
+  goal: string;
+}
+
+/** The static check of one workflow: its problems, and its size when it parses. */
+interface WorkflowCheck {
+  name: string;
+  ok: boolean;
+  errors: string[];
+  nodes: number;
+  edges: number;
+}
+
+/** A note about one workflow, so a note of another one is never shown for the selected workflow. */
+export interface WorkflowNote {
+  workflow: string;
+  text: string;
+}
+
 export interface FactoryData {
   workflows: Workflow[] | null;
   config: FactoryConfig | null;
@@ -32,6 +53,15 @@ export interface FactoryData {
   syncing: boolean;
   syncNote: string | null;
   sync: () => Promise<void>;
+  checking: boolean;
+  checkNote: WorkflowNote | null;
+  /** Static check of one workflow; the note says valid with node/edge counts, or the errors. */
+  checkWorkflow: (name: string) => Promise<void>;
+  starting: boolean;
+  startNote: WorkflowNote | null;
+  /** The run the page started most recently, for the "Open run" button. */
+  startedRun: { runId: string; workflow: string } | null;
+  startWorkflow: (request: { workflow: string; goal: string; projectId?: string; input?: Record<string, unknown> }) => Promise<void>;
 }
 
 function staleByWorkflow(entries: StaleWorkflow[]): Record<string, StaleWorkflow> {
@@ -61,6 +91,11 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   const [updateNote, setUpdateNote] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState<WorkflowNote | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startNote, setStartNote] = useState<WorkflowNote | null>(null);
+  const [startedRun, setStartedRun] = useState<{ runId: string; workflow: string } | null>(null);
   const [watchedRun, setWatchedRun] = useState<string | null>(null);
 
   const loadStale = useCallback(() => {
@@ -131,6 +166,42 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, [loadStale]);
 
+  /** The static check of one workflow: no model, no run, only the schema, names, descriptions and state references. */
+  const checkWorkflow = useCallback(async (name: string) => {
+    setChecking(true);
+    setCheckNote(null);
+    try {
+      const result = await getJson<WorkflowCheck>(`/workflows/${encodeURIComponent(name)}/check`);
+      setCheckNote({
+        workflow: name,
+        text: result.ok
+          ? `Valid: ${name} · ${result.nodes} nodes, ${result.edges} edges`
+          : `Invalid: ${name} · ${result.errors.length} problem(s): ${result.errors.join("; ")}`,
+      });
+    } catch (checkError) {
+      setCheckNote({ workflow: name, text: messageOf(checkError) });
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  /** Starts the selected workflow as a run, with the goal, project and inputs of the form. */
+  const startWorkflow = useCallback(async (request: { workflow: string; goal: string; projectId?: string; input?: Record<string, unknown> }) => {
+    setStarting(true);
+    setStartNote(null);
+    setStartedRun(null);
+    try {
+      const body = { workflow: request.workflow, goal: request.goal, ...(request.projectId ? { projectId: request.projectId } : {}), ...(request.input ? { input: request.input } : {}) };
+      const result = await postAction<RunStart>(`${API}/workflows/run`, "run-workflow", body);
+      setStartNote({ workflow: result.workflow, text: `Started run ${result.runId} on ${result.workflow}.` });
+      setStartedRun({ runId: result.runId, workflow: result.workflow });
+    } catch (startError) {
+      setStartNote({ workflow: request.workflow, text: messageOf(startError) });
+    } finally {
+      setStarting(false);
+    }
+  }, []);
+
   // The badge must drop when the sync updates the lock, so its sources are read again once the watched run ends.
   useEffect(() => {
     if (!watchedRun) {
@@ -153,5 +224,5 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     return () => clearInterval(timer);
   }, [watchedRun, loadStale]);
 
-  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync };
+  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow };
 }

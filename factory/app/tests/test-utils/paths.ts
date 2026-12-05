@@ -7,6 +7,8 @@ export const MERGE_WORKFLOW = "olko-marketplace-merge";
 /** The viewer API routes the tests serve with MSW. */
 export const API = {
   workflows: "/api/workflows",
+  workflowCheck: (name: string) => `/api/workflows/${encodeURIComponent(name)}/check`,
+  runWorkflow: "/api/workflows/run",
   agents: "/api/agents",
   config: "/api/config",
   projects: "/api/projects",

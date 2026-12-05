@@ -21,6 +21,7 @@ import { definedFields } from "./fields.ts";
 import type { MarketplaceScan, UpdateResult } from "./sources-lock.ts";
 import { execFileSync } from "node:child_process";
 import { cliModelId, hostExec } from "./cli-backend.ts";
+import { checkWorkflow as checkWorkflowFromYaml } from "./validate-workflows.ts";
 import type { AgentInfo } from "./marketplace-agents.ts";
 import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunInput, Tier, WorkflowSpec } from "./types.ts";
 import { TIERS, parseTierModelsEnv, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
@@ -37,6 +38,23 @@ export interface StartedRun {
   runId: string;
   status: Run["status"];
   reused: boolean;
+}
+
+/** The static check of one workflow as the page shows it: its problems, and its size. */
+export interface WorkflowCheckView {
+  name: string;
+  ok: boolean;
+  errors: string[];
+  nodes: number;
+  edges: number;
+}
+
+/** A run the page starts for the selected workflow: its goal, an optional registered project and optional inputs. */
+export interface ViewerRunRequest {
+  workflow: string;
+  goal: string;
+  projectId?: string;
+  input: RunInput;
 }
 
 export interface DataApiOptions {
@@ -145,6 +163,8 @@ export interface DataApi {
   stale(): MarketplaceScan;
   update(): Promise<UpdateResult & MarketplaceScan>;
   sync(): Promise<StartedRun>;
+  checkWorkflow(name: string): WorkflowCheckView;
+  runWorkflow(request: ViewerRunRequest): Promise<StartedRun & { workflow: string; goal: string }>;
   projects(): { roots: string[]; projects: ProjectView[]; statusWorkflow: string; statusWorkflowInstalled: boolean; mergeWorkflow: string; mergeWorkflowInstalled: boolean; canAnalyze: boolean };
   projectStatus(id: string): ProjectStatusView | null;
   projectsAction(request: ViewerProjectsRequest): object | Promise<object>;
@@ -161,7 +181,7 @@ export interface ApiRequest {
   on?(event: string, listener: (chunk?: unknown) => void): unknown;
 }
 
-const MAX_BODY = 16 * 1024;
+const MAX_BODY = 64 * 1024;
 
 function readBody(req: ApiRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -203,6 +223,103 @@ export function parseProjectsAction(body: unknown): ViewerProjectsRequest {
   const id = text("id");
   const marketplace = text("marketplace");
   return { action: b.action as ViewerProjectsRequest["action"], ...definedFields({ path: dir, id, marketplace }) };
+}
+
+const WORKFLOW_NAME = /^[a-z][a-z0-9-]*$/;
+const PROJECT_ID = /^[a-z0-9][a-z0-9-]*$/;
+const MAX_GOAL_CHARS = 2000;
+const MAX_INPUT_KEYS = 30;
+const MAX_INPUT_TEXT = 20000;
+const MAX_INPUT_ITEMS = 50;
+const INPUT_PATH_KEYS = ["project", "marketplace", "target", "olko", "user", "workflowsDir"] as const;
+const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "artifacts", "target", "targetName", "olko", "user", "stateDir", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir"]);
+const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "target", "targetName", "olko", "user", "stateDir", "idea", "featureId", "base", "taskId", "workflowsDir"]);
+const RUN_ROUTES = new Set(["discovery", "planning", "both"]);
+const SWITCH_NAME = /^[a-z][a-z0-9-]*$/;
+const ARTIFACT_NAME = /^[a-z0-9-]+$/;
+
+function isScalarInputValue(value: unknown): boolean {
+  if (typeof value === "string") return value.length <= MAX_INPUT_TEXT;
+  if (typeof value === "number") return Number.isFinite(value);
+  return typeof value === "boolean";
+}
+
+function isSwitchMap(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return entries.length <= MAX_INPUT_KEYS && entries.every(([name, flag]) => SWITCH_NAME.test(name) && typeof flag === "boolean");
+}
+
+function isArtifactList(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0 && value.length <= MAX_INPUT_ITEMS && value.every((item) => typeof item === "string" && ARTIFACT_NAME.test(item));
+}
+
+/** The problem of one `factory_start` input field, or null when the value has its type. */
+function inputFieldError(key: string, value: unknown): string | null {
+  switch (key) {
+    case "switches":
+      return isSwitchMap(value) ? null : "switches must map kebab-case names to true or false";
+    case "artifacts":
+      return isArtifactList(value) ? null : "input.artifacts must be a non-empty list of kebab-case artifact names";
+    case "pr":
+      return Number.isInteger(value) && (value as number) > 0 ? null : "input.pr must be a positive integer";
+    case "route":
+      return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
+    case "fresh":
+    case "adopt":
+      return typeof value === "boolean" ? null : `input.${key} must be true or false`;
+    default:
+      return RUN_INPUT_TEXT_KEYS.has(key) ? (typeof value === "string" && value.length <= MAX_INPUT_TEXT ? null : `input.${key} must be a string of at most ${MAX_INPUT_TEXT} characters`) : isScalarInputValue(value) ? null : `input.${key} must be a string, a number or a boolean`;
+  }
+}
+
+/** A field that carries nothing, like `definedFields` drops it: falsy, an empty switch map or an empty artifact list. */
+function isEmptyInput(key: string, value: unknown): boolean {
+  if (key === "artifacts") return Array.isArray(value) && value.length === 0;
+  if (key === "switches") return typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
+  return !value;
+}
+
+/** The path inputs the way `factory_start` reads them: their long form, and `stateDir` resolved. */
+function normalisedInput(input: RunInput): RunInput {
+  const result: RunInput = { ...input };
+  for (const key of INPUT_PATH_KEYS) {
+    const value = result[key];
+    if (typeof value === "string") result[key] = longPath(value);
+  }
+  if (typeof result.stateDir === "string") result.stateDir = path.resolve(result.stateDir);
+  return result;
+}
+
+/** The run input of the page: only the fields `factory_start` takes, each with its type, and without the empty ones. */
+function parsedInput(input: unknown): RunInput {
+  if (input === undefined) return {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("input must be a JSON object");
+  const entries = Object.entries(input as Record<string, unknown>);
+  if (entries.length > MAX_INPUT_KEYS) throw new Error(`input must hold at most ${MAX_INPUT_KEYS} keys`);
+  for (const [key] of entries) {
+    if (!RUN_INPUT_KEYS.has(key)) throw new Error(`input.${key} is not a factory_start input`);
+  }
+  const kept = Object.fromEntries(entries.filter(([key, value]) => !isEmptyInput(key, value)));
+  for (const [key, value] of Object.entries(kept)) {
+    const error = inputFieldError(key, value);
+    if (error) throw new Error(error);
+  }
+  return normalisedInput(kept as RunInput);
+}
+
+/** A run request from the page: the workflow, its goal and the run input, the same fields `factory_start` takes. */
+export function parseWorkflowRun(body: unknown): ViewerRunRequest {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+  const b = body as Record<string, unknown>;
+  if (typeof b.workflow !== "string" || !WORKFLOW_NAME.test(b.workflow)) throw new Error("workflow must be a lowercase kebab-case name");
+  const workflow = b.workflow;
+  if (b.goal !== undefined && typeof b.goal !== "string") throw new Error(`goal must be a string of at most ${MAX_GOAL_CHARS} characters`);
+  const goal = typeof b.goal === "string" ? b.goal.trim() : "";
+  if (goal.length > MAX_GOAL_CHARS) throw new Error(`goal must be a string of at most ${MAX_GOAL_CHARS} characters`);
+  const projectId = b.projectId;
+  if (projectId !== undefined && (typeof projectId !== "string" || !PROJECT_ID.test(projectId))) throw new Error("projectId must be a lowercase kebab-case name");
+  return { workflow, goal: goal || `Run ${workflow}`, ...(typeof projectId === "string" ? { projectId } : {}), input: parsedInput(b.input) };
 }
 
 /** The status file named in a status run's state; only JSON files in the factory home's project-status folder. */
@@ -426,6 +543,26 @@ export function createDataApi(options: DataApiOptions): DataApi {
 
     sync() {
       return startSyncRun();
+    },
+
+    checkWorkflow(name) {
+      const dir = process.env.FACTORY_WORKFLOWS_DIR ?? path.join(factoryDir, "workflows");
+      const check = checkWorkflowFromYaml(dir, name);
+      let counts: { nodes: number; edges: number } = { nodes: 0, edges: 0 };
+      try {
+        const spec = loadWorkflowSpecs(dir).find((candidate) => candidate.name === name);
+        if (spec) counts = { nodes: spec.nodes.length, edges: spec.edges.length };
+      } catch {
+        // A sibling being edited keeps the size at 0; the check still reports what it found.
+      }
+      return { name, ok: check.ok, errors: check.errors, ...counts };
+    },
+
+    async runWorkflow(request) {
+      if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
+      if (!loadedWorkflows().has(request.workflow)) throw new Error(`workflow ${request.workflow} is not installed`);
+      const started = await startViewerRun(request.workflow, request.goal, projectScopedInput(request.projectId, request.input), () => null);
+      return { ...started, workflow: request.workflow, goal: request.goal };
     },
 
     models() {
@@ -668,6 +805,20 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
         return send(400, { error: errorMessage(error) });
       }
     }
+    if (req.method === "POST" && url.pathname === "/api/workflows/run") {
+      if (!isViewerAction(req, "run-workflow", allowedHosts)) return send(403, { error: "starting a run needs the viewer's own request" });
+      let request: ViewerRunRequest;
+      try {
+        request = parseWorkflowRun(await readBody(req));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+      try {
+        return send(200, await api.runWorkflow(request));
+      } catch (error) {
+        return send(409, { error: errorMessage(error) });
+      }
+    }
     const answerMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/answer$/);
     if (req.method === "POST" && answerMatch?.[1] !== undefined) {
       if (!isViewerAction(req, "answer", allowedHosts)) return send(403, { error: "an answer needs the viewer's own request" });
@@ -682,6 +833,8 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
       if (url.pathname === "/api/stale") return send(200, api.stale());
       if (url.pathname === "/api/pending") return send(200, api.pending());
       if (url.pathname === "/api/workflows") return send(200, api.workflows());
+      const checkMatch = url.pathname.match(/^\/api\/workflows\/([a-z][a-z0-9-]*)\/check$/);
+      if (checkMatch?.[1] !== undefined) return send(200, api.checkWorkflow(checkMatch[1]));
       if (url.pathname === "/api/agents") return send(200, api.agents());
       if (url.pathname === "/api/config") return send(200, api.config());
       if (url.pathname === "/api/projects") return send(200, api.projects());
