@@ -11,6 +11,7 @@ permission:
     olko-marketplace-skill-sync-comparator: allow
     olko-test-coverage-advisor: allow
     olko-question-reviewer: allow
+    olko-marketplace-sync-risk: allow
   external_directory: allow
   webfetch: deny
   websearch: deny
@@ -104,9 +105,13 @@ Phase 3 â€” aggregate and ask. Present one complete table containing every 
 classification, current marketplace version, changed files, portability
 assessment, recommended action, version bump, and exact proposed next version,
 and a `tests` column with the advisor's gap counts as `high/medium/low`. Show
-the advisor tables below the table. Do not change anything yet. Ask the user
-for an explicit decision on every non-identical artifact through
-`grill-with-docs` (USER QUESTION GATE), one question per turn. For a
+the advisor tables below the table. Do not change anything yet. In `decide:
+auto` mode the caller's selection is the approval: a conflict is resolved
+without asking when the risk gate returns `none`; only a conflict whose risk
+gate returns `low` or `high` is put to the user, and a mechanical merge that
+keeps both sides is never asked. In `ask` mode, ask the user for an explicit
+decision on every non-identical artifact through `grill-with-docs` (USER
+QUESTION GATE), one question per turn. For a
 `local-only` skill or agent, explicitly ask
 whether it should be created in the marketplace: `create`, `reject`, or `leave`.
 Show its candidate version. For an `adapter-candidate` artifact, recommend

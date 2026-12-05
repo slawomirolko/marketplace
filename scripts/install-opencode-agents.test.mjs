@@ -223,7 +223,7 @@ test("installs the plan documentation orchestrator with review-only stack delega
   assert.deepEqual(config.plugin, ["opencode-agent-memory@0.2.0"]);
 });
 
-test("installs the visible marketplace skill sync manager and its comparator", () => {
+test("installs the visible marketplace skill sync manager, its comparator and its risk gate", () => {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "marketplace-opencode-agent-"));
   const managerResult = run(project, "--agent", "olko-marketplace-skill-sync-manager");
 
@@ -242,7 +242,7 @@ test("installs the visible marketplace skill sync manager and its comparator", (
     JSON.parse(fs.readFileSync(path.join(marketplaceRoot, "agents", "opencode", "index.json"), "utf8")).agents.find(
       (agent) => agent.name === "olko-marketplace-skill-sync-manager",
     ).version,
-    "2.8.0",
+    "2.9.0",
   );
   assert.match(manager, /bash: allow/);
   assert.match(manager, /Never pass `--force` to `olko-commit`/);
@@ -266,6 +266,7 @@ test("installs the visible marketplace skill sync manager and its comparator", (
   assert.ok(fs.existsSync(path.join(project, ".opencode", "agents", "olko-marketplace-skill-bootstrapper.md")));
   assert.ok(fs.existsSync(path.join(project, ".opencode", "agents", "olko-marketplace-skill-sync-comparator.md")));
   assert.ok(fs.existsSync(path.join(project, ".opencode", "agents", "olko-question-reviewer.md")));
+  assert.ok(fs.existsSync(path.join(project, ".opencode", "agents", "olko-marketplace-sync-risk.md")));
   assert.match(
     fs.readFileSync(path.join(project, ".opencode", "memory", "olko-marketplace-skill-sync-manager.md"), "utf8"),
     /version-keyed rejected new-artifact candidates/,

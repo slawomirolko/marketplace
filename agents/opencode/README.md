@@ -29,7 +29,11 @@ requesting agent.
 project-local skills with marketplace sources. It delegates one read-only
 comparison per skill, aggregates the results, and waits for an explicit
 per-skill decision before changing marketplace content, publishing, or
-reinstalling anything. Every run that writes files must deliver two pull
+reinstalling anything. In `decide: auto` mode a conflict goes through
+`olko-marketplace-sync-risk`, a read-only risk gate that reports `none` only for
+a mechanical, lossless merge that keeps project-specific content out of the
+marketplace; a zero-risk conflict is resolved without asking, and only a risky
+one is put to the user. Every run that writes files must deliver two pull
 requests: the marketplace one for portable artifacts, and a second one in the
 local project for project adapters, local bindings, local-only versions, and the
 reinstalled copies. The local pull request is not optional and is never replaced

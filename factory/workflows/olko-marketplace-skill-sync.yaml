@@ -1,8 +1,8 @@
 name: olko-marketplace-skill-sync
-version: 0.8.0
-description: "Synchronizes project-local skills and OpenCode agents with the marketplace: compares every artifact and asks the test coverage advisor for missing tests, asks one decision per difference and one for the accepted test suggestions, applies, writes the accepted tests, publishes through a marketplace PR, installs after the merge, and then delivers the project-side changes through a second, separate local project PR. With `decide: auto` the caller's selection is the order: the sync publishes every selected artifact as `adopt-minor`, creates a local-only artifact, and asks only about a conflict. Every question to the user is composed by grill-with-docs in the user's response language; the workflow only puts it to the user."
-inputs: "project, the absolute path of the local project, optional marketplace, the absolute path of the marketplace checkout, optional artifacts, the skill and agent names to sync, optional worktree, true when marketplace is a dedicated clean worktree created from origin/main (then the sync does not require the person's checkout to be on main), and optional decide, ask (default) or auto: auto publishes every selected artifact as adopt-minor and asks only about a conflict."
-source: agents/opencode/olko-marketplace-skill-sync-manager.md (phases 1-6, user question gate, response language)
+version: 0.9.0
+description: "Synchronizes project-local skills and OpenCode agents with the marketplace: compares every artifact and asks the test coverage advisor for missing tests, asks one decision per difference and one for the accepted test suggestions, applies, writes the accepted tests, publishes through a marketplace PR, installs after the merge, and then delivers the project-side changes through a second, separate local project PR. With `decide: auto` the caller's selection is the order: the sync publishes every selected artifact as `adopt-minor`, creates a local-only artifact, and resolves a conflict without asking when a read-only risk gate returns no risk; only a risky conflict is asked. Every question to the user is composed by grill-with-docs in the user's response language; the workflow only puts it to the user."
+inputs: "project, the absolute path of the local project, optional marketplace, the absolute path of the marketplace checkout, optional artifacts, the skill and agent names to sync, optional worktree, true when marketplace is a dedicated clean worktree created from origin/main (then the sync does not require the person's checkout to be on main), and optional decide, ask (default) or auto: auto publishes every selected artifact as adopt-minor, resolves a zero-risk conflict without asking, and asks only about a risky conflict."
+source: agents/opencode/olko-marketplace-skill-sync-manager.md (phases 1-6, user question gate, response language); agents/opencode/olko-marketplace-sync-risk.md (conflict risk gate)
 roles:
   bootstrap: low
   adapter: medium
@@ -53,10 +53,15 @@ nodes:
       {{#each.answers}}
       - {{key}}: {{value}}
       {{/each.answers}}
+      Conflicts the risk gate resolved without asking (each one is accepted):
+      {{#state.conflict-auto.items}}
+      - {{type}} {{name}} ({{classification}}): {{suggestion}}
+        Risk: {{risk}}; {{reason}}
+      {{/state.conflict-auto.items}}
 
       The decision of an artifact is the answer to its question; an identical artifact has decision `none`, an unanswered one `unanswered`. `none`, `leave`, `reject` and `unanswered` are not accepted.
-      In `auto` mode an unanswered `local-only` artifact is decided `create`; every other unanswered artifact that is not `conflict` is decided `adopt-minor`. A `conflict` is always asked, so an unanswered one stays `unanswered`.
-      An answer that is none of those decision words is the resolution instruction of a `conflict`: its decision is `resolve` and `instruction` is the answer text exactly as the person wrote or accepted it.
+      In `auto` mode an unanswered `local-only` artifact is decided `create`; every other unanswered artifact that is not `conflict` is decided `adopt-minor`. A `conflict` with no answer is decided `resolve` with the proposed resolution when it is listed under "Conflicts the risk gate resolved without asking"; any other unanswered `conflict` stays `unanswered`.
+      An answer that is none of those decision words is the resolution instruction of a `conflict`: its decision is `resolve` and `instruction` is the answer text exactly as the person wrote or accepted it. For an artifact listed under "Conflicts the risk gate resolved without asking", `instruction` is that list's `suggestion`; a user answer, when one exists, wins over it. List every such artifact in `decided` as `resolve` and in `accepted` with route `change`.
       Route of an accepted decision: `revert-local` -> revert, `move-to-adapter` -> adapter, every other -> change.
       Approved version: `adopt-<patch|minor|major>` -> the marketplace version bumped by that part (`1.0.0` when there is no marketplace version); `create` -> the proposed version; `resolve` -> the proposed version of that artifact when the comparison has one, else the marketplace version bumped by minor; every other -> the marketplace version.
       Test suggestions offered by the advisor: {{#state.rows.rows.testIds}}{{.}} {{/state.rows.rows.testIds}}

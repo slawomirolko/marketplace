@@ -85,13 +85,25 @@ test("sync decide asks once for accepted test ids, composed by grill-with-docs",
   assert.deepEqual(edges(decide, "decide-tests", "END").map((e) => e.when), [undefined]);
 });
 
-test("sync decide asks a conflict in a text field that starts with the proposed resolution", () => {
+test("sync decide auto-resolves a zero-risk conflict and asks only a risky one", () => {
   const decide = spec("olko-skill-sync-decide");
   const grill = node(decide, "conflict-grill");
   assert.equal(grill.kind, "llm");
   assert.equal(grill.skill, "grill-with-docs");
   assert.deepEqual(grill.parse, { json: ["question", "suggestion"] });
   assert.match(grill.prompt ?? "", /divergence/);
+  const risk = node(decide, "conflict-risk");
+  assert.equal(risk.kind, "llm");
+  assert.equal(risk.agent, "olko-marketplace-sync-risk");
+  assert.equal(risk.role, "risk");
+  assert.deepEqual(risk.parse, { json: ["risk", "reason", "examples"] });
+  assert.match(risk.prompt ?? "", /risk: none/);
+  assert.match(risk.prompt ?? "", /examples/);
+  const auto = node(decide, "conflict-auto");
+  assert.equal(auto.kind, "script");
+  assert.equal(auto.op, "list.append");
+  assert.equal((auto.with as { values: Record<string, string> }).values.suggestion, "state.conflict-grill.conflict-grill.suggestion");
+  assert.equal((auto.with as { values: Record<string, string> }).values.name, "state.decide-next.item.name");
   const ask = node(decide, "conflict-question");
   assert.equal(ask.kind, "interrupt");
   assert.equal(ask.askedBy, "conflict-grill");
@@ -101,7 +113,20 @@ test("sync decide asks a conflict in a text field that starts with the proposed 
   assert.equal(ask.question?.allowed, undefined, "a conflict is a free-text answer");
   assert.equal(ask.question?.allowedFrom, undefined);
   assert.deepEqual(edges(decide, "decide-next", "conflict-grill").map((e) => e.when), ['decide-next.done == false && decide-next.item.classification == "conflict"']);
+  assert.deepEqual(edges(decide, "conflict-grill", "conflict-risk").map((e) => e.when), ['input.decide == "auto"']);
+  assert.deepEqual(edges(decide, "conflict-grill", "conflict-question").map((e) => e.when), ['input.decide != "auto"']);
+  assert.deepEqual(edges(decide, "conflict-risk", "conflict-auto").map((e) => e.when), ['conflict-risk.conflict-risk.risk == "none"']);
+  assert.deepEqual(edges(decide, "conflict-risk", "conflict-question").map((e) => e.when), [undefined]);
+  assert.deepEqual(edges(decide, "conflict-auto", "decide-next").map((e) => e.when), [undefined]);
   assert.deepEqual(edges(decide, "conflict-question", "decide-next").map((e) => e.when), [undefined]);
+});
+
+test("sync plan accepts every conflict the risk gate resolved without asking", () => {
+  const plan = node(spec("olko-marketplace-skill-sync"), "plan");
+  const prompt = (plan.prompt ?? "").replace(/\s+/g, " ");
+  assert.match(prompt, /\{\{#state\.conflict-auto\.items\}\}/);
+  assert.match(prompt, /resolved without asking/);
+  assert.match(prompt, /instruction` is that list's `suggestion`/);
 });
 
 test("sync plan collects accepted test ids", () => {
