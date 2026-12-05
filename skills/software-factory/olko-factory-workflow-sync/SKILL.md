@@ -1,6 +1,6 @@
 ---
 name: olko-factory-workflow-sync
-version: 0.3.1
+version: 0.3.2
 description: "Script commands that keep the Software Factory workflows in step with the Olko marketplace: scan the lock for changed, removed and new sources, count mapping rounds and validate, build the YAML diff, plan the publish, and lock or revert. Use when you run the workflow sync loop or a mapping round of it. Triggers: 'workflow sync', 'sync factory workflows', 'factory workflows stale', 'olko-factory-workflow-sync'."
 ---
 
@@ -20,7 +20,7 @@ Deterministic commands for the factory workflow sync loop. Run each command as `
 - `publish-plan --state-dir <dir>`
   Read-only: compares the YAML with the copy from `scan` and returns what a publish step needs. Output: `stateDir`, `marketplace`, `factory`, `workflows`, `head`, `repo` (the GitHub owner/name of the marketplace remote, or null), `branch` (a feature branch named after the state folder), `lockFile` (the lock relative to the marketplace, or null when it is outside the checkout), `lockChanged`, `changedFiles`, `addedFiles`, `deletedFiles` (paths relative to the marketplace), `sources` (source, kind, round, verdict, needsOp, engineGaps, yamlFiles), `report`, and `diffStat`. It changes nothing.
 - `finish --state-dir <dir> --decision <approve|revert|none>`
-  `approve` locks the workflows whose every changed source passed, plus the workflows missing from the lock that have no source that did not pass, at the marketplace commit of `scan`. A workflow shared by a passing and a failing source keeps its current lock entry. It validates the workflows first and refuses (exit 2) when they are invalid; with nothing to lock it leaves the lock unchanged, and the report names every workflow it did not move and why. `revert` puts every YAML file back from the copy and removes new ones; the lock is unchanged. `none` (the default) changes no file. Output: `decision`, `locked`, `report`.
+  `approve` locks the workflows whose every changed source passed, plus the workflows missing from the lock that have no source that did not pass, at the marketplace commit of `scan`. A clean diff (`diff` reported `open` and `needsOp` both `none`) is approved without asking; a diff with an open source or engine work needs the user's decision. A workflow shared by a passing and a failing source keeps its current lock entry. It validates the workflows first and refuses (exit 2) when they are invalid; with nothing to lock it leaves the lock unchanged, and the report names every workflow it did not move and why. `revert` puts every YAML file back from the copy and removes new ones; the lock is unchanged. `none` (the default) changes no file. Output: `decision`, `locked`, `report`.
 
 ## Rules
 - Pass the `--last-*` flags exactly as the caller gives them; never invent a verdict.

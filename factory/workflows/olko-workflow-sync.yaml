@@ -1,6 +1,6 @@
 name: olko-workflow-sync
-version: 0.5.0
-description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR and has it reviewed automatically. The fixer applies the mechanical review findings on that branch and the reviewer checks again; a blocking finding leaves the PR open. The merge stays your choice."
+version: 0.6.0
+description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds; a source still open after three rounds stays stale and the run continues with the next source, without asking. When every source passed and no engine work remains, the factory keeps the YAML and locks the passing workflows itself, so a clean sync never asks for approval. A sync with an open source or engine work still asks you to approve or revert. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR and has it reviewed automatically. The fixer applies the mechanical review findings on that branch and the reviewer checks again; a blocking finding leaves the PR open. The merge stays your choice."
 source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, agents/opencode/olko-workflow-sync-fixer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
 roles:
   orchestrator: low
@@ -74,20 +74,6 @@ nodes:
       Item file (the YAML files that implement it, every file of their workflows, and the diff file): {{state.item-next.item.itemFile}}
       Mapper report:
       {{state.map.map.text}}
-  - id: ask-open
-    description: "The source is still open after three rounds. Shows the findings. The source stays unlocked, so it is marked stale again."
-    kind: interrupt
-    askedBy: verify
-    maxVisits: 30
-    question:
-      id: "q-wfsync-open-{{state.item-next.index}}"
-      text: "{{state.item-next.item.source}} is still open after three rounds (validation: {{state.map.map.valid}}):\n{{state.verify.verify.text}}\nContinue with the next source (this one stays marked stale), or stop?"
-      allowed: [continue, stop]
-  - id: stop
-    description: "Stops the run. The YAML edits stay on disk for you to examine. The lock does not change."
-    kind: script
-    op: builtin.stop
-    with: { reason: "stopped by the user during the workflow sync; YAML edits are on disk in {{state.scan.scan.workflows}}, the lock is unchanged" }
   - id: diff
     description: "The sync orchestrator runs the diff command of its script. The command records the last verifier verdict. Then it makes a diff of each YAML file against the copy from the scan."
     kind: llm
@@ -99,22 +85,22 @@ nodes:
       Do only the command of step 3 (DIFF) of your LOOP. Do not delegate. Do not ask questions. Run the `diff` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}}`{{#state.verify}} `--last-verdict {{state.verify.verify.verdict}} --last-engine-gaps {{state.verify.verify.engineGaps}}`{{/state.verify}}.
       End with one ```json block that holds the command's stdout exactly as printed.
   - id: ask-apply
-    description: "Shows the YAML diff, the sources that are still open, and the steps that need engine work. Approval keeps the YAML, locks the verified sources, opens a draft PR with only these files and has it reviewed automatically; a revert keeps nothing."
+    description: "Only for a sync with an open source or engine work: shows the YAML diff, the sources that are still open, and the steps that need engine work. Approval keeps the YAML, locks the workflows whose sources all passed, opens a draft PR with only these files and has it reviewed automatically; a revert keeps nothing."
     kind: interrupt
     askedBy: diff
     question:
       id: q-wfsync-apply
-      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\n\nApprove (keep the YAML, lock the verified sources, open a draft PR and review it) or revert everything?"
+      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\n\nApprove (keep the YAML, lock the workflows whose sources all passed, open a draft PR and review it) or revert everything?"
       allowed: [approve, revert]
   - id: finish
-    description: "The sync orchestrator runs the finish command of its script with your decision. The command locks the verified sources or reverts every YAML file. After an approve with changes, the factory publishes only the approved YAML and lock and reviews the PR."
+    description: "The sync orchestrator runs the finish command of its script. A clean diff is approved automatically; otherwise the command uses your decision. It locks the passing workflows or reverts every YAML file. After an approve with changes, the factory publishes only the approved YAML and lock and reviews the PR."
     kind: llm
     role: orchestrator
     agent: olko-workflow-sync-orchestrator
     tools: [read, bash]
     parse: { json: [decision, locked, report] }
     prompt: |
-      Do only step 4 (FINISH) of your LOOP. Do not delegate. Do not ask questions. Run the `finish` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}} --decision {{state.ask-apply.answer}}`.
+      Do only step 4 (FINISH) of your LOOP. Do not delegate. Do not ask questions. Run the `finish` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}} --decision {{#state.ask-apply}}{{state.ask-apply.answer}}{{/state.ask-apply}}{{^state.ask-apply}}approve{{/state.ask-apply}}`.
       End with one ```json block that holds the command's stdout exactly as printed.
   - id: publish
     description: "Runs the read-only publish-plan command for the state folder to list the exact changed, added and deleted YAML files and the lock to publish. Then it commits only those files on a feature branch from origin/main, pushes it and opens a draft PR. It never edits a workflow, pushes to main or merges."
@@ -191,12 +177,10 @@ edges:
   - { from: ask-new, to: map, when: 'ask-new.answer == "map"', description: "you chose map" }
   - { from: ask-new, to: item-next, description: "you skipped it" }
   - { from: map, to: verify }
-  - { from: verify, to: item-next, when: 'map.map.valid == "true" && verify.verify.verdict == "pass"', description: "valid and verified" }
+  - { from: verify, to: item-next, when: 'map.map.valid == "true" && verify.verify.verdict == "pass" || map.map.round >= 3', description: "valid and verified, or three rounds without a pass: the source stays stale and the run continues" }
   - { from: verify, to: map, when: "map.map.round < 3", description: "findings left and rounds left" }
-  - { from: verify, to: ask-open, description: "still open after three rounds" }
-  - { from: ask-open, to: item-next, when: 'ask-open.answer == "continue"', description: "you chose continue" }
-  - { from: ask-open, to: stop, description: "you chose stop" }
-  - { from: diff, to: ask-apply }
+  - { from: diff, to: finish, when: 'diff.diff.open == "none" && diff.diff.needsOp == "none"', description: "every source passed with no engine work: keep the YAML and lock the workflows without asking" }
+  - { from: diff, to: ask-apply, description: "an open source or engine work: you decide" }
   - { from: ask-apply, to: finish }
   - { from: finish, to: publish, when: 'finish.finish.decision == "approve" && diff.diff.changed > 0 || finish.finish.decision == "approve" && finish.finish.locked > 0', description: "approved YAML or lock changes: publish them" }
   - { from: finish, to: END, description: "revert, or approve with nothing to publish" }

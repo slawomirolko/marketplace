@@ -1674,7 +1674,7 @@
     {
       "name": "olko-factory-workflow-sync",
       "category": "software-factory",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "Script commands that keep the Software Factory workflows in step with the Olko marketplace: scan the lock for changed, removed and new sources, count mapping rounds and validate, build the YAML diff, plan the publish, and lock or revert. Use when you run the workflow sync loop or a mapping round of it. Triggers: 'workflow sync', 'sync factory workflows', 'factory workflows stale', 'olko-factory-workflow-sync'.",
       "tags": [
         "software-factory",

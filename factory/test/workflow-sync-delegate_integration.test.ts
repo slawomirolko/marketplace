@@ -80,7 +80,7 @@ test("a harness drives the workflow sync over stdio: the orchestrator runs the s
     assert.ok(mapper.length >= 1 && mapper.length <= 3);
     assert.ok(mapper.every((w) => w.tools.includes("edit") && /round/.test(w.prompt) && /--source agents\/opencode\/olko-workflow-verifier\.md/.test(w.prompt)));
     assert.equal(offered.filter((w) => w.agentName === "olko-workflow-verifier").length, mapper.length);
-    assert.ok(asked.some((q) => q.id === "q-wfsync-apply"));
+    assert.ok(asked.every((q) => q.id === "q-wfsync-apply"));
 
     const runFile = fs.readdirSync(path.join(dataDir, "runs")).find((f) => f.startsWith(runId));
     const state = JSON.parse(fs.readFileSync(path.join(dataDir, "runs", runFile!), "utf8")).state;
@@ -89,6 +89,7 @@ test("a harness drives the workflow sync over stdio: the orchestrator runs the s
     assert.deepEqual(sync.items.map((i: Payload) => [i.kind, i.source]), [["changed", "agents/opencode/olko-workflow-verifier.md"]]);
     assert.equal(sync.rounds["agents/opencode/olko-workflow-verifier.md"], mapper.length);
     const verdict = sync.results["agents/opencode/olko-workflow-verifier.md"].verdict;
+    assert.equal(asked.some((q) => q.id === "q-wfsync-apply"), verdict !== "pass", "only an open source asks for approval");
     const lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
     if (verdict === "pass") assert.equal(lock["olko-workflow-sync"].commit, head);
     else assert.notEqual(lock["olko-workflow-sync"].commit, head);
