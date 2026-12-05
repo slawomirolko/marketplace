@@ -1,7 +1,7 @@
 ---
 name: olko-task-implementation-workflow
-version: 1.2.0
-description: "Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator."
+version: 1.2.1
+description: "Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator; includes the 8D memory merge gate."
 ---
 
 # Task Implementation Workflow
