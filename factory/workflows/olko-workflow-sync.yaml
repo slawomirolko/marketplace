@@ -1,5 +1,5 @@
 name: olko-workflow-sync
-version: 0.7.1
+version: 0.7.2
 description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds; a source still open after three rounds stays stale and the run continues with the next source, without asking. When every source passed and no engine work remains, the factory keeps the YAML and locks the workflows whose changed sources all passed itself, so a clean sync never asks for approval. A sync with an open source or engine work still asks you to approve or revert. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR and has it reviewed automatically. The fixer applies the mechanical review findings on that branch and the reviewer checks again; a blocking finding leaves the PR open. The merge stays your choice."
 source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, agents/opencode/olko-workflow-sync-fixer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
 roles:
@@ -138,7 +138,7 @@ nodes:
       Follow the review steps of your instructions exactly. Re-check every source with the olko-workflow-verifier method, apply olko-factory-workflow-yaml and olko-agents-optimizer, split the findings into fixable and blocking, keep one comment (update it when it already exists), never merge and never mark the PR ready. End with one ```json block:
       {"verdict": "<pass|findings>", "pr": <PR number>, "url": "<PR URL>", "commentUrl": "<comment URL or null>", "summary": "<one line>", "findings": ["<finding>"], "fixable": ["<finding>"], "blocking": ["<finding>"], "fixableCount": <number>, "blockingCount": <number>, "fixRound": <the fix round above>}
   - id: fix
-    description: "Applies only the fixable review findings on the existing workflow-sync PR branch: version bumps, missing or wrong workflow properties, and an outdated lock entry for a changed workflow. It pushes one commit, re-validates, and never touches other files, the marketplace working tree or main."
+    description: "Applies only the fixable review findings on the existing workflow-sync PR branch: version bumps, missing or wrong workflow properties, and an outdated lock entry for a changed workflow. It pushes one commit, re-validates, and copies the changed published files back to the marketplace working tree so the approved tree matches the PR head; it never touches any other file or main."
     kind: llm
     role: fixer
     agent: olko-workflow-sync-fixer
@@ -159,7 +159,7 @@ nodes:
       {{#state.review.review.blocking}}
       - {{.}}
       {{/state.review.review.blocking}}
-      Follow the fix steps of your instructions exactly. Edit only the published files in the PR worktree, keep the lock as the PR has it unless a finding names it, never edit the marketplace working tree, never push to main, never merge and never mark the PR ready. End with one ```json block:
+      Follow the fix steps of your instructions exactly. Edit only the published files in the PR worktree, keep the lock as the PR has it unless a finding names it, and after the push copy the changed published files back to the marketplace working tree so it matches the PR head; copy nothing else, never push to main, never merge and never mark the PR ready. End with one ```json block:
       {"fixed": <true|false>, "commit": "<sha or null>", "round": <fix round + 1>, "files": ["<path>"], "report": "<one line>"}
   - id: pr
     description: "Calls the shared PR step: leave the PR open, wait for CI or squash merge after your explicit approval."
