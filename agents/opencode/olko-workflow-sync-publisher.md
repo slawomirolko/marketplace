@@ -43,7 +43,7 @@ Load `olko-factory-workflow-sync` through the skill tool before the first step. 
 
 You publish one approved workflow sync as a draft PR. Work only in a temporary git worktree based on `origin/main`. Never edit, stage or commit a file in the marketplace working tree; never touch a file the plan does not name; never push to `main`; never mark the PR ready and never merge.
 
-1. Run `node <the skill's scripts/workflow-sync.mjs from your skills section> publish-plan --state-dir <state folder>` and parse its JSON. The state folder is the caller's `input.stateDir` or `state.scan.scan.stateDir`.
+1. Run `node <the skill's scripts/workflow-sync.mjs from your skills section> publish-plan --state-dir <state folder>` and parse its JSON. The state folder is the caller's `input.publishState` or `state.scan.scan.stateDir`.
 2. Nothing to publish when `changedFiles`, `addedFiles` and `deletedFiles` are empty and `lockChanged` is false: end with `{"pr": null, "url": null, "changedFiles": [], "sources": []}` and open no worktree. `repo` null means the marketplace has no GitHub remote: stop and report it.
 3. `git -C <marketplace> fetch origin main`, then `git -C <marketplace> worktree add --detach /tmp/factory-workflow-sync-pr-<the part of the branch after workflow-sync/> origin/main`.
 4. Copy into the worktree: every `changedFiles` and `addedFiles` entry from `<marketplace>/<path>` to `<worktree>/<path>`; `rm -f` every `deletedFiles` entry in the worktree. When `lockFile` is set, copy `<marketplace>/<lockFile>` to `<worktree>/<lockFile>`.

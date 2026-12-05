@@ -164,6 +164,29 @@ test("a source still open is not locked, and finish revert restores every YAML f
   assert.match(done.report, /Reverted/);
 });
 
+test("a workflow shared by a passing and an open source is not moved in the lock", () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.workflows, "wf-c.yaml"), workflowYaml("wf-c", "agents/opencode/olko-a.md (step one and two), agents/opencode/olko-b.md"));
+  execFileSync(process.execPath, [path.join(factory, "src", "sources-lock.ts"), "lock", "--workflows", ctx.workflows, "--marketplace", ctx.marketplace, "--names", "wf-c"], { env: ctx.env });
+  git(ctx.marketplace, "add", ".");
+  git(ctx.marketplace, "commit", "-q", "-m", "c");
+  fs.appendFileSync(path.join(ctx.marketplace, "agents/opencode/olko-a.md"), "step three\n");
+  fs.appendFileSync(path.join(ctx.marketplace, "agents/opencode/olko-b.md"), "more\n");
+  git(ctx.marketplace, "add", ".");
+  git(ctx.marketplace, "commit", "-q", "-m", "d");
+  const { stateDir } = scan(ctx);
+  run(ctx.env, "round", "--state-dir", stateDir, "--source", "agents/opencode/olko-a.md");
+  run(ctx.env, "diff", "--state-dir", stateDir, "--last-verdict", "pass");
+  run(ctx.env, "round", "--state-dir", stateDir, "--source", "agents/opencode/olko-b.md");
+  run(ctx.env, "diff", "--state-dir", stateDir, "--last-verdict", "fail");
+  const before = JSON.parse(fs.readFileSync(ctx.lockFile, "utf8"));
+  const done = run(ctx.env, "finish", "--state-dir", stateDir, "--decision", "approve");
+  const after = JSON.parse(fs.readFileSync(ctx.lockFile, "utf8"));
+  assert.deepEqual(done.locked, ["wf-a"]);
+  assert.deepEqual(after["wf-c"], before["wf-c"]);
+  assert.match(done.report, /Not moved: wf-c has a source that did not pass/);
+});
+
 test("the family of a workflow is every workflow of the roots that contain it", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "workflow-sync-family-"));
   fs.writeFileSync(path.join(dir, "root.yaml"), "name: root\nnodes:\n  - { id: g, kind: group, workflow: part }\n");

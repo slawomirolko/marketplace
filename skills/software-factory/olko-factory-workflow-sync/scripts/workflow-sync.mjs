@@ -333,15 +333,35 @@ function restore(sync, stateDir) {
   copyYaml(snapshot, sync.workflows);
 }
 
-/** The workflows to lock on approve: those missing from the lock, plus the workflows of every source with a pass verdict. */
-function lockedNames(sync, passed) {
-  const ofSource = (source) => sync.items.filter((item) => item.source === source).flatMap((item) => readJson(item.itemFile).yamlFiles.map((file) => path.basename(file, ".yaml")));
-  return [...new Set([...sync.unlocked, ...passed.flatMap(ofSource)])];
+/** The workflow names an item maps to. */
+function itemWorkflows(item) {
+  return readJson(item.itemFile).yamlFiles.map((file) => path.basename(file, ".yaml"));
+}
+
+/**
+ * The workflows this sync leaves open: an item that did not pass maps to them. A workflow with any open source must not
+ * enter the lock, otherwise the lock would call an unverified mapping the current state of the workflow.
+ */
+function openWorkflows(sync, passed) {
+  const passedSet = new Set(passed);
+  return new Set(sync.items.filter((item) => !passedSet.has(item.source)).flatMap(itemWorkflows));
+}
+
+/** The workflows this approve would lock if no source were open: those missing from the lock plus those whose sources passed. */
+function lockCandidates(sync, passed) {
+  return new Set([...sync.unlocked, ...sync.items.filter((item) => passed.includes(item.source)).flatMap(itemWorkflows)]);
 }
 
 /** The last report line per decision; approve depends on whether anything was locked. */
 const DECISION_LINES = {
-  approve: ({ names, locked }) => (names.length ? `Lock updated: ${locked.join(", ") || "none"}` : "Lock unchanged: no source has a pass verdict and no workflow is missing from the lock"),
+  approve: ({ names, locked, blocked }) => {
+    if (names.length) {
+      return `Lock updated: ${locked.join(", ") || "none"}`;
+    }
+    return blocked.length
+      ? "Lock unchanged: every passed source belongs to a workflow that still has a source that did not pass"
+      : "Lock unchanged: no source has a pass verdict and no workflow is missing from the lock";
+  },
   revert: () => "Reverted: no YAML or lock change kept",
   none: () => "Lock unchanged",
 };
@@ -355,14 +375,15 @@ function itemLine(sync, item) {
   return `${item.source}: ${result.verdict}${work.length ? `; needs engine work: ${work.join(" | ")}` : ""}`;
 }
 
-function buildReport(sync, decision, { names, locked }) {
+function buildReport(sync, decision, { names, locked, blocked }) {
   const found = sync.items.map((item) => `${item.kind} ${item.source}`).join("; ") || "no changed source";
   const unlocked = sync.unlocked.length ? `; unlocked: ${sync.unlocked.join(", ")}` : "";
   return [
     `Marketplace ${sync.head.slice(0, SHORT_COMMIT)}`,
     `Found: ${found}${unlocked}`,
     ...sync.items.map((item) => itemLine(sync, item)),
-    DECISION_LINES[decision]({ names, locked }),
+    DECISION_LINES[decision]({ names, locked, blocked }),
+    ...(blocked.length ? [`Not moved: ${blocked.join(", ")} has a source that did not pass, so the lock keeps its current state`] : []),
   ].join("\n");
 }
 
@@ -372,12 +393,15 @@ function approve(sync) {
     fail(`approve refused: the workflows are invalid\n${check.errors.join("\n")}`);
   }
   const passed = Object.entries(sync.results).filter(([, result]) => result.verdict === "pass").map(([source]) => source);
-  const names = lockedNames(sync, passed);
+  const open = openWorkflows(sync, passed);
+  const candidates = lockCandidates(sync, passed);
+  const names = [...candidates].filter((name) => !open.has(name));
+  const blocked = [...candidates].filter((name) => open.has(name));
   if (!names.length) {
-    return { names, locked: [] };
+    return { names, locked: [], blocked };
   }
-  const out = factoryCli(sync.factory, FACTORY_SCRIPTS.lock, ["lock", "--workflows", sync.workflows, "--marketplace", sync.marketplace, "--commit", sync.head, "--names", names.join(","), "--sources", passed.join(",")]);
-  return { names, locked: JSON.parse(out).locked };
+  const out = factoryCli(sync.factory, FACTORY_SCRIPTS.lock, ["lock", "--workflows", sync.workflows, "--marketplace", sync.marketplace, "--commit", sync.head, "--names", names.join(",")]);
+  return { names, locked: JSON.parse(out).locked, blocked };
 }
 
 function finish(flags) {
@@ -386,7 +410,7 @@ function finish(flags) {
   if (!DECISIONS.includes(decision)) {
     fail("--decision must be approve, revert or none");
   }
-  let outcome = { names: [], locked: [] };
+  let outcome = { names: [], locked: [], blocked: [] };
   if (decision === "approve") {
     outcome = approve(sync);
   }

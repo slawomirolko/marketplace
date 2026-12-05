@@ -231,9 +231,9 @@ const MAX_GOAL_CHARS = 2000;
 const MAX_INPUT_KEYS = 30;
 const MAX_INPUT_TEXT = 20000;
 const MAX_INPUT_ITEMS = 50;
-const INPUT_PATH_KEYS = ["project", "marketplace", "target", "olko", "user", "workflowsDir"] as const;
-const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "artifacts", "target", "targetName", "olko", "user", "stateDir", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir"]);
-const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "target", "targetName", "olko", "user", "stateDir", "idea", "featureId", "base", "taskId", "workflowsDir"]);
+const INPUT_PATH_KEYS = ["project", "marketplace", "factory", "target", "olko", "user", "workflowsDir"] as const;
+const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir"]);
+const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir"]);
 const RUN_ROUTES = new Set(["discovery", "planning", "both"]);
 const SWITCH_NAME = /^[a-z][a-z0-9-]*$/;
 const ARTIFACT_NAME = /^[a-z0-9-]+$/;
@@ -288,6 +288,7 @@ function normalisedInput(input: RunInput): RunInput {
     if (typeof value === "string") result[key] = longPath(value);
   }
   if (typeof result.stateDir === "string") result.stateDir = path.resolve(result.stateDir);
+  if (typeof result.publishState === "string") result.publishState = path.resolve(result.publishState);
   return result;
 }
 
