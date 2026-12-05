@@ -726,7 +726,7 @@
     },
     {
       "name": "olko-workflow-sync-orchestrator",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "file": "olko-workflow-sync-orchestrator.md",
       "stack": "software-factory",
       "role": "orchestrator",
@@ -736,6 +736,28 @@
       "delegates": [
         "olko-workflow-mapper",
         "olko-workflow-verifier"
+      ]
+    },
+    {
+      "name": "olko-workflow-sync-publisher",
+      "version": "0.1.0",
+      "file": "olko-workflow-sync-publisher.md",
+      "stack": "software-factory",
+      "role": "writer",
+      "skills": [
+        "olko-factory-workflow-sync"
+      ]
+    },
+    {
+      "name": "olko-workflow-sync-reviewer",
+      "version": "0.1.0",
+      "file": "olko-workflow-sync-reviewer.md",
+      "stack": "software-factory",
+      "role": "auditor",
+      "skills": [
+        "olko-factory-workflow-yaml",
+        "olko-agents-optimizer",
+        "olko-factory-workflow-sync"
       ]
     },
     {

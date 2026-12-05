@@ -32,9 +32,10 @@ function setup() {
   fs.mkdirSync(path.join(marketplace, "agents", "opencode"), { recursive: true });
   fs.writeFileSync(path.join(marketplace, "agents", "opencode", "olko-a.md"), "---\ndescription: a\nmode: subagent\n---\nstep one\n");
   git(root, "init", "-q", "-b", "main", marketplace);
+  git(marketplace, "remote", "add", "origin", "https://github.com/example/repo.git");
   git(marketplace, "add", ".");
   git(marketplace, "commit", "-q", "-m", "a");
-  const workflows = path.join(root, "factory", "workflows");
+  const workflows = path.join(marketplace, "factory", "workflows");
   fs.mkdirSync(workflows, { recursive: true });
   fs.writeFileSync(path.join(workflows, "wf-a.yaml"), workflowYaml("wf-a", "agents/opencode/olko-a.md (step one)"));
   const env = { ...process.env, FACTORY_MARKETPLACE_DIR: marketplace };
@@ -43,7 +44,7 @@ function setup() {
   fs.writeFileSync(path.join(marketplace, "agents", "opencode", "olko-b.md"), "---\ndescription: b\nmode: primary\n---\nmain agent\n");
   git(marketplace, "add", ".");
   git(marketplace, "commit", "-q", "-m", "b");
-  return { root, marketplace, workflows, env, lockFile: path.join(root, "factory", "workflows.lock.json") };
+  return { root, marketplace, workflows, env, lockFile: path.join(marketplace, "factory", "workflows.lock.json") };
 }
 
 function run(env, ...args) {
@@ -76,6 +77,31 @@ test("scan --only keeps only the items of the named skills and agents", () => {
   assert.equal(both.items.length, 2);
   const none = run(ctx.env, ...args, "--state-dir", path.join(ctx.root, "state-none"), "--only", "olko-z");
   assert.deepEqual(none.items, []);
+});
+
+test("publish-plan lists changed, added and deleted YAML, the lock, the sources and the repo", () => {
+  const ctx = setup();
+  fs.writeFileSync(path.join(ctx.workflows, "wf-c.yaml"), workflowYaml("wf-c", "agents/opencode/olko-a.md (step one)"));
+  const { stateDir } = scan(ctx);
+  fs.writeFileSync(path.join(ctx.workflows, "wf-a.yaml"), workflowYaml("wf-a", "agents/opencode/olko-a.md (step one and two)"));
+  fs.writeFileSync(path.join(ctx.workflows, "wf-b.yaml"), workflowYaml("wf-b", "agents/opencode/olko-a.md (step one)"));
+  fs.rmSync(path.join(ctx.workflows, "wf-c.yaml"));
+  const lock = JSON.parse(fs.readFileSync(ctx.lockFile, "utf8"));
+  lock["wf-a"].commit = "0".repeat(40);
+  fs.writeFileSync(ctx.lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+
+  const plan = run(ctx.env, "publish-plan", "--state-dir", stateDir);
+  assert.deepEqual(plan.changedFiles, ["factory/workflows/wf-a.yaml"]);
+  assert.deepEqual(plan.addedFiles, ["factory/workflows/wf-b.yaml"]);
+  assert.deepEqual(plan.deletedFiles, ["factory/workflows/wf-c.yaml"]);
+  assert.equal(plan.lockFile, "factory/workflows.lock.json");
+  assert.equal(plan.lockChanged, true);
+  assert.equal(plan.repo, "example/repo");
+  assert.equal(plan.branch, "workflow-sync/state");
+  assert.deepEqual(plan.sources.map((source) => source.source), ["agents/opencode/olko-a.md", "agents/opencode/olko-b.md"]);
+  assert.deepEqual(plan.sources[0].yamlFiles, ["factory/workflows/wf-a.yaml"]);
+  assert.match(plan.report, /agents\/opencode\/olko-a\.md/);
+  assert.match(plan.diffStat, /wf-a\.yaml/);
 });
 
 test("artifactName reads skill and agent names from source paths", () => {
