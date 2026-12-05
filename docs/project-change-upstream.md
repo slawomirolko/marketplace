@@ -11,6 +11,7 @@ after a person says so. A person always merges or closes the PR.
 | `.agents/marketplace.lock.json` (in the project) | Provenance per installed artifact: marketplace version, source commit, content hash without the project adapter (`project.md`, `*.local.*`, the agent `model:` line). Commit it with the project. |
 | `scripts/olko-marketplace-lock.mjs` | `init` writes the lock (finds the base version in marketplace history), `status` lists changed artifacts, `record` stores a pending PR or a rejected content hash, moves the base (`--marketplace <dir> --base-commit <sha>` sets version, source commit, hash and files from that marketplace commit and creates a missing entry) and stores an approved content hash (`--approved <sha256>`; `status` reports `approved` when it equals the copy's `contentHash`). `approved --artifact <id> --content-hash <sha256>` answers `{ approved, reason }`: true only when the lock entry's `approved` equals that hash and the installed copy still holds that content; the upstream workflow routes on it. Reads installed copies through the shared model, see [Installed-artifact model](#installed-artifact-model). |
 | `scripts/olko-sanitize.mjs` | Blocking gate, see [Sanitize gate](#sanitize-gate). Exit 0 clean, 2 blocked, 1 failed. |
+| `scripts/relock-workflows.mjs` | Relocks the factory workflows one publish changed: it diffs the publish commit against its base, recomputes the hashes of the recorded source files it touched and, with `--push`, commits and pushes the lock on the same branch. |
 | `scripts/olko-upstream-plan.mjs` | Deterministic PR plan: `open`, `append` (open draft PR on the same base) or `skip` (duplicate, rejected, adapter-only). |
 | `olko-marketplace-upstream` (agent and skill) | `stage`, `optimize` and `publish` steps, plus `resolve` for a merge. Draft PRs only; deny rules for merge, ready, reviewers and `gh api`. |
 | Factory watch `marketplace-upstream` | Every 10 minutes, per known project with a lock, runs `status`. A change whose hash is the same in two checks starts one `olko-marketplace-upstream` run. |
@@ -151,6 +152,9 @@ example "0 commits behind and 3 commits ahead of origin/main".
    `olko-worktree-lifecycle-manager` create a disposable worktree from `origin/main` and the sync
    works there, so the person's checkout may be on any branch and hold uncommitted changes. The
    worktree is left for the normal worktree lifecycle cleanup.
+   The marketplace PR also relocks every workflow whose source file the publish changed
+   (`scripts/relock-workflows.mjs`, pushed onto the same branch), so publishing an artifact does not
+   leave `factory/workflows.lock.json` stale.
 
    The selection in the merge is the order, so the handoff passes `decide: auto`: the sync publishes
    every selected artifact as `adopt-minor`, creates a local-only artifact, and asks only about a

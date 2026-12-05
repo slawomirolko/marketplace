@@ -1,7 +1,7 @@
 name: olko-skill-sync-publish
-version: 0.7.0
-description: "Phase 5 and the order of phase 6: the sync manager validates the marketplace (advisor test files included), olko-commit publishes after approval (the question is composed by grill-with-docs, the user question gate), then leave, wait for CI or squash merge, installs after the merge, and only then starts the separate local project pull request; verified flow memory is saved last. A run with only local reverts skips the marketplace pull request and goes straight to the local delivery. A stop makes no marketplace pull request and ends the run without a local delivery, so nothing is reported complete while only one of the two deliveries exists."
-source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 4 validation, phase 5, two-pull-request contract, phase 6 order, user question gate, response language)"
+version: 0.8.0
+description: "Phase 5 and the order of phase 6: the sync manager validates the marketplace (advisor test files included), olko-commit publishes after approval (the question is composed by grill-with-docs, the user question gate), the workflows whose source the publish changed are relocked and pushed on the same branch, then leave, wait for CI or squash merge, installs after the merge, and only then starts the separate local project pull request; verified flow memory is saved last. A run with only local reverts skips the marketplace pull request and goes straight to the local delivery. A stop makes no marketplace pull request and ends the run without a local delivery, so nothing is reported complete while only one of the two deliveries exists."
+source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 4 validation, phase 5, two-pull-request contract, phase 6 order, user question gate, response language); scripts/relock-workflows.mjs (publish lock step)"
 roles:
   sync: medium
   publisher: medium
@@ -82,6 +82,13 @@ nodes:
       Validation: {{state.validate.validate.summary}}
 
       End with exactly one line: `pr | <PR URL> | <branch> | <commit sha>`.
+  - id: relock
+    description: "Relocks every workflow whose source file this publish changed and pushes the lock commit onto the same feature branch, so a published artifact never leaves factory/workflows.lock.json stale. Changes no artifact and opens nothing."
+    kind: script
+    op: builtin.exec
+    with:
+      command: ["{{node}}", "{{state.resolve-path.resolve-path.path}}/scripts/relock-workflows.mjs", --marketplace, "{{state.resolve-path.resolve-path.path}}", --base, origin/main, --commit, "{{state.publish.publish.commit}}", --push, --json]
+      parse: json
   - id: stop-main
     description: "Stops the run: the publish step reports the default branch, and the sync requires a feature branch."
     kind: script
@@ -127,7 +134,8 @@ edges:
   - { from: ask-publish, to: publish, when: 'ask-publish.answer == "publish"', description: "you chose publish" }
   - { from: ask-publish, to: END, when: 'ask-publish.answer == "stop"', description: "you chose stop: no marketplace pull request is made, the marketplace changes stay unpublished, nothing is installed and no local delivery runs, so the run is not reported complete" }
   - { from: publish, to: stop-main, when: 'publish.publish.branch == "main"', description: "pushed to the default branch" }
-  - { from: publish, to: pr, description: "PR opened on a feature branch" }
+  - { from: publish, to: relock, description: "PR opened on a feature branch: relock the workflows this publish changed on that same branch" }
+  - { from: relock, to: pr, description: "the lock update is pushed onto the pull request branch" }
   - { from: stop-main, to: END, description: "never reached: stop-main fails the run" }
   - { from: pr, to: pr-outcome }
   - { from: pr-outcome, to: install-phase, when: 'pr.ask-pr.answer == "merge"', description: "the marketplace pull request was merged" }
