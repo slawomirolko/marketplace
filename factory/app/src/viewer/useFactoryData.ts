@@ -77,9 +77,15 @@ function updateSummary(result: UpdateResult): string {
 }
 
 function syncSummary(result: SyncStart): string {
-  return result.reused
-    ? `Workflow sync ${result.runId} is already running; it asks before the lock changes.`
-    : `Started workflow sync ${result.runId}; it asks before the lock changes.`;
+  if (!result.reused) return `Started workflow sync ${result.runId}.`;
+  return result.status === "waiting_for_user"
+    ? `Workflow sync ${result.runId} is already waiting for your answer.`
+    : `Workflow sync ${result.runId} is already running.`;
+}
+
+/** The header line of a sync run: what it does now, in the words of the answer the person has to give. */
+function syncStatusNote(runId: string, status: string): string {
+  return status === "waiting_for_user" ? `Workflow sync ${runId} waits for your answer.` : `Workflow sync ${runId} is working.`;
 }
 
 /** The workflows, config, agents and changed sources of the factory, and the update from the marketplace that reloads them. */
@@ -116,6 +122,17 @@ export function useFactoryData(noteLoad: NoteLoad, refreshMs: number = LIVE_REFR
   }, [noteLoad]);
   useEffect(loadStale, [loadStale]);
 
+  // A badge read before the sync ended must not outlive the run: read the changed sources again on focus and on a slow tick.
+  useEffect(() => {
+    const timer = setInterval(loadStale, 60_000);
+    const onFocus = () => loadStale();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [loadStale]);
+
   // A sync started before this page opened still shows on its button: the server reports the run this viewer works on.
   useEffect(() => {
     getJson<{ sync: { runId: string; status: string } | null }>("/sync")
@@ -125,6 +142,7 @@ export function useFactoryData(noteLoad: NoteLoad, refreshMs: number = LIVE_REFR
         }
         setWatchedRun(result.sync.runId);
         setWatchedStatus(result.sync.status);
+        setSyncNote(syncStatusNote(result.sync.runId, result.sync.status));
       })
       .catch(() => undefined);
   }, []);
@@ -233,8 +251,10 @@ export function useFactoryData(noteLoad: NoteLoad, refreshMs: number = LIVE_REFR
         .then((detail) => {
           if (LIVE_STATUSES.includes(detail.run.status)) {
             setWatchedStatus(detail.run.status);
+            setSyncNote(syncStatusNote(watchedRun, detail.run.status));
             return;
           }
+          setSyncNote(`Workflow sync ${watchedRun} finished: ${detail.run.status}.`);
           setWatchedRun(null);
           setWatchedStatus(null);
           loadStale();

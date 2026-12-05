@@ -17,6 +17,8 @@ export interface HeaderProps {
   syncNote: string | null;
   /** Starts the workflow sync of the changed sources: the run `factory_start` creates for that workflow. */
   onSync: () => void;
+  /** Shows the question of a sync run that waits for the user. */
+  onShowSyncQuestion: () => void;
   /** The controls of the current view, after the view switch. */
   children: ReactNode;
 }
@@ -25,10 +27,10 @@ const SYNC_LABELS: Record<SyncState, string> = {
   idle: "Sync workflows",
   starting: "Starting…",
   running: "Syncing…",
-  waiting: "Sync waits for you",
+  waiting: "Answer the sync question ↓",
 };
 
-export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncState, syncNote, onSync, children }: HeaderProps) {
+export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncState, syncNote, onSync, onShowSyncQuestion, children }: HeaderProps) {
   const staleCount = Object.keys(stale).length;
   const syncBusy = syncState === "starting" || syncState === "running";
   return (
@@ -43,7 +45,14 @@ export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncStat
         {staleCount > 0 && (
           <>
             <span className="stale-count">⚠ {staleCount} workflows: source changed</span>
-            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncState !== "idle"} aria-busy={syncBusy} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes">
+            <button
+              type="button"
+              data-testid="sync-workflows"
+              onClick={syncState === "waiting" ? onShowSyncQuestion : onSync}
+              disabled={syncBusy}
+              aria-busy={syncBusy}
+              title={syncState === "waiting" ? "The workflow sync run waits for your answer. Click to show the question." : "Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes"}
+            >
               {syncBusy && <span className="spinner" aria-hidden="true" />}
               {SYNC_LABELS[syncState]}
             </button>
