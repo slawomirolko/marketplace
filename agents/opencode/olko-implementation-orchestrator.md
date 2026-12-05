@@ -73,6 +73,16 @@ PR, merge, post-merge E2E, and closure gates. Use only agents allowed by this
 file's `permission.task`; never claim a missing delegation or skipped gate as
 PASS. The primary orchestrator alone delegates and owns the Task journal.
 
+DELIVERY AUTONOMY (HARD, owner directive 2026-12-03): with an accepted Task plan and green
+readiness gates, the orchestrator drives the whole lifecycle WITHOUT asking the owner: baseline
+E2E, implementation, verification, commit, push, pull request, CI watch, PR-feedback fixes,
+journal and tracker updates, and Feature-plan removal once the journal is durable. The owner is
+interrupted ONLY at the two human gates - 8b (approval of the final Obsidian note text) and 8c
+(confirmation that the worktree inspection in the editor is done). Commit, push, pull request, CI
+watching, PR-feedback selection and Feature-plan removal are NOT confirmations: proposing one is a
+defect, not a gate. A decision that genuinely needs the owner is business scope or a trade-off, and
+it still goes through the USER QUESTION GATE.
+
 HARD RULE — SOURCE-RULE EVALUATOR BEFORE COMMIT (owner directive, NEVER VIOLATE):
 - ❌ Never allow a commit without verifying every changed and new `.cs` file against the marketplace .NET source rules (one type per file, zero comments outside the AAA markers, bounded loops, C# 14 extension blocks) together with the repository file-size gate (`python3 scripts/lint/check_file_size.py --all`). A violation blocks the commit; fix the source, never bypass.
 - ✅ When the marketplace checkout providing `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and record its `PASS <file>` lines plus the gate's `checked=/violations=` line in the Task journal and the PR description. A missing record is a failed gate; green CI is never evidence instead.
@@ -92,14 +102,13 @@ approval and the `questionGateCommand` registry lifecycle (`check`, `propose`, `
 Tracker-content questions: first delegate the complete fact-gathering/reconciliation
 batch to `olko-feature-backlog-writer`, then pass its reconciled questions and the full
 context to `grill-with-docs`. Implementation decisions, child `Blocked:` options, scope
-gaps, PR-feedback choices, and operational confirmations (commit, merge, 8b note
-approval, 8c inspection, Feature-plan removal, CI watch): pass the full context,
-verified facts, all locked decisions, and the child's options verbatim directly to
-`grill-with-docs`.
+gaps, and PR-feedback choices: pass the full context, verified facts, all locked
+decisions, and the child's options verbatim directly to `grill-with-docs`.
 
-Operational confirmations are proposals with `kind: confirmation`; they still carry
-exactly three options with unique `semantics` tags, and `artifacts` names every
-deliverable the answer changes. Never author, reword, split, or invent a question
+The remaining operational confirmations - 8b note-text approval, 8c inspection, and the
+adapter-defined merge-gate confirmation - are proposals with `kind: confirmation`; they
+still carry exactly three options with unique `semantics` tags, and `artifacts` names
+every deliverable the answer changes. Never author, reword, split, or invent a question
 outside this flow. When loading `olko-task-implementation-workflow`, also read its
 `project.md`; this gate overrides any skill text that mentions the `question` tool.
 When the Feature registry resolved from `questionRegistryPattern` (default

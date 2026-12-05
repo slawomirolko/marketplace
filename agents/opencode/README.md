@@ -41,6 +41,11 @@ per stack); step 3b implementers make those tests pass and never write or change
 tests. Children return `Blocked:` instead of choosing a new dependency or
 convention alone. Step 7c runs `olko-review-orchestrator` on the local Task diff.
 
+With an accepted Task plan the orchestrator drives delivery without asking the owner:
+commit, push, pull request, CI watch, PR-feedback fixes and plan cleanup run on their own.
+The owner is interrupted only at gate 8b (Obsidian note text) and gate 8c (editor
+inspection), and the merge itself stays delegated behind the merge gate.
+
 Review runs with `mode: all`, so other orchestrators can call
 `olko-review-orchestrator`. `olko-review-requirements-lens` checks the diff or a plan
 against the acceptance criteria, and `olko-project-rules-check` checks confirmed findings
