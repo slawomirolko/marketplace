@@ -229,3 +229,18 @@ test("workflow lock is current for every changed workflow", () => {
   const stale = staleWorkflows(lock, marketplaceDir()).filter((s) => CHANGED.includes(s.workflow));
   assert.deepEqual(stale, []);
 });
+
+test("sync publish relocks the workflows its artifact change made stale on the same PR branch", () => {
+  const publish = spec("olko-skill-sync-publish");
+  const relock = node(publish, "relock");
+  assert.equal(relock.kind, "script");
+  assert.equal(relock.op, "builtin.exec");
+  const withArgs = relock.with as { command: string[]; parse: string };
+  assert.match(withArgs.command.join(" "), /\/scripts\/relock-workflows\.mjs/);
+  assert.ok(withArgs.command.includes("--push"), "the lock commit is pushed onto the open PR branch");
+  assert.ok(withArgs.command.includes("{{state.publish.publish.commit}}"), "it diffs the publish commit");
+  assert.equal(withArgs.parse, "json");
+  assert.deepEqual(edges(publish, "publish", "relock").map((e) => e.when), [undefined]);
+  assert.deepEqual(edges(publish, "relock", "pr").map((e) => e.when), [undefined]);
+  assert.equal(edges(publish, "publish", "pr").length, 0, "the PR is entered only after the relock push");
+});
