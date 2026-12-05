@@ -102,8 +102,8 @@ test("sync decide auto-resolves a zero-risk conflict and asks only a risky one",
   const auto = node(decide, "conflict-auto");
   assert.equal(auto.kind, "script");
   assert.equal(auto.op, "list.append");
-  assert.equal((auto.with as { values: Record<string, string> }).values.suggestion, "state.conflict-grill.conflict-grill.suggestion");
-  assert.equal((auto.with as { values: Record<string, string> }).values.name, "state.decide-next.item.name");
+  assert.equal((auto.with as { values: Record<string, string> }).values.suggestion, "conflict-grill.conflict-grill.suggestion");
+  assert.equal((auto.with as { values: Record<string, string> }).values.name, "decide-next.item.name");
   const ask = node(decide, "conflict-question");
   assert.equal(ask.kind, "interrupt");
   assert.equal(ask.askedBy, "conflict-grill");

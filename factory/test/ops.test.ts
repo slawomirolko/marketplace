@@ -26,6 +26,21 @@ test("list.count stops when the path is not a list", async () => {
   await assert.rejects(count({ state: {}, args: { over: "v.items" } } as any), /state\.v\.items is not a list/);
 });
 
+const append = operationNamed("list.append")!;
+
+test("list.append reads nested state paths without a state prefix and keeps the prior items", async () => {
+  const state = {
+    "decide-next": { item: { type: "agent", name: "olko-implementation-orchestrator", classification: "conflict", marketplaceVersion: "2.12.0", nextVersion: "none" } },
+    "conflict-grill": { "conflict-grill": { question: "q", suggestion: "take upstream" } },
+    "conflict-risk": { "conflict-risk": { risk: "none", reason: "mechanical" } },
+  };
+  const args = { values: { type: "decide-next.item.type", name: "decide-next.item.name", suggestion: "conflict-grill.conflict-grill.suggestion", risk: "conflict-risk.conflict-risk.risk" } };
+  const first = await append({ state, args, nodeId: "conflict-auto" } as any);
+  assert.deepEqual(first.state, { items: [{ number: 1, type: "agent", name: "olko-implementation-orchestrator", suggestion: "take upstream", risk: "none" }], count: 1 });
+  const second = await append({ state: { ...state, "conflict-auto": first.state }, args, nodeId: "conflict-auto" } as any);
+  assert.equal((second.state as { items: unknown[] }).items.length, 2);
+});
+
 const pick = operationNamed("list.pick")!;
 const workers = [{ id: "flow" }, { id: "runtime" }, { id: "test" }];
 
