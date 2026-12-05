@@ -1,7 +1,7 @@
 ---
 name: olko-implementation-closure
-version: 1.2.0
-description: "Post-merge steps 11, 12, 12a, 12b, and 13 of olko-implementation-orchestrator: post-merge acceptance E2E, main-stack runtime verification, Feature completion audit, Feature plan cleanup, and the final session relocation plus worktree cleanup."
+version: 1.3.0
+description: "Post-merge steps 11, 12, 12a, 12b, and 13 of olko-implementation-orchestrator: post-merge acceptance E2E, main-stack runtime verification, Feature completion audit, Feature plan cleanup, the final session relocation plus worktree cleanup, and the closing report screen."
 ---
 
 # olko-implementation-closure
@@ -27,4 +27,5 @@ Run order is numeric: 11, 12, then 12a and 12b on the last Task of a Feature, th
   - 13b. RELOCATE THE SESSION OUT OF THE TASK WORKTREE (MANDATORY, BEFORE REMOVAL): the orchestrator session and every child session inherit the Task worktree as their project directory, and the runtime resolves `.opencode/agents`, `.agents/skills`, and project configuration relative to that directory. Removing the worktree while a session still lives in it empties that session's agent registry, fails the drain with `Session.AgentNotFoundError: Agent not found: "<agent>"`, and leaves the session permanently unusable (`404` on prompt and diff). Before any removal, move the orchestrator session to `mainRepoPath` with the runtime's session-move capability (`opencode.session_move`; HTTP `POST /api/session/{sessionID}/move` with `{"directory": "<mainRepoPath>"}`), then verify both facts: the session's project directory now resolves to `mainRepoPath`, and `<mainRepoPath>/.opencode/agents/olko-implementation-orchestrator.md` exists. Never attempt this after the directory is gone, and never assume a child inherits the relocated directory without re-checking.
   - 13c. DELEGATE THE REMOVAL ONLY AFTER 13a AND 13b: pass phase `cleanup-after-e2e` to `olko-worktree-lifecycle-manager` with `mainRepoPath`, the exact disposable E2E checkout path, the exact Task worktree path, and an explicit `session-relocated: <current session directory>` attestation. It removes the disposable E2E checkout and its Compose resources first, then the Task worktree as its final action. If any surviving session still resolves the worktree as its project root, do not remove it; report the blocker instead.
   - FALLBACK when the runtime cannot move a session: stop at `cleanup-ready`, do not remove the worktree, report the exact worktree path, branch, and removal command, and state that the user must run the removal from a session opened in the main checkout.
+  - 13d. FINAL REPORT SCREEN (LAST MESSAGE): after 13c, the closing chat message is the report defined by `FINAL REPORT SCREEN (HARD)` in `.opencode/agents/olko-implementation-orchestrator.md` — `## Faza implementacji` (step table read back from the journal) plus `## Świadomie nie-domknięte` — validated with `node scripts/evals/final-report-screen/check.ts <tmp file>`. A non-zero exit blocks the report, and the screen is the final message, never a repository file.
   - If any cleanup check fails, retain remaining evidence and report the exact resources.

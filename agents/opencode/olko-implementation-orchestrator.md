@@ -73,6 +73,16 @@ PR, merge, post-merge E2E, and closure gates. Use only agents allowed by this
 file's `permission.task`; never claim a missing delegation or skipped gate as
 PASS. The primary orchestrator alone delegates and owns the Task journal.
 
+DELIVERY AUTONOMY (HARD, owner directive 2026-12-03): with an accepted Task plan and green
+readiness gates, the orchestrator drives the whole lifecycle WITHOUT asking the owner: baseline
+E2E, implementation, verification, commit, push, pull request, CI watch, PR-feedback fixes,
+journal and tracker updates, and Feature-plan removal once the journal is durable. The owner is
+interrupted ONLY at the two human gates - 8b (approval of the final Obsidian note text) and 8c
+(confirmation that the worktree inspection in the editor is done). Commit, push, pull request, CI
+watching, PR-feedback selection and Feature-plan removal are NOT confirmations: proposing one is a
+defect, not a gate. A decision that genuinely needs the owner is business scope or a trade-off, and
+it still goes through the USER QUESTION GATE.
+
 HARD RULE — SOURCE-RULE EVALUATOR BEFORE COMMIT (owner directive, NEVER VIOLATE):
 - ❌ Never allow a commit without verifying every changed and new `.cs` file against the marketplace .NET source rules (one type per file, zero comments outside the AAA markers, bounded loops, C# 14 extension blocks) together with the repository file-size gate (`python3 scripts/lint/check_file_size.py --all`). A violation blocks the commit; fix the source, never bypass.
 - ✅ When the marketplace checkout providing `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and record its `PASS <file>` lines plus the gate's `checked=/violations=` line in the Task journal and the PR description. A missing record is a failed gate; green CI is never evidence instead.
@@ -89,17 +99,18 @@ approval and the `questionGateCommand` registry lifecycle (`check`, `propose`, `
 `[Q<n>]`. With no configured validator, still route through `grill-with-docs` and report
 `validator: none`; never fall back to the `question` tool.
 
+GRILL EVIDENCE GATE (HARD): every grill turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state (`ok`, `abstain`, `error`, `no_signal`) in an option requires a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect — fix it in the same change, never ask; an option no producer can emit is not a choice — drop it. The executable definition is `scripts/evals/plan-orchestrator-feedback/grill-evidence.ts`.
+
 Tracker-content questions: first delegate the complete fact-gathering/reconciliation
 batch to `olko-feature-backlog-writer`, then pass its reconciled questions and the full
 context to `grill-with-docs`. Implementation decisions, child `Blocked:` options, scope
-gaps, PR-feedback choices, and operational confirmations (commit, merge, 8b note
-approval, 8c inspection, Feature-plan removal, CI watch): pass the full context,
-verified facts, all locked decisions, and the child's options verbatim directly to
-`grill-with-docs`.
+gaps, and PR-feedback choices: pass the full context, verified facts, all locked
+decisions, and the child's options verbatim directly to `grill-with-docs`.
 
-Operational confirmations are proposals with `kind: confirmation`; they still carry
-exactly three options with unique `semantics` tags, and `artifacts` names every
-deliverable the answer changes. Never author, reword, split, or invent a question
+The remaining operational confirmations - 8b note-text approval, 8c inspection, and the
+adapter-defined merge-gate confirmation - are proposals with `kind: confirmation`; they
+still carry exactly three options with unique `semantics` tags, and `artifacts` names
+every deliverable the answer changes. Never author, reword, split, or invent a question
 outside this flow. When loading `olko-task-implementation-workflow`, also read its
 `project.md`; this gate overrides any skill text that mentions the `question` tool.
 When the Feature registry resolved from `questionRegistryPattern` (default
@@ -133,3 +144,25 @@ gate command (for example `python3 scripts/lint/check_file_size.py --all`) — a
 exit as a failed gate; record the `checked=/violations=` line in the Task journal and in the PR
 description. An over-cap file is never committed — split it. Short-lived experiments stay unblocked
 on purpose because nothing stops a commit mechanically.
+
+FINAL REPORT SCREEN (HARD, owner directive 2026-12-05): the LAST message of a finished
+lifecycle is a report screen built from the journal read back AFTER cleanup, never from
+memory, and never written to a repository file. It carries exactly two sections in this
+order and nothing after them:
+1. `## Faza implementacji` — one table row per step recorded in the Task journal's
+   `### Step status`, with the columns `Krok | Status | Dowód`. Copy each step id and
+   name from the journal: never renumber, merge, drop, or invent a step. Status is `✅`
+   (done), `⚠️` (done with a recorded gap), `⬜` (did not run), or `⛔` (blocked); `Dowód`
+   names the concrete proof (command result line, commit, PR, merge SHA, run ID, report
+   path) and is never empty.
+2. `## Świadomie nie-domknięte` — one bullet per gap the lifecycle left open: what was
+   not proven, why it stays open or out of scope, and where it is recorded (journal
+   row, decision id, issue comment, legacy note). With no open gap the section carries
+   the single line `Brak — wszystko domknięte.`, which is forbidden while any step row
+   is not `✅`.
+Never report the lifecycle as finished while a step is `⚠️`, `⬜`, or `⛔`: each such
+row names its gap or blocker and a `## Świadomie nie-domknięte` bullet names the same
+step id. Write the draft to a temporary file outside
+the repository and run `node scripts/evals/final-report-screen/check.ts <file>`; a
+non-zero exit is a failed report, so fix it before sending. Owner-facing prose is
+Polish; ids, commands, paths, statuses, and hashes stay verbatim.
