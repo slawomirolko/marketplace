@@ -1,5 +1,5 @@
 name: olko-workflow-sync
-version: 0.4.0
+version: 0.4.1
 description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR, has it reviewed automatically and leaves the merge to you."
 source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
 roles:
@@ -13,7 +13,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: route
-    description: "Starts at scan for a normal sync, or at publish when the run carries the stateDir of an already finished sync whose YAML was approved but not published."
+    description: "Starts at scan for a normal sync, or at publish when the run carries publishState, the state folder of an already finished sync whose YAML was approved but not published."
     kind: script
     op: builtin.pass
   - id: scan
@@ -24,7 +24,7 @@ nodes:
     tools: [read, bash]
     parse: { json: [stateDir, workflows, marketplace, factory, head, items, pending, summary] }
     prompt: |
-      Do only step 1 (SCAN) of your LOOP. Do not delegate. Do not ask questions. Run the `scan` command of `scripts/workflow-sync.mjs` in the olko-factory-workflow-sync skill{{#input.marketplace}} with `--marketplace {{input.marketplace}}`{{/input.marketplace}}{{#input.workflowsDir}} and `--workflows {{input.workflowsDir}}`{{/input.workflowsDir}}{{#input.artifacts}} `--only {{.}}`{{/input.artifacts}}.
+      Do only step 1 (SCAN) of your LOOP. Do not delegate. Do not ask questions. Run the `scan` command of `scripts/workflow-sync.mjs` in the olko-factory-workflow-sync skill{{#input.marketplace}} with `--marketplace {{input.marketplace}}`{{/input.marketplace}}{{#input.factory}} and `--factory {{input.factory}}`{{/input.factory}}{{#input.workflowsDir}} and `--workflows {{input.workflowsDir}}`{{/input.workflowsDir}}{{#input.stateDir}} and `--state-dir {{input.stateDir}}`{{/input.stateDir}}{{#input.artifacts}} `--only {{.}}`{{/input.artifacts}}.
       End with one ```json block that holds the command's stdout exactly as printed.
   - id: item-next
     description: "Selects the next source to process."
@@ -121,17 +121,17 @@ nodes:
     role: publisher
     agent: olko-workflow-sync-publisher
     tools: [read, bash]
-    dirs: ["{{state.scan.scan.marketplace}}", "{{state.scan.scan.factory}}", "{{state.scan.scan.workflows}}", "{{state.scan.scan.stateDir}}", "{{input.marketplace}}", "{{input.stateDir}}"]
+    dirs: ["{{state.scan.scan.marketplace}}", "{{state.scan.scan.factory}}", "{{state.scan.scan.workflows}}", "{{state.scan.scan.stateDir}}", "{{input.marketplace}}", "{{input.publishState}}"]
     parse: { json: [stateDir?, marketplace?, factory?, workflows?, head?, repo?, branch?, commit?, pr, url, title?, changedFiles, sources, lockFile?] }
     prompt: |
-      Publish the approved workflow sync. The state folder is {{#input.stateDir}}{{input.stateDir}}{{/input.stateDir}}{{^input.stateDir}}{{state.scan.scan.stateDir}}{{/input.stateDir}}.
+      Publish the approved workflow sync. The state folder is {{#input.publishState}}{{input.publishState}}{{/input.publishState}}{{^input.publishState}}{{state.scan.scan.stateDir}}{{/input.publishState}}.
       {{#state.scan}}The marketplace is {{state.scan.scan.marketplace}}, the factory is {{state.scan.scan.factory}} and the workflows folder is {{state.scan.scan.workflows}}.{{/state.scan}}
       {{^state.scan}}Read the marketplace, factory and workflows from the state folder's sync.json; input.marketplace is {{input.marketplace}} when set.{{/state.scan}}
       Follow the publish step of your instructions exactly. Run the read-only `publish-plan` command with `--state-dir` set to the state folder first, and publish only the files it names; the plan changes nothing itself. The plan reports `lockChanged`: commit the lock file it names only when that is true. Never touch the marketplace working tree, never push to main and never merge.
       End with one ```json block:
       {"stateDir": "<state folder>", "marketplace": "<marketplace>", "factory": "<factory>", "workflows": "<workflows folder>", "head": "<scan head>", "repo": "<owner/name>", "branch": "<branch>", "commit": "<commit sha>", "pr": <PR number>, "url": "<PR URL>", "title": "<PR title>", "changedFiles": [<published paths>], "sources": [<plan sources>], "lockFile": "<lock path or null>"}
   - id: review
-    description: "Validates the draft PR read-only, re-checks every changed source with the verifier, applies olko-factory-workflow-yaml and olko-agents-optimizer to the changed YAML, and posts one review comment. It never merges and never marks the PR ready."
+    description: "Validates the draft PR read-only, re-checks every changed source with the verifier, applies olko-factory-workflow-yaml and olko-agents-optimizer to the changed YAML, and posts one review comment. Findings end the run with the PR left open; only a passing review reaches the merge question. It never merges and never marks the PR ready."
     kind: llm
     role: reviewer
     agent: olko-workflow-sync-reviewer
@@ -154,7 +154,7 @@ nodes:
     workflow: olko-pr-merge
     input: { path: "{{state.publish.publish.marketplace}}", prUrl: "{{state.publish.publish.url}}", prBranch: "{{state.publish.publish.branch}}", label: "workflow sync" }
 edges:
-  - { from: route, to: publish, when: "input.stateDir != null", description: "publish an already finished, approved sync without scanning again" }
+  - { from: route, to: publish, when: "input.publishState != null", description: "publish an already finished, approved sync without scanning again" }
   - { from: route, to: scan, description: "a normal sync" }
   - { from: scan, to: END, when: "scan.scan.pending == 0", description: "nothing to update" }
   - { from: scan, to: item-next, description: "sources or workflows to update" }
@@ -175,5 +175,6 @@ edges:
   - { from: finish, to: END, description: "revert, or approve with nothing to publish" }
   - { from: publish, to: review, when: "publish.publish.pr != null", description: "a draft PR was opened: review it" }
   - { from: publish, to: END, description: "nothing to publish" }
-  - { from: review, to: pr }
+  - { from: review, to: pr, when: 'review.review.verdict == "pass"', description: "review passed: leave, wait for CI or merge" }
+  - { from: review, to: END, description: "review findings: the PR stays open for fixes and nothing is merged" }
   - { from: pr, to: END }

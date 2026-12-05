@@ -94,6 +94,7 @@ export interface RunInput {
   criteria?: string;
   project?: string;
   marketplace?: string;
+  factory?: string;
   artifacts?: string[];
   artifact?: string;
   contentHash?: string;
@@ -103,6 +104,8 @@ export interface RunInput {
   olko?: string;
   user?: string;
   stateDir?: string;
+  /** The finished sync state folder to publish without scanning again (the workflow-sync bootstrap). */
+  publishState?: string;
   switches?: Record<string, boolean>;
   idea?: string;
   route?: string;

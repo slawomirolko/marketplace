@@ -133,7 +133,7 @@ export function createFactoryTools(factory: Factory, publicUrl: string, options:
         inputSchema: {
           goal: z.string().min(1),
           workflow: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(),
-          input: z.object({ repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(), pr: z.number().int().positive().optional(), fresh: z.boolean().optional(), plan: z.string().regex(/^[\w./-]+$/).optional(), criteria: z.string().max(MAX_TEXT_INPUT_CHARS).optional(), project: z.string().min(1).optional(), marketplace: z.string().min(1).optional(), artifacts: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1).optional(), target: z.string().min(1).optional(), targetName: z.string().regex(/^[a-z0-9-]+$/).optional(), olko: z.string().min(1).optional(), user: z.string().min(1).optional(), stateDir: z.string().min(1).optional(), switches: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.boolean()).optional(), idea: z.string().max(MAX_TEXT_INPUT_CHARS).optional(), route: z.enum(["discovery", "planning", "both"]).optional(), featureId: z.string().regex(/^[a-z0-9-]+$/).optional(), base: z.string().regex(/^[\w./-]+$/).optional(), taskId: z.string().regex(/^[\w.-]+$/).optional(), adopt: z.boolean().optional(), workflowsDir: z.string().min(1).optional() }).strict().optional(),
+          input: z.object({ repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(), pr: z.number().int().positive().optional(), fresh: z.boolean().optional(), plan: z.string().regex(/^[\w./-]+$/).optional(), criteria: z.string().max(MAX_TEXT_INPUT_CHARS).optional(), project: z.string().min(1).optional(), marketplace: z.string().min(1).optional(), factory: z.string().min(1).optional(), artifacts: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1).optional(), target: z.string().min(1).optional(), targetName: z.string().regex(/^[a-z0-9-]+$/).optional(), olko: z.string().min(1).optional(), user: z.string().min(1).optional(), stateDir: z.string().min(1).optional(), publishState: z.string().min(1).optional(), switches: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.boolean()).optional(), idea: z.string().max(MAX_TEXT_INPUT_CHARS).optional(), route: z.enum(["discovery", "planning", "both"]).optional(), featureId: z.string().regex(/^[a-z0-9-]+$/).optional(), base: z.string().regex(/^[\w./-]+$/).optional(), taskId: z.string().regex(/^[\w.-]+$/).optional(), adopt: z.boolean().optional(), workflowsDir: z.string().min(1).optional() }).strict().optional(),
           projectId: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional(),
           idempotencyKey: z.string().optional(),
         },
@@ -143,10 +143,12 @@ export function createFactoryTools(factory: Factory, publicUrl: string, options:
           ...input,
           project: input?.project && longPath(input.project),
           marketplace: input?.marketplace && longPath(input.marketplace),
+          factory: input?.factory && longPath(input.factory),
           target: input?.target && longPath(input.target),
           olko: input?.olko && longPath(input.olko),
           user: input?.user && longPath(input.user),
           stateDir: input?.stateDir && path.resolve(input.stateDir),
+          publishState: input?.publishState && path.resolve(input.publishState),
           workflowsDir: input?.workflowsDir && longPath(input.workflowsDir),
         });
         const { run, reused } = factory.start(goal, idempotencyKey, { ...definedFields({ workflow }), input: projectScopedInput(projectId, runInput) });
