@@ -111,7 +111,14 @@ pre { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line
 .question { border-top: 1px solid var(--line); padding: 8px 0; }
 .question-text { margin: 6px 0; padding: 8px 10px; background: var(--panel); border-radius: 6px; max-height: 320px; overflow: auto; }
 .pending .question-text { max-height: none; }
-.markdown { line-height: 1.55; max-width: 80ch; }
+.question-context { color: var(--muted); font-size: 0.95em; }
+.question-context p { margin: 0 0 4px; }
+.question-ask { font-size: 1.05em; font-weight: 600; }
+.question-ask p { margin: 6px 0; }
+.question-details { margin: 2px 0 8px; }
+.question-details > summary { cursor: pointer; color: var(--accent); font-size: 0.92em; }
+.question-details[open] > summary { margin-bottom: 4px; }
+.markdown { line-height: 1.6; max-width: 72ch; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown p { margin: 0.55em 0; }

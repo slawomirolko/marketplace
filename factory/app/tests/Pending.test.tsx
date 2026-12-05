@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { PendingDecisions } from "../src/Pending.tsx";
 import { READ_ONLY_NOTE } from "../src/api.ts";
 import type { PendingDecision } from "../src/types.ts";
-import { API, render, screen, server, settleNetwork, userEvent, waitFor } from "./test-utils/index.ts";
+import { API, render, screen, server, settleNetwork, userEvent, waitFor, within } from "./test-utils/index.ts";
 
 const decision: PendingDecision = {
   runId: "r-0000abcd",
@@ -51,6 +51,24 @@ describe("PendingDecisions", () => {
     expect(url.searchParams.get("question")).toBe("q-upstream-decision");
     expect(url.searchParams.get("answer")).toBe("no");
     await waitFor(() => expect(screen.queryByText(/Waiting for your decision/)).not.toBeInTheDocument());
+  });
+
+  test("a long question shows the ask first and hides the agent report behind a disclosure", async () => {
+    const long: PendingDecision = {
+      ...decision,
+      allowed: ["continue", "stop"],
+      text: "agents/x.md is still open after three rounds:\nI checked the workflows.\n\nFindings:\n\n- one\n\nverify | pass | 0 | 0\nContinue with the next source, or stop?",
+    };
+    server.use(http.get(API.pending, () => HttpResponse.json([long])));
+    render(<PendingDecisions onOpenRun={() => undefined} />);
+
+    expect(await screen.findByText("Continue with the next source, or stop?")).toBeInTheDocument();
+    expect(screen.getByText(/still open after three rounds/)).toBeInTheDocument();
+    const disclosure = screen.getByText("Report from the run (4 lines)").closest("details");
+    expect(disclosure).not.toBeNull();
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(within(disclosure as HTMLElement).getByText(/Findings:/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "continue" })).toBeInTheDocument();
   });
 
   test("a free-text question starts with the suggestion and posts the edited answer", async () => {

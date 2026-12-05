@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { API, LIVE_REFRESH_MS, messageOf, postAction, requestJson } from "./api.ts";
 import { ItemChoice } from "./ItemChoice.tsx";
 import { Markdown } from "./markdown.tsx";
+import { splitQuestion } from "./question-text.ts";
 import type { PendingDecision } from "./types.ts";
+
+function countLines(text: string): number {
+  return text.split("\n").filter((line) => line.trim() !== "").length;
+}
 
 /** A free-text question: the answer field starts with the suggested value, which the person accepts or edits. */
 function FreeTextAnswer({ item, busy, onAnswer }: { item: PendingDecision; busy: boolean; onAnswer: (answer: string) => void }) {
@@ -73,30 +78,40 @@ export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => 
       {loadError && <p className="pending-error">{loadError}</p>}
       {error && <p className="pending-error">{error}</p>}
       <ul>
-        {pending.map((item) => (
-          <li key={`${item.runId}:${item.questionId}`} className="pending-item">
-            <div className="pending-head">
-              <strong>{item.goal}</strong>{" "}
-              <button type="button" className="link" data-testid={`pending-run-${item.runId}`} onClick={() => onOpenRun(item.runId)}>
-                {item.runId}
-              </button>
-            </div>
-            <Markdown className="question-text" text={item.text} />
-            {item.multiple && item.items ? (
-              <ItemChoice key={`${item.runId}:${item.questionId}`} items={item.items} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
-            ) : item.allowed.length > 0 ? (
-              <div className="pending-actions">
-                {item.allowed.map((choice) => (
-                  <button key={choice} type="button" data-testid={`pending-answer-${item.runId}-${choice}`} disabled={busy === item.runId} onClick={() => void answer(item, choice)}>
-                    {choice}
-                  </button>
-                ))}
+        {pending.map((item) => {
+          const { ask, context, details } = splitQuestion(item.text);
+          return (
+            <li key={`${item.runId}:${item.questionId}`} className="pending-item">
+              <div className="pending-head">
+                <strong>{item.goal}</strong>{" "}
+                <button type="button" className="link" data-testid={`pending-run-${item.runId}`} onClick={() => onOpenRun(item.runId)}>
+                  {item.runId}
+                </button>
               </div>
-            ) : (
-              <FreeTextAnswer key={`${item.runId}:${item.questionId}`} item={item} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
-            )}
-          </li>
-        ))}
+              {details !== null && context !== null && <Markdown className="question-context" text={context} />}
+              <Markdown className={details === null ? "question-text" : "question-ask"} text={ask} />
+              {item.multiple && item.items ? (
+                <ItemChoice key={`${item.runId}:${item.questionId}`} items={item.items} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
+              ) : item.allowed.length > 0 ? (
+                <div className="pending-actions">
+                  {item.allowed.map((choice) => (
+                    <button key={choice} type="button" data-testid={`pending-answer-${item.runId}-${choice}`} disabled={busy === item.runId} onClick={() => void answer(item, choice)}>
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <FreeTextAnswer key={`${item.runId}:${item.questionId}`} item={item} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
+              )}
+              {details !== null && (
+                <details className="question-details">
+                  <summary>Report from the run ({countLines(details)} lines)</summary>
+                  <Markdown className="question-text" text={details} />
+                </details>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
