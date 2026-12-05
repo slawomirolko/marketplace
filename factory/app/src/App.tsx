@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { NodeChange } from "@xyflow/react";
@@ -56,7 +56,7 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   const [onlyAgents, changeOnlyAgents] = useStoredFlag(AGENTS_ONLY_KEY);
 
   const { loadNotes, noteLoad } = useLoadNotes();
-  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow } = useFactoryData(noteLoad);
+  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncState, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow } = useFactoryData(noteLoad, liveRefreshMs);
   const projectIds = useProjectIds(mode, noteLoad);
   const filters = { projectFilter, runFilter, onlyRan };
   const { setRuns, runId, setRunId, runError, setRunError, shownRuns, openRun: openListedRun } = useRuns(mode, requestedRun, workflows, filters);
@@ -105,6 +105,14 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   );
 
   const teamNodes = useMemo(() => new Set(level ? allItems(level).filter((item) => item.kind === "team").map((item) => item.key) : []), [level]);
+  const pendingBox = useRef<HTMLDivElement>(null);
+  const showSyncQuestion = useCallback(() => {
+    const box = pendingBox.current;
+    if (!box) return;
+    box.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    box.querySelector<HTMLElement>(".answer-choice button, .pending-actions button, textarea")?.focus();
+  }, []);
+
   const selectKey = useCallback(
     (key: string) => {
       if (!level) {
@@ -170,11 +178,13 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   return (
     <ViewerContext.Provider value={context}>
       <div className="app">
-        <Header showCounts={showCounts} onShowCounts={changeShowCounts} mode={mode} onMode={setMode} stale={stale} syncing={syncing} syncNote={syncNote} onSync={sync}>
+        <Header showCounts={showCounts} onShowCounts={changeShowCounts} mode={mode} onMode={setMode} stale={stale} syncState={syncState} syncNote={syncNote} onSync={sync} onShowSyncQuestion={showSyncQuestion}>
           {modeControls()}
         </Header>
         <LoadNotes notes={loadNotes} />
-        <PendingDecisions onOpenRun={openRun} />
+        <div ref={pendingBox}>
+          <PendingDecisions onOpenRun={openRun} />
+        </div>
         {mode === "projects" ? (
           <Projects onShowRuns={showProjectRuns} updater={{ marketplace, updating, updateNote, onUpdate: update }} />
         ) : (

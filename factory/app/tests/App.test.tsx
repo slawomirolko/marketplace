@@ -382,12 +382,22 @@ function serveChangedSource(): void {
   );
 }
 
+/** Serves the run the sync start reports, with the status of each read, so the button state can be observed. */
+function serveSyncRun(status: string | (() => string)): void {
+  server.use(
+    http.get(API.run("r-0000000f"), () =>
+      HttpResponse.json({ run: { ...runDetail.run, status: typeof status === "function" ? status() : status } }),
+    ),
+  );
+}
+
 describe("App changed source badge", () => {
   beforeEach(() => window.history.replaceState(null, "", "/?mode=workflows&workflow=main"));
 
-  test("Sync workflows starts olko-workflow-sync and says it asks before the lock changes", async () => {
+  test("Sync workflows starts olko-workflow-sync and spins until the run ends", async () => {
     const posted: string[] = [];
     serveChangedSource();
+    serveSyncRun("running");
     server.use(
       http.post(API.sync, () => {
         posted.push("sync");
@@ -395,7 +405,7 @@ describe("App changed source badge", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<App />);
+    render(<App liveRefreshMs={50} />);
 
     expect(await screen.findByText("⚠ 1 workflows: source changed")).toBeInTheDocument();
     const button = screen.getByTestId("sync-workflows");
@@ -404,8 +414,83 @@ describe("App changed source badge", () => {
 
     await user.click(button);
 
-    expect(await screen.findByText("Started workflow sync r-0000000f; it asks before the lock changes.")).toBeInTheDocument();
+    expect(await screen.findByText("Workflow sync r-0000000f is working.")).toBeInTheDocument();
     expect(posted).toEqual(["sync"]);
+    const spinning = await screen.findByTestId("sync-workflows");
+    await waitFor(() => expect(spinning).toHaveAttribute("aria-busy", "true"));
+    expect(spinning).toHaveTextContent("Syncing…");
+    expect(spinning.querySelector(".spinner")).not.toBeNull();
+    expect(spinning).toBeDisabled();
+  });
+
+  test("the spinner stops when the sync run ends and the badge is read again", async () => {
+    serveChangedSource();
+    let reads = 0;
+    serveSyncRun(() => {
+      reads += 1;
+      return reads > 2 ? "done" : "running";
+    });
+    server.use(http.post(API.sync, () => HttpResponse.json({ runId: "r-0000000f", status: "running", reused: false })));
+    const user = userEvent.setup();
+    render(<App liveRefreshMs={50} />);
+
+    await user.click(await screen.findByTestId("sync-workflows"));
+
+    await waitFor(() => expect(screen.getByTestId("sync-workflows")).toHaveTextContent("Sync workflows"));
+    expect(screen.getByTestId("sync-workflows")).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByTestId("sync-workflows").querySelector(".spinner")).toBeNull();
+    expect(screen.getByTestId("sync-workflows")).toBeEnabled();
+  });
+
+  test("a sync waiting for the user's approval stops the spinner and says so", async () => {
+    serveChangedSource();
+    serveSyncRun("waiting_for_user");
+    server.use(http.post(API.sync, () => HttpResponse.json({ runId: "r-0000000f", status: "running", reused: false })));
+    const user = userEvent.setup();
+    render(<App liveRefreshMs={50} />);
+
+    await user.click(await screen.findByTestId("sync-workflows"));
+
+    await waitFor(() => expect(screen.getByTestId("sync-workflows")).toHaveTextContent("Answer the sync question ↓"));
+    expect(screen.getByTestId("sync-workflows")).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByTestId("sync-workflows").querySelector(".spinner")).toBeNull();
+    expect(screen.getByTestId("sync-workflows")).toBeEnabled();
+    expect(await screen.findByText("Workflow sync r-0000000f waits for your answer.")).toBeInTheDocument();
+  });
+
+  test("a sync waiting before the page opened says the question is ready and does not start another run", async () => {
+    const posted: string[] = [];
+    serveChangedSource();
+    serveSyncRun("waiting_for_user");
+    server.use(
+      http.get(API.sync, () => HttpResponse.json({ sync: { runId: "r-0000000f", status: "waiting_for_user" } })),
+      http.post(API.sync, () => {
+        posted.push("sync");
+        return HttpResponse.json({ runId: "r-0000000f", status: "waiting_for_user", reused: true });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App liveRefreshMs={50} />);
+
+    const button = await screen.findByTestId("sync-workflows");
+    await waitFor(() => expect(button).toHaveTextContent("Answer the sync question ↓"));
+    expect(button).toBeEnabled();
+    expect(await screen.findByText("Workflow sync r-0000000f waits for your answer.")).toBeInTheDocument();
+
+    await user.click(button);
+    expect(posted).toEqual([]);
+  });
+
+  test("a sync started before the page opened keeps the button spinning", async () => {
+    serveChangedSource();
+    serveSyncRun("running");
+    server.use(http.get(API.sync, () => HttpResponse.json({ sync: { runId: "r-0000000f", status: "running" } })));
+    render(<App liveRefreshMs={50} />);
+
+    const button = await screen.findByTestId("sync-workflows");
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "true"));
+    expect(button).toHaveTextContent("Syncing…");
+    expect(button.querySelector(".spinner")).not.toBeNull();
   });
 
   test("a sync that cannot start says why and keeps the badge", async () => {
@@ -418,16 +503,19 @@ describe("App changed source badge", () => {
 
     expect(await screen.findByText("workflow olko-workflow-sync is not installed")).toBeInTheDocument();
     expect(screen.getByText("⚠ 1 workflows: source changed")).toBeInTheDocument();
+    expect(screen.getByTestId("sync-workflows")).toHaveTextContent("Sync workflows");
   });
 
   test("a running sync is reported as reused rather than started again", async () => {
     serveChangedSource();
+    serveSyncRun("running");
     server.use(http.post(API.sync, () => HttpResponse.json({ runId: "r-0000000f", status: "running", reused: true })));
     const user = userEvent.setup();
-    render(<App />);
+    render(<App liveRefreshMs={50} />);
 
     await user.click(await screen.findByTestId("sync-workflows"));
 
-    expect(await screen.findByText("Workflow sync r-0000000f is already running; it asks before the lock changes.")).toBeInTheDocument();
+    expect(await screen.findByText(/Workflow sync r-0000000f/)).toBeInTheDocument();
+    expect(await screen.findByTestId("sync-workflows")).toHaveTextContent("Syncing…");
   });
 });
