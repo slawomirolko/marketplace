@@ -1,7 +1,7 @@
 name: olko-plan-grill
-version: 0.6.1
-description: "Steps 7 and 8: grill-with-docs composes the whole batch of questions (three options, recommendation first), the question reviewer approves them against the decision registry, the answered batch is recorded in tracker.md in one step, the answers are applied together, the investigation workers whose area changed re-validate only the changed claims and the consistency gate runs; repeated for follow-up questions, at most three rounds; the phase stops without asking anything when grill-with-docs cannot be loaded."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEATURE PLAN BATCH: one question batch for the Feature and every Task; USER QUESTION GATE: questions composed by grill-with-docs, checked by olko-question-reviewer); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 7-8: grill-with-docs question batches, answers applied together, re-validation by the workers, consistency gate)"
+version: 0.6.2
+description: "Steps 7 and 8: grill-with-docs composes the whole batch of questions (three options, recommendation first), including every deployment, topology or backend choice for a mechanism the plan introduces; the question reviewer approves them against the decision registry, the answered batch is recorded in tracker.md in one step, the answers are applied together, the investigation workers whose area changed re-validate only the changed claims and the consistency gate runs; repeated for follow-up questions, at most three rounds; the phase stops without asking anything when grill-with-docs cannot be loaded."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEATURE PLAN BATCH: one question batch for the Feature and every Task; USER QUESTION GATE: questions composed by grill-with-docs, checked by olko-question-reviewer; TECHNOLOGY DECISION GATE: every deployment, topology or backend choice is asked with three options unless the owner or a closed question id already answered it); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 7-8: grill-with-docs question batches, answers applied together, re-validation by the workers, consistency gate)"
 roles:
   plan-gate: medium
   plan-worker: medium
@@ -16,7 +16,7 @@ nodes:
     op: builtin.count
     maxVisits: 4
   - id: grill
-    description: "Grill-with-docs reads the plan package and returns the batch of open questions, each with three options and the recommended one first; when the skill cannot be loaded it returns a blocker instead of questions."
+    description: "Grill-with-docs reads the plan package and returns the batch of open questions, each with three options and the recommended one first, including every deployment, topology or backend choice for a mechanism the plan introduces; when the skill cannot be loaded it returns a blocker instead of questions."
     kind: llm
     role: planner
     skill: grill-with-docs
@@ -25,8 +25,9 @@ nodes:
     maxVisits: 4
     parse: { json: [questions, "blocker?"] }
     prompt: |
-      Grill the plan package {{state.feature.feature.featureDir}} (business.md, implementation.md, stack.md and the Task files of the Feature and every Task) in the project {{input.project}} against the project's docs and code. Read only. Use the full plan context: the verified facts in the plan package and all known decisions and earlier question batches with their answers recorded in its tracker.md.
+      Grill the plan package {{state.feature.feature.featureDir}} (business.md, implementation.md or technical.md for a standalone Task, stack.md and the Task files of the Feature or standalone Task and every Task) in the project {{input.project}} against the project's docs and code. Read only. Use the full plan context: the verified facts in the plan package and all known decisions and earlier question batches with their answers recorded in its tracker.md.
       Gather every currently answerable question (business scope, mechanism, delivery, risks, non-goals, acceptance criteria, assumptions) as ONE batch; when tracker.md already records a closed batch, return only follow-up questions its answers raised, or none. Do not ask the user yourself; the workflow puts your questions to the user. Do not split a question or paraphrase it into new choices, and do not repeat a decision already locked.
+      Every deployment, topology or backend choice for a mechanism the plan introduces — cache store, message broker, object storage, background processor, serializer backend, hosting topology — is a question with three options, never a derived decision. Never inherit the answer from a library default or from the current wiring: the current wiring is the fact that makes the question necessary, not its answer. Ask such a choice unless the owner already stated its answer in this conversation or a closed question id in tracker.md/questions.json names it; when it is already answered, treat it as decided and ask it no more — the gate records its `decidedBy` in stack.md.
       Every question has exactly 3 options, the recommended one first.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it. Write the questions and options in that language, concisely.
       If the skill cannot be loaded, ask nothing and end with one ```json block: {"questions": [], "blocker": "grill-with-docs cannot be loaded"}. The workflow then stops and reports the tooling blocker. In every other reply the blocker field is null.

@@ -1,7 +1,7 @@
 name: olko-plan-audit
-version: 0.4.0
-description: "Step 5: stack auditors chosen from the technologies the plan implements review the plan; verified findings are folded in and the consistency gate runs again."
-source: "skills/workflow/olko-feature-plan-workflow/workflow.md (step 5: stack auditors chosen by technology, verified findings folded, consistency gate)"
+version: 0.4.1
+description: "Step 5: stack auditors chosen from the technologies the plan implements review the plan (implementation.md, or technical.md for a standalone Task, and its Task files); verified findings are folded in and the consistency gate runs again."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (STANDALONE TASK PACKAGE: a standalone Task's technical plan is technical.md, so the auditor selection and audit read implementation.md for a Feature plan or technical.md for a standalone Task); skills/workflow/olko-feature-plan-workflow/workflow.md (step 5: stack auditors chosen by technology, verified findings folded, consistency gate)"
 roles:
   auditor: medium
   plan-gate: medium
@@ -18,7 +18,7 @@ nodes:
     tools: [read]
     parse: { json: [agents, skipped] }
     prompt: |
-      Do only the selection part of step 5 of olko-feature-plan-workflow: read the implementation scope of {{state.feature.feature.featureDir}}/implementation.md and its Task files (project {{input.project}}) and choose an auditor only for each technology that the technical document says will be implemented. Do not choose an auditor for a technology outside the implementation scope. Read only; change no file, delegate nothing and ask nothing.
+      Do only the selection part of step 5 of olko-feature-plan-workflow: read the implementation scope of {{state.feature.feature.featureDir}}/implementation.md (for a standalone Task its technical plan is {{state.feature.feature.featureDir}}/technical.md) and its Task files (project {{input.project}}) and choose an auditor only for each technology that the technical document says will be implemented. Do not choose an auditor for a technology outside the implementation scope. Read only; change no file, delegate nothing and ask nothing.
       Auditors, with these ids and agent names exactly:
       - .NET: {"id": "dotnet", "agentName": "olko-dotnet-auditor"}
       - Android/Kotlin: {"id": "mobile", "agentName": "olko-mobile-auditor"}
@@ -33,7 +33,7 @@ nodes:
     agentsFrom: state.auditors.auditors.agents
     parse: text
     prompt: |
-      Review only: audit the architecture and style of the planned changes in {{state.feature.feature.featureDir}}/implementation.md and its Task files (project {{input.project}}). Do not edit code, tests, configuration, AGENTS.md, plan documents, agents or skills.
+      Review only: audit the architecture and style of the planned changes in {{state.feature.feature.featureDir}}/implementation.md (for a standalone Task its technical plan is {{state.feature.feature.featureDir}}/technical.md) and its Task files (project {{input.project}}). Do not edit code, tests, configuration, AGENTS.md, plan documents, agents or skills.
       Return exact rule and file:line evidence plus corrections to the technical document, or say that you found nothing.
   - id: audit-merge
     description: "The plan documentation orchestrator collects the auditor findings with their rule and file:line evidence."

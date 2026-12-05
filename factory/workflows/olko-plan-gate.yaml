@@ -1,7 +1,7 @@
 name: olko-plan-gate
-version: 0.5.0
-description: "Steps 3 and 4, called after every plan change: refreshes stack.md, runs the bidirectional business-to-technical consistency gate, and corrects the plan up to three times; a mismatch left after the check of the third correction is recorded as a BLOCKING GAP item for the step 12 blocker batch, and nothing is asked at the gate."
-source: "skills/workflow/olko-feature-plan-workflow/workflow.md (steps 3-4: stack.md and the bidirectional consistency gate with its correction loop; the run bounds the loop at three corrections and leaves GAP items for step 12)"
+version: 0.5.1
+description: "Steps 3 and 4, called after every plan change: refreshes stack.md (including the `## Technology decisions` rows with their `decidedBy`), runs the bidirectional business-to-technical consistency gate, and corrects the plan up to three times; a mismatch left after the check of the third correction is recorded as a BLOCKING GAP item for the step 12 blocker batch, and nothing is asked at the gate."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (TECHNOLOGY DECISION GATE: every deployment, topology or backend choice for a mechanism the plan introduces is recorded in stack.md under `## Technology decisions` with `decidedBy`, never derived or inherited); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 3-4: stack.md and the bidirectional consistency gate with its correction loop; the run bounds the loop at three corrections and leaves GAP items for step 12)"
 roles:
   plan-gate: medium
   planner: high
@@ -10,7 +10,7 @@ limits:
   maxCycleIterations: 4
 nodes:
   - id: stack
-    description: "Refreshes stack.md from the verified scope and records dependency evidence."
+    description: "Refreshes stack.md from the verified scope, records dependency evidence and records each technology decision row with its `decidedBy`; it chooses no technology itself."
     kind: llm
     role: plan-gate
     agent: olko-plan-documentation-orchestrator
@@ -19,6 +19,7 @@ nodes:
     parse: text
     prompt: |
       Do only step 3 of olko-feature-plan-workflow for the Feature plan folder {{input.featureDir}} in the project {{input.project}}: create or refresh stack.md from the verified implementation scope and record the dependency evidence in tracker.md. Write only stack.md and tracker.md in that folder. Do not delegate, ask the user, or run commands.
+      Under `## Technology decisions` in stack.md record every deployment, topology or backend choice for a mechanism the plan introduces — cache store, message broker, object storage, background processor, serializer backend, hosting topology — as one row whose `decidedBy` is the closed question id or the owner directive quoted with its date. Never derive such a choice and never inherit it from a library default or from the current wiring: a library default or the current wiring is never a `decidedBy`, it is the fact that makes the question necessary. Never choose a technology here: a row without `decidedBy` stays without it and blocks `Ready for implementation: yes`.
       Reply with one line: `stack | <new dependencies or none>`.
   - id: consistency
     description: "Checks business against technical plan, stack.md and every Task file (read only)."
