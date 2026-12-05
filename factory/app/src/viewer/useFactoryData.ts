@@ -75,8 +75,8 @@ function updateSummary(result: UpdateResult): string {
 
 function syncSummary(result: SyncStart): string {
   return result.reused
-    ? `Workflow sync ${result.runId} is already running; it asks before the lock changes.`
-    : `Started workflow sync ${result.runId}; it asks before the lock changes.`;
+    ? `Workflow sync ${result.runId} is already running; a clean diff updates the lock without asking.`
+    : `Started workflow sync ${result.runId}; a clean diff updates the lock without asking.`;
 }
 
 /** The workflows, config, agents and changed sources of the factory, and the update from the marketplace that reloads them. */
