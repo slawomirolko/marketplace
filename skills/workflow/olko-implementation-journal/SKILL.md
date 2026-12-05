@@ -1,6 +1,6 @@
 ---
 name: olko-implementation-journal
-version: 1.2.0
+version: 1.2.1
 description: "Implementation journal template and resume procedure for olko-implementation-orchestrator; load when creating the journal or resuming a Task."
 ---
 
@@ -48,6 +48,7 @@ Journal template:
 - [ ] 8a — Review PR feedback
 - [ ] 8b — Obsidian reconciliation + final commit
 - [ ] 8c — Editor syntax/structure verification (VS Code on worktree)
+- [ ] 8D — Memory merge gate (audit proposals, merge/add/remove selector, checked rows applied and committed)
 - [ ] 9 — Merge worktree (phase `merge-retain`, Task worktree retained)
 - [ ] 10 — Retain Task plan through post-merge verification
 - [ ] 11 — Post-merge acceptance E2E (screenshots, evidence upload, cleanup proof)
