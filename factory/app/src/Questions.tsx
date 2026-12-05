@@ -1,5 +1,6 @@
 import { useViewer } from "./context.ts";
 import { questionsFor } from "./human.ts";
+import { Markdown } from "./markdown.tsx";
 import { stepName } from "./tree.ts";
 import type { Item } from "./types.ts";
 
@@ -32,7 +33,7 @@ export function QuestionsList({ item }: { item: Item | null }) {
                 {q.askedBy.some((by) => by !== item.key) && <span className="muted"> · asked by {q.askedBy.filter((by) => by !== item.key).map(stepName).join(", ")}</span>}
                 <span className="muted"> · {when(q.askedAt)}</span>
               </div>
-              <pre className="question-text">{q.text}</pre>
+              <Markdown className="question-text" text={q.text} />
               {q.allowed && <div className="muted">Allowed answers: {q.allowed.join(", ")}</div>}
               {q.answer === null ? (
                 <div className="question-answer waiting">Waiting for your answer</div>

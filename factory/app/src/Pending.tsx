@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, LIVE_REFRESH_MS, messageOf, postAction, requestJson } from "./api.ts";
 import { ItemChoice } from "./ItemChoice.tsx";
+import { Markdown } from "./markdown.tsx";
 import type { PendingDecision } from "./types.ts";
 
 /** A free-text question: the answer field starts with the suggested value, which the person accepts or edits. */
@@ -80,7 +81,7 @@ export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => 
                 {item.runId}
               </button>
             </div>
-            <pre className="question-text">{item.text}</pre>
+            <Markdown className="question-text" text={item.text} />
             {item.multiple && item.items ? (
               <ItemChoice key={`${item.runId}:${item.questionId}`} items={item.items} busy={busy === item.runId} onAnswer={(choice) => void answer(item, choice)} />
             ) : item.allowed.length > 0 ? (
