@@ -108,7 +108,7 @@ nodes:
     role: publisher
     agent: olko-workflow-sync-publisher
     tools: [read, bash]
-    dirs: ["{{state.scan.scan.marketplace}}", "{{state.scan.scan.factory}}", "{{state.scan.scan.workflows}}", "{{state.scan.scan.stateDir}}", "{{input.marketplace}}", "{{input.publishState}}"]
+    dirs: ["{{state.scan.scan.marketplace}}", "{{state.scan.scan.factory}}", "{{state.scan.scan.workflows}}", "{{state.scan.scan.stateDir}}", "{{input.marketplace}}", "{{input.publishState}}", "/tmp"]
     parse: { json: [stateDir?, marketplace?, factory?, workflows?, head?, repo?, branch?, commit?, pr, url, title?, changedFiles, sources, lockFile?] }
     prompt: |
       Publish the approved workflow sync. The state folder is {{#input.publishState}}{{input.publishState}}{{/input.publishState}}{{^input.publishState}}{{state.scan.scan.stateDir}}{{/input.publishState}}.
