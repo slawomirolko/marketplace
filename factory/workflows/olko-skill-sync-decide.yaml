@@ -1,5 +1,5 @@
 name: olko-skill-sync-decide
-version: 0.6.0
+version: 0.6.1
 description: "Phase 3: one decision per non-identical artifact, one question per turn, each composed by grill-with-docs (the user question gate) from the complete decision table, the comparison evidence and the proposed bumps and versions, with the actions its classification allows; then one question for the accepted test suggestion ids across all artifacts, also composed by grill-with-docs, asked only when the advisor offered at least one id. A conflict first goes through a read-only risk gate: a proposed resolution that is a mechanical, lossless merge with no project-specific content and no open choice (risk `none`) is accepted without asking; only a `low` or `high` risk conflict gets its own question, a text field that starts with the proposed resolution. In `auto` mode the caller's selection publishes every artifact, so a zero-risk conflict is never asked and the test question is skipped."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 3, user question gate, response language); agents/opencode/olko-marketplace-sync-risk.md (conflict risk gate)"
 roles:
@@ -64,15 +64,15 @@ nodes:
     maxVisits: 200
     with:
       values:
-        type: state.decide-next.item.type
-        name: state.decide-next.item.name
-        classification: state.decide-next.item.classification
-        marketplaceVersion: state.decide-next.item.marketplaceVersion
-        nextVersion: state.decide-next.item.nextVersion
-        question: state.conflict-grill.conflict-grill.question
-        suggestion: state.conflict-grill.conflict-grill.suggestion
-        risk: state.conflict-risk.conflict-risk.risk
-        reason: state.conflict-risk.conflict-risk.reason
+        type: decide-next.item.type
+        name: decide-next.item.name
+        classification: decide-next.item.classification
+        marketplaceVersion: decide-next.item.marketplaceVersion
+        nextVersion: decide-next.item.nextVersion
+        question: conflict-grill.conflict-grill.question
+        suggestion: conflict-grill.conflict-grill.suggestion
+        risk: conflict-risk.conflict-risk.risk
+        reason: conflict-risk.conflict-risk.reason
   - id: conflict-question
     description: "Puts the conflict question to the user as a text field that starts with the proposed resolution, when the risk gate did not return `none` or the run is in `ask` mode."
     kind: interrupt
