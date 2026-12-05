@@ -62,7 +62,8 @@
         "olko-review-orchestrator",
         "olko-feature-backlog-writer",
         "olko-task-scope-impact-reviewer",
-        "olko-question-reviewer"
+        "olko-question-reviewer",
+        "olko-skill-optimizer"
       ]
     },
     {
