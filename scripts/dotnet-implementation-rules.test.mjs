@@ -123,6 +123,51 @@ test("flags a nested record used as an interface result", () => {
   assert.equal(violations[0].rule, "nested-type");
 });
 
+test("accepts a top-level type after a file-scoped namespace", () => {
+  const source = [
+    "namespace Acme.Application;",
+    "",
+    "public sealed class Service",
+    "{",
+    "    private void Run()",
+    "    {",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "Service.cs" }), []);
+});
+
+test("accepts a top-level type inside a braced namespace block", () => {
+  const source = [
+    "namespace Acme.Application",
+    "{",
+    "    public sealed class Service",
+    "    {",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "Service.cs" }), []);
+});
+
+test("flags a second top-level type inside a braced namespace block", () => {
+  const source = [
+    "namespace Acme.Application",
+    "{",
+    "    public sealed class Service",
+    "    {",
+    "    }",
+    "",
+    "    public sealed class Other",
+    "    {",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "Service.cs" });
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].rule, "multiple-types");
+  assert.equal(violations[0].line, 7);
+});
+
 test("flags while (true) in any file", () => {
   const source = ["while (true)", "{", "    break;", "}"].join("\n");
   const violations = validateDotnetSource(source, { file: "Loop.cs" });
@@ -191,7 +236,7 @@ test("accepts a C# 14 extension block", () => {
     "{",
     "    extension(FeedbackAggregate aggregate)",
     "    {",
-    "        public ErrorOr<WeatherMemoryFeedback> ToWeatherMemoryFeedback(DateTime evaluatedAtUtc) =>",
+    "        internal ErrorOr<WeatherMemoryFeedback> ToWeatherMemoryFeedback(DateTime evaluatedAtUtc) =>",
     "            WeatherMemoryFeedback.Create(aggregate.Commodity);",
     "    }",
     "}",
@@ -200,6 +245,56 @@ test("accepts a C# 14 extension block", () => {
     validateDotnetSource(source, { file: "FeedbackAggregateExtensions.cs" }),
     [],
   );
+});
+
+test("flags a public member inside an extension block of a non-public type", () => {
+  const source = [
+    "internal static class SignalIngestMapper",
+    "{",
+    "    extension(IngestSignalRequest request)",
+    "    {",
+    "        public Result<WeatherSignalMetadata?> ToWeatherSignalMetadata()",
+    "        {",
+    "            return WeatherSignalMetadata.Create();",
+    "        }",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "SignalIngestMapper.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["extension-visibility"],
+  );
+  assert.equal(violations[0].line, 5);
+});
+
+test("allows a private member inside an extension block of a non-public type", () => {
+  const source = [
+    "internal static class SignalIngestMapper",
+    "{",
+    "    extension(IngestSignalRequest request)",
+    "    {",
+    "        private Result<WeatherSignalMetadata?> ToWeatherSignalMetadata()",
+    "        {",
+    "            return WeatherSignalMetadata.Create();",
+    "        }",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SignalIngestMapper.cs" }), []);
+});
+
+test("allows a public member inside an extension block of a public type", () => {
+  const source = [
+    "public static class FinanceApplicationExtensions",
+    "{",
+    "    extension(IServiceCollection services)",
+    "    {",
+    "        public IServiceCollection AddFinanceApplication() => services;",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "FinanceApplicationExtensions.cs" }), []);
 });
 
 test("accepts a plain static helper that is not an extension", () => {

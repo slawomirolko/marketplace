@@ -16,7 +16,7 @@ Normalize the two Git directory paths before comparing them. When `$gitDir` diff
 - Reuse `$worktreePath`; do not create another worktree, derive or rename a branch, fetch solely for worktree creation, or ask for a branch name.
 - Require a non-empty `$branchName`. If the attached worktree is detached, stop and report that it needs a branch before implementation.
 - Set `mainRepoPath` to the parent of `$gitCommonDir` for this repository layout.
-- Copy the gitignored root `.env` from `mainRepoPath` only when it exists and the worktree does not already contain `.env`. Never overwrite an environment file supplied by Air or the user.
+- Copy the gitignored root `.env`, `opencode.json` and `.opencode/` from `mainRepoPath` only when they exist and the worktree does not already contain them. Never overwrite an environment file or an OpenCode config supplied by Air or the user. See Step 7.
 - Return `worktreePath`, `branchName`, `mainRepoPath`, and the current HEAD as the worktree result. All caller operations must use this worktree path.
 
 Only continue to Step 1 when `$gitDir` and `$gitCommonDir` identify the primary checkout.
@@ -129,23 +129,36 @@ git -C "<worktreePath>" branch --set-upstream-to=origin/main "<branch-name>"
 
 This does not create `origin/<branch-name>`. First push still needs `git push -u origin <branch-name>`; commit skills may handle that.
 
-## Step 7 - Copy gitignored root `.env` into the worktree
+## Step 7 - Copy gitignored root files into the worktree (`.env`, OpenCode config)
 
-The repo root `.env` is gitignored (secrets: `OLLAMA_API_KEY`, `POSTGRES_PASSWORD`, NordVPN creds, FCM service account). `git worktree add` does NOT copy gitignored files, so the new worktree has no `.env` until this step runs. Without it, Python live integration tests (`test_ollama_cloud_auth_integration*`, `test_article_pipeline_integration`, `test_curator_similarity_integration`) fail with `401 Unauthorized`, docker compose services that use `env_file: ./.env` start with missing secrets, and `.NET` integration tests can't reach postgres.
+`git worktree add` copies tracked files only. Two kinds of local files then need a copy:
 
-Run from the repo root (NOT the worktree):
+- The repo root `.env` is gitignored (secrets: `OLLAMA_API_KEY`, `POSTGRES_PASSWORD`, NordVPN creds, FCM service account). Without it, Python live integration tests (`test_ollama_cloud_auth_integration*`, `test_article_pipeline_integration`, `test_curator_similarity_integration`) fail with `401 Unauthorized`, docker compose services that use `env_file: ./.env` start with missing secrets, and `.NET` integration tests can't reach postgres.
+- `opencode.json` and the `.opencode/` folder are the local OpenCode configuration in repositories that keep installed agents, MCP servers, plugins and compaction settings out of git. A worktree without them starts a session with another tool set: MCP servers such as `factory`, local agents, plugins and `compaction` all disappear, while the tracked files look unchanged.
+
+Run from the repo root (NOT the worktree), and never overwrite a file the worktree already has:
 
 ```powershell
 $repoRoot = git rev-parse --show-toplevel
-if (Test-Path -LiteralPath (Join-Path $repoRoot ".env")) {
-    Copy-Item -LiteralPath (Join-Path $repoRoot ".env") -Destination (Join-Path $worktreePath ".env") -Force
+foreach ($item in @(".env", "opencode.json", ".opencode")) {
+    $source = Join-Path $repoRoot $item
+    $target = Join-Path $worktreePath $item
+    if (-not (Test-Path -LiteralPath $source)) { continue }
+    if (Test-Path -LiteralPath $target) { continue }
+    if (Test-Path -LiteralPath $source -PathType Container) {
+        Copy-Item -LiteralPath $source -Destination $target -Recurse
+    } else {
+        Copy-Item -LiteralPath $source -Destination $target
+    }
 }
 ```
 
 Notes:
-- `.env` is gitignored (`.gitignore` line 6), so the copy never appears in `git status` and never lands in a commit.
+- All three are gitignored in such repositories (`.gitignore`), so the copies never appear in `git status` and never land in a commit.
 - Only copy from the repo root the user is branching from — never invent or generate secrets here.
-- If the repo root has no `.env`, skip silently and warn the user that live integration tests will fail until they create one.
+- If the repo root has no `.env`, skip it silently and warn the user that live integration tests will fail until they create one.
+- Copy the OpenCode config verbatim; do not merge or rewrite it. A worktree is the same machine and the same project, so it needs the same servers, agents and compaction threshold.
+- When the worktree already has one of them (a tracked `opencode.json`, or a config the user supplied), leave it alone.
 
 ## Step 8 - Verify and report
 

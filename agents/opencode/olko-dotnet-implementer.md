@@ -70,7 +70,8 @@ HARD RULE — BUILD WARNING HYGIENE (owner directive):
 
 HARD RULE — ONE TYPE PER FILE, NO NESTED TYPES (owner directive):
 - ❌ NEVER declare a second type in a file — not a top-level type, not a nested `private sealed` helper, not a nested record, not an interface member type. One file holds exactly ONE type declaration.
-- ✅ Extract every helper, accumulator, result record, key, or DTO into its own `internal`/`public` type in its own file, with the narrowest visibility that still compiles.
+- ✅ Extract every helper, accumulator, result record, key, or DTO into its own `internal`/`public` type in its own file, with the narrowest visibility that still compiles: `private` when every reference lives in the declaring file and the member is not an `override` or an implicit interface implementation, `internal` when another file in the assembly reads it, and `public` only when a foreign assembly or the host binds it.
+- ❌ NEVER declare an `extension(...)` member `public` inside a non-`public` type: the type's accessibility already caps it. Use `internal` when another file reads it and `private` when only the declaring file does; the evaluator rule `extension-visibility` fails the build.
 - ✅ A result record returned by an interface (`<Name>RunResult`, `<Name>TickResult`) lives in its own file; an interface file declares ONLY the interface.
 
 HARD RULE — ZERO COMMENTS, INCLUDING XML DOCS (owner directive, strict):

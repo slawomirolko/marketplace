@@ -8,6 +8,9 @@ const TYPE_DECL =
 const SETTINGS_TYPE = /Settings\.cs$/;
 const SETTINGS_PROPERTY = /\{\s*get\s*;\s*(?:init|set)\s*;\s*\}\s*=\s*(.+?);\s*$/;
 const SETTINGS_UNSET_VALUE = /^(?:string\.Empty|\[\]|new\(\)|Array\.Empty<.+>\(\))$/;
+const EXTENSION_START = /^\s*extension\s*\(/;
+const PUBLIC_MEMBER = /^\s+public\s/;
+const TYPE_ACCESS = /^(public|internal|private|file)\b/;
 
 export function validateDotnetSource(source, context) {
   const violations = [];
@@ -15,10 +18,53 @@ export function validateDotnetSource(source, context) {
   const settingsType = SETTINGS_TYPE.test((context.file ?? "").split(/[\\/]/).pop());
   let typeCount = 0;
   let firstTypeLine = 0;
+  let braceDepth = 0;
+  let typeAccess = null;
+  let extensionDepth = null;
+  let extensionOpening = false;
+  let expectedTypeIndent = 0;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const lineNumber = index + 1;
+
+    if (
+      /^\s*namespace\s+[\w.]+\s*$/.test(line.trim()) ||
+      /^\s*namespace\s+[\w.]+\s*\{/.test(line)
+    ) {
+      expectedTypeIndent = 4;
+    }
+
+    const declIndent = (line.match(/^\s*/) ?? [""])[0].length;
+
+    if (TYPE_DECL.test(line) && declIndent === expectedTypeIndent && typeAccess === null) {
+      const access = TYPE_ACCESS.exec(line.trimStart());
+      typeAccess = access ? access[1] : "internal";
+    }
+
+    if (EXTENSION_START.test(line) && typeAccess !== null && typeAccess !== "public") {
+      extensionOpening = true;
+    }
+
+    if (extensionOpening && line.includes("{")) {
+      extensionDepth = braceDepth + 1;
+      extensionOpening = false;
+    }
+
+    if (extensionDepth !== null && braceDepth === extensionDepth && PUBLIC_MEMBER.test(line)) {
+      violations.push({
+        rule: "extension-visibility",
+        line: lineNumber,
+        detail:
+          "public member inside an extension block of a non-public type; the type caps it - use internal when another file reads it, private when only the declaring file does",
+      });
+    }
+
+    braceDepth +=
+      (line.match(/\{/g)?.length ?? 0) - (line.match(/\}/g)?.length ?? 0);
+    if (extensionDepth !== null && braceDepth < extensionDepth) {
+      extensionDepth = null;
+    }
 
     if (COMMENT.test(line) && !(context.isTest && AAA_MARKER.test(line))) {
       violations.push({
@@ -64,7 +110,7 @@ export function validateDotnetSource(source, context) {
       continue;
     }
 
-    if (/^\s+\S/.test(line)) {
+    if (declIndent !== expectedTypeIndent) {
       violations.push({
         rule: "nested-type",
         line: lineNumber,
