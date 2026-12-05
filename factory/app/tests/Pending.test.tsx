@@ -4,6 +4,16 @@ import { READ_ONLY_NOTE } from "../src/api.ts";
 import type { PendingDecision } from "../src/types.ts";
 import { API, render, screen, server, settleNetwork, userEvent, waitFor, within } from "./test-utils/index.ts";
 
+function serveRun(runId: string, options: { events?: object[]; ledger?: object[]; status?: string } = {}) {
+  return http.get(API.run(runId), () =>
+    HttpResponse.json({
+      run: { runId, goal: "", status: options.status ?? "running", ledger: options.ledger ?? [], events: options.events ?? [], pendingWorkItems: [] },
+      report: {},
+      questions: [],
+    }),
+  );
+}
+
 const decision: PendingDecision = {
   runId: "r-0000abcd",
   goal: "Upstream skill:sample-skill changed",
@@ -37,6 +47,7 @@ describe("PendingDecisions", () => {
         posted.push({ url: request.url, action: request.headers.get("x-factory-action") });
         return HttpResponse.json([]);
       }),
+      serveRun(decision.runId),
     );
     const user = userEvent.setup();
     render(<PendingDecisions onOpenRun={() => undefined} />);
@@ -59,7 +70,7 @@ describe("PendingDecisions", () => {
       allowed: ["continue", "stop"],
       text: "agents/x.md is still open after three rounds:\nI checked the workflows.\n\nFindings:\n\n- one\n\nverify | pass | 0 | 0\nContinue with the next source, or stop?",
     };
-    server.use(http.get(API.pending, () => HttpResponse.json([long])));
+    server.use(http.get(API.pending, () => HttpResponse.json([long])), serveRun(long.runId));
     render(<PendingDecisions onOpenRun={() => undefined} />);
 
     expect(await screen.findByText("Continue with the next source, or stop?")).toBeInTheDocument();
@@ -69,6 +80,56 @@ describe("PendingDecisions", () => {
     expect(disclosure).not.toHaveAttribute("open");
     expect(within(disclosure as HTMLElement).getByText(/Findings:/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "continue" })).toBeInTheDocument();
+  });
+
+  test("groups the three rounds of a source and says how its gaps moved", async () => {
+    const long: PendingDecision = {
+      ...decision,
+      allowed: ["continue", "stop"],
+      text: "agents/x.md is still open after three rounds:\nI checked the workflows.\n\nFindings:\n\n- one\n\nverify | pass | 0 | 0\nContinue with the next source, or stop?",
+    };
+    const ledger = [
+      { at: "1", nodePath: "olko-workflow-sync/map", output: "Changed files:\n- `factory/workflows/a.yaml`\n\nmapping | changed | 1 | valid: true | first try" },
+      { at: "2", nodePath: "olko-workflow-sync/verify", output: "yaml: a: a gap\nverify | fail | 1 | 0" },
+      { at: "3", nodePath: "olko-workflow-sync/map", output: "Changed files:\n- `factory/workflows/a.yaml`\n\nmapping | changed | 2 | valid: true | second try" },
+      { at: "4", nodePath: "olko-workflow-sync/verify", output: "yaml: a: more gaps\nverify | fail | 4 | 0" },
+      { at: "5", nodePath: "olko-workflow-sync/map", output: "Changed files:\n- `factory/workflows/a.yaml`\n- `factory/workflows/b.yaml`\n\nmapping | changed | 3 | valid: true | third try" },
+      { at: "6", nodePath: "olko-workflow-sync/verify", output: "the rules are covered\nverify | pass | 0 | 0" },
+    ];
+    server.use(http.get(API.pending, () => HttpResponse.json([long])), serveRun(long.runId, { ledger }));
+    render(<PendingDecisions onOpenRun={() => undefined} />);
+
+    expect(await screen.findByText("3 rounds on the same source: YAML gaps 1 → 4 → 0; the verifier passed on the last round.")).toBeInTheDocument();
+    expect(screen.getByText("Round 3")).toBeInTheDocument();
+    expect(screen.getByText("Continue with the next source, or stop?")).toBeInTheDocument();
+    expect(screen.queryByText(/Report from the run/)).toBeNull();
+    expect(screen.getByRole("button", { name: "continue" })).toBeInTheDocument();
+  });
+
+  test("keeps the answered run on screen and names the step it works on", async () => {
+    const long: PendingDecision = {
+      ...decision,
+      allowed: ["continue", "stop"],
+      text: "agents/x.md is still open after three rounds:\nI checked the workflows.\n\nFindings:\n\n- one\n\nverify | pass | 0 | 0\nContinue with the next source, or stop?",
+    };
+    const events = [
+      { at: "1", type: "node_started", node: "olko-workflow-sync/ask-open", visit: 1 },
+      { at: "2", type: "node_completed", node: "olko-workflow-sync/ask-open", visit: 1 },
+      { at: "3", type: "node_started", node: "olko-workflow-sync/diff", visit: 1 },
+    ];
+    server.use(
+      http.get(API.pending, () => HttpResponse.json([long])),
+      http.post(API.answer(long.runId), () => HttpResponse.json([])),
+      serveRun(long.runId, { events }),
+    );
+    const user = userEvent.setup();
+    render(<PendingDecisions onOpenRun={() => undefined} />);
+
+    await user.click(await screen.findByRole("button", { name: "continue" }));
+
+    expect(await screen.findByText("Your answer was sent")).toBeInTheDocument();
+    expect(screen.getByText(/You answered/)).toHaveTextContent("continue");
+    await waitFor(() => expect(screen.getByTestId(`pending-follow-${long.runId}`)).toHaveTextContent("Working on diff"));
   });
 
   test("a free-text question starts with the suggestion and posts the edited answer", async () => {
@@ -88,6 +149,7 @@ describe("PendingDecisions", () => {
         posted.push(new URL(request.url).searchParams.get("answer") ?? "");
         return HttpResponse.json([]);
       }),
+      serveRun(freeText.runId),
     );
     const user = userEvent.setup();
     render(<PendingDecisions onOpenRun={() => undefined} />);
@@ -182,6 +244,7 @@ describe("PendingDecisions", () => {
           answers.push(new URL(request.url).searchParams.get("answer") ?? "");
           return HttpResponse.json([]);
         }),
+        serveRun(mergeQuestion.runId),
       );
     }
 

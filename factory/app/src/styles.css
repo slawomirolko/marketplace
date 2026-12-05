@@ -260,6 +260,31 @@ table.artifacts th { color: var(--muted); font-weight: 600; }
 .pending > ul { list-style: none; margin: 0; padding: 0; }
 .pending-item + .pending-item { border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); padding-top: 6px; margin-top: 6px; }
 .pending-actions { display: flex; gap: 8px; }
+.answer-choices { list-style: none; margin: 6px 0; padding: 0; }
+.answer-choice { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; align-items: baseline; margin: 4px 0; }
+.answer-choice button { min-width: 76px; }
+.choice-hint { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.rounds { margin: 8px 0 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.rounds-summary { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.rounds-list { list-style: none; margin: 0; padding: 0; }
+.round { padding: 5px 0; border-top: 1px solid var(--line); }
+.round:first-child { border-top: none; padding-top: 0; }
+.round-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12px; }
+.round-no { font-weight: 600; }
+.round-change, .round-gaps { color: var(--muted); }
+.round-verdict { border-radius: 10px; padding: 0 6px; border: 1px solid var(--neutral-line); background: var(--neutral); }
+.round-verdict.verdict-pass { border-color: var(--low-line); background: var(--low); }
+.round-verdict.verdict-fail { border-color: var(--high-line); background: var(--high); }
+.round-summary { margin: 3px 0 2px; font-size: 12px; color: var(--muted); }
+.round-detail { margin: 2px 0 0; }
+.round-detail > summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.round-detail-body { margin-top: 4px; }
+.round-detail-body h4 { margin: 8px 0 2px; font-size: 12px; color: var(--muted); }
+.pending-follow { margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.pending-follow-answer { margin: 2px 0; }
+.pending-follow-status { margin: 4px 0; }
+.pending-follow-status.status-failed { color: var(--unknown); }
+.pending-follow-actions { display: flex; gap: 12px; }
 .pending-choices { list-style: none; margin: 6px 0; padding: 0; }
 .pending-choices li { margin: 4px 0; }
 .pending-choices details { margin: 2px 0 0 22px; }
