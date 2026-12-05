@@ -1,13 +1,14 @@
 name: olko-workflow-sync
-version: 0.4.1
-description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR, has it reviewed automatically and leaves the merge to you."
-source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
+version: 0.5.0
+description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR and has it reviewed automatically. The fixer applies the mechanical review findings on that branch and the reviewer checks again; a blocking finding leaves the PR open. The merge stays your choice."
+source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, agents/opencode/olko-workflow-sync-fixer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
 roles:
   orchestrator: low
   writer: medium
   verifier: medium
   publisher: medium
   reviewer: medium
+  fixer: medium
 entry: route
 limits:
   maxCycleIterations: 3
@@ -131,23 +132,49 @@ nodes:
       End with one ```json block:
       {"stateDir": "<state folder>", "marketplace": "<marketplace>", "factory": "<factory>", "workflows": "<workflows folder>", "head": "<scan head>", "repo": "<owner/name>", "branch": "<branch>", "commit": "<commit sha>", "pr": <PR number>, "url": "<PR URL>", "title": "<PR title>", "changedFiles": [<published paths>], "sources": [<plan sources>], "lockFile": "<lock path or null>"}
   - id: review
-    description: "Validates the draft PR read-only, re-checks every changed source with the verifier, applies olko-factory-workflow-yaml and olko-agents-optimizer to the changed YAML, and posts one review comment. Findings end the run with the PR left open; only a passing review reaches the merge question. It never merges and never marks the PR ready."
+    description: "Validates the draft PR read-only, re-checks every changed source with the verifier, applies olko-factory-workflow-yaml and olko-agents-optimizer to the changed YAML, splits the findings into fixable and blocking, and keeps one review comment. Mechanical findings go to the fixer on the same branch and are reviewed again; a blocking finding ends the run with the PR open. It never merges and never marks the PR ready."
     kind: llm
     role: reviewer
     agent: olko-workflow-sync-reviewer
     tools: [read, bash]
+    maxVisits: 4
     dirs: ["{{state.publish.publish.marketplace}}", "{{state.publish.publish.factory}}", "{{state.publish.publish.workflows}}", "{{state.publish.publish.stateDir}}"]
-    parse: { json: [verdict, pr, url, commentUrl, summary, findings] }
+    parse: { json: [verdict, pr, url, commentUrl, summary, findings, fixable, blocking, fixableCount, blockingCount, fixRound] }
     prompt: |
       Review the workflow-sync PR {{state.publish.publish.url}} (#{{state.publish.publish.pr}}) in {{state.publish.publish.marketplace}}.
-      Repository: {{state.publish.publish.repo}}. Changed files: {{#state.publish.publish.changedFiles}}{{.}}; {{/state.publish.publish.changedFiles}}
+      Repository: {{state.publish.publish.repo}}. Branch: {{state.publish.publish.branch}}. Changed files: {{#state.publish.publish.changedFiles}}{{.}}; {{/state.publish.publish.changedFiles}}
       Sources:
       {{#state.publish.publish.sources}}
       - {{source}} ({{kind}}, round {{round}}, verifier {{verdict}}, engine gaps {{engineGaps}}); YAML: {{#yamlFiles}}{{.}}; {{/yamlFiles}}
       {{/state.publish.publish.sources}}
-      The factory is {{state.publish.publish.factory}}, the workflows folder is {{state.publish.publish.workflows}} and the state folder is {{state.publish.publish.stateDir}} (read sync.json there for the report).
-      Follow the review steps of your instructions exactly. Re-check every source with the olko-workflow-verifier method, apply olko-factory-workflow-yaml and olko-agents-optimizer, post exactly one comment, never merge and never mark the PR ready. End with one ```json block:
-      {"verdict": "<pass|findings>", "pr": <PR number>, "url": "<PR URL>", "commentUrl": "<comment URL or null>", "summary": "<one line>", "findings": ["<finding>"]}
+      The factory is {{state.publish.publish.factory}}, the workflows folder is {{state.publish.publish.workflows}} and the state folder is {{state.publish.publish.stateDir}} (read sync.json there for the report). Review the PR head from the branch worktree, not the marketplace working tree; the fixer commits to the branch.
+      Fix round: {{#state.fix}}{{state.fix.fix.round}}{{/state.fix}}{{^state.fix}}0{{/state.fix}}.
+      Follow the review steps of your instructions exactly. Re-check every source with the olko-workflow-verifier method, apply olko-factory-workflow-yaml and olko-agents-optimizer, split the findings into fixable and blocking, keep one comment (update it when it already exists), never merge and never mark the PR ready. End with one ```json block:
+      {"verdict": "<pass|findings>", "pr": <PR number>, "url": "<PR URL>", "commentUrl": "<comment URL or null>", "summary": "<one line>", "findings": ["<finding>"], "fixable": ["<finding>"], "blocking": ["<finding>"], "fixableCount": <number>, "blockingCount": <number>, "fixRound": <the fix round above>}
+  - id: fix
+    description: "Applies only the fixable review findings on the existing workflow-sync PR branch: version bumps and missing or wrong workflow properties. It pushes one commit, re-validates, and never touches other files, the marketplace working tree or main."
+    kind: llm
+    role: fixer
+    agent: olko-workflow-sync-fixer
+    tools: [read, edit, bash]
+    maxVisits: 3
+    dirs: ["{{state.publish.publish.marketplace}}", "{{state.publish.publish.factory}}", "{{state.publish.publish.workflows}}", "{{state.publish.publish.stateDir}}"]
+    parse: { json: [fixed, commit, round, files, report] }
+    prompt: |
+      Fix the mechanical findings of the workflow-sync review on PR {{state.publish.publish.url}} (#{{state.publish.publish.pr}}).
+      Repository: {{state.publish.publish.repo}}. Branch: {{state.publish.publish.branch}}. Marketplace: {{state.publish.publish.marketplace}}. Factory: {{state.publish.publish.factory}}. Workflows folder: {{state.publish.publish.workflows}}.
+      Published files: {{#state.publish.publish.changedFiles}}{{.}}; {{/state.publish.publish.changedFiles}}
+      Fix round: {{state.review.review.fixRound}} (add 1 in your output).
+      Fixable findings:
+      {{#state.review.review.fixable}}
+      - {{.}}
+      {{/state.review.review.fixable}}
+      Blocking findings (never touch them):
+      {{#state.review.review.blocking}}
+      - {{.}}
+      {{/state.review.review.blocking}}
+      Follow the fix steps of your instructions exactly. Edit only the published files in the PR worktree, keep the lock as the PR has it unless a finding names it, never edit the marketplace working tree, never push to main, never merge and never mark the PR ready. End with one ```json block:
+      {"fixed": <true|false>, "commit": "<sha or null>", "round": <fix round + 1>, "files": ["<path>"], "report": "<one line>"}
   - id: pr
     description: "Calls the shared PR step: leave the PR open, wait for CI or squash merge after your explicit approval."
     kind: call
@@ -176,5 +203,8 @@ edges:
   - { from: publish, to: review, when: "publish.publish.pr != null", description: "a draft PR was opened: review it" }
   - { from: publish, to: END, description: "nothing to publish" }
   - { from: review, to: pr, when: 'review.review.verdict == "pass"', description: "review passed: leave, wait for CI or merge" }
-  - { from: review, to: END, description: "review findings: the PR stays open for fixes and nothing is merged" }
+  - { from: review, to: fix, when: 'review.review.verdict == "findings" && review.review.fixableCount > 0 && review.review.blockingCount == 0 && review.review.fixRound < 2', description: "only mechanical findings and fix rounds left: fix the PR branch automatically" }
+  - { from: review, to: END, description: "a blocking finding, no fixable finding, or the fix rounds are used up: the PR stays open" }
+  - { from: fix, to: review, when: "fix.fix.fixed == true", description: "the fixer pushed a commit: review the PR again" }
+  - { from: fix, to: END, description: "nothing could be fixed: the PR stays open" }
   - { from: pr, to: END }
