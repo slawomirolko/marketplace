@@ -1,7 +1,7 @@
 name: olko-plan-entry
-version: 0.3.0
-description: "Planning entry: reads the Feature with its Tasks from the tracker (switch on) or takes the approved draft, and stops unless every Task has acceptance criteria."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (PLANNING entry gate: Feature context from the tracker or the approved draft; every Task needs acceptance criteria); skills/workflow/olko-feature-plan-workflow/workflow.md (step 1: resolve Feature/Task scope); skills/workflow/olko-feature-plan-workflow/edge-cases.md (Task without acceptance criteria: stop, never plan from a guessed criterion)"
+version: 0.3.2
+description: "Planning entry: reads the Feature with its Tasks from the tracker (switch on) or takes the approved draft, and stops unless every Task in scope has acceptance criteria. A named existing child Task for revision passes when it has acceptance criteria: only that Task is planned, in its parent Feature's folder and under its parent Feature id (never the Task id), standalone false. A named Task with no Feature plan above it (a standalone Task) passes when it has acceptance criteria and is recorded as the owner of the full package."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (PLANNING entry gate: Feature context from the tracker or the approved draft, a named existing Task for revision, every Task needs acceptance criteria; IMPLEMENTATION PLANNING: a Task-only planning request revises an already planned Task with its parent Feature's folder and id and standalone false; STANDALONE TASK PACKAGE: a Task with no Feature plan above it owns the full package and never gets the Feature inheritance exemptions); skills/workflow/olko-feature-plan-workflow/workflow.md (step 1: resolve Feature/Task scope); skills/workflow/olko-feature-plan-workflow/edge-cases.md (Task without acceptance criteria: stop, never plan from a guessed criterion)"
 roles:
   plan-gate: medium
 entry: tracker-context
@@ -14,16 +14,17 @@ nodes:
     workflow: olko-plan-tracker-context
     enabledWhen: "switches.tracker == true"
   - id: feature
-    description: "The plan documentation orchestrator runs the entry gate: it picks the Feature context, requires acceptance criteria on every Task, resolves the plan folder and starts its tracker.md."
+    description: "The plan documentation orchestrator runs the entry gate: it picks the Feature context, the named existing child Task for revision, or the named standalone Task, requires acceptance criteria on every Task in scope, resolves the plan folder, records the scope and whether it is a standalone Task, and starts its tracker.md."
     kind: llm
     role: plan-gate
     agent: olko-plan-documentation-orchestrator
     tools: [read, edit]
-    parse: { json: [ok, featureId, featureDir, feature, tasks, taskIds, criteria, reason] }
+    parse: { json: [ok, featureId, featureDir, feature, tasks, taskIds, criteria, "standalone?", "revision?", reason] }
     prompt: |
       Do only the ENTRY GATE of IMPLEMENTATION PLANNING and the target part of step 1 of olko-feature-plan-workflow, in the project {{input.project}}. Delegate nothing and ask nothing.
       {{#state.context.context}}
       Feature context from the tracker (read-only context of the backlog writer):
+      Feature id from the tracker context: {{feature.id}}
       {{hierarchy}}
       Tasks with their acceptance criteria:
       {{#tasks}}
@@ -39,14 +40,16 @@ nodes:
       {{/tasks}}
       {{/state.draft.draft}}
       When both are given, use the tracker context: it is the published hierarchy.
-      The gate fails (ok false) when no Feature context is given, when it is an Epic and not a Feature, when the Feature has no child Task, or when a Task has no acceptance criteria. Never plan from a criterion you would have to guess: name the missing items in reason, and create no file.
-      When the gate passes: the Feature id is {{#input.featureId}}{{input.featureId}}{{/input.featureId}}{{^input.featureId}}the Feature issue id, else a short lowercase slug of the Feature title{{/input.featureId}}, and the plan folder is plans/features/<feature-id>. Create plans/features/<feature-id>/tracker.md with the entry gate result: the Feature, its Epic goal, every Task with its acceptance criteria and the accepted decisions. Write only that file.
-      End with one ```json block: {"ok": <true|false>, "featureId": "<feature-id>", "featureDir": "plans/features/<feature-id>", "feature": "<the Epic goal, the Feature goal and its criteria as markdown>", "tasks": "<every Task with its acceptance criteria as markdown>", "taskIds": ["<task-id>"], "criteria": "<the Feature and Task acceptance criteria, semicolon separated>", "reason": "<why the gate failed, or empty>"}
+      The gate fails (ok false) when none of a Feature context, a named existing Task for revision, or a named standalone Task is given; when it is an Epic and not a Feature, when the Feature has no child Task, or when a Task in scope has no acceptance criteria. Never plan from a criterion you would have to guess: name the missing items in reason, and create no file.
+      The tracker context revision flag is {{state.context.context.revision}}. When it is true, the request is a Task-only revision of an already planned child Task: the scope is that one Task, not its whole Feature, and the gate passes when that Task has acceptance criteria. Keep the parent Feature's id from the tracker context above and its folder (never use the Task id as the Feature id), plan no other Task, keep taskIds and tasks to that one Task, set standalone false and set revision true.
+      A Task with no Feature plan above it (a named standalone Task) passes the gate when it has acceptance criteria: set standalone true and revision false. Treat the scope as a standalone Task when the tracker context marks it standalone or holds a single Task with no Feature, or when the approved draft holds only that Task. A standalone Task owns the complete package — business.md, technical.md, stack.md, tracker.md, questions.json, tasks/<task-id>-implementation.md, e2e/<task-id>.acceptance.json — and the Feature inheritance exemptions (no repeated business plan, no stack inventory, no per-Task tracker) never apply to it; they apply only to a child Task of an accepted Feature. A child Task of an accepted Feature sets standalone false.
+      When the gate passes: for a Task-only revision the Feature id is the parent Feature's id from the tracker context, never the Task id; otherwise the Feature id is {{#input.featureId}}{{input.featureId}}{{/input.featureId}}{{^input.featureId}}the Feature issue id, else a short lowercase slug of the Feature title{{/input.featureId}}. The plan folder is plans/features/<feature-id>, the parent Feature's existing folder for a Task-only revision; a standalone Task uses its Task id as <feature-id>. Create plans/features/<feature-id>/tracker.md with the entry gate result: the scope (Feature, named Task revision or standalone Task), its goal, every Task in scope with its acceptance criteria, whether the scope is standalone, whether it is a Task-only revision, and the accepted decisions. Write only that file.
+      End with one ```json block: {"ok": <true|false>, "featureId": "<feature-id>", "featureDir": "plans/features/<feature-id>", "feature": "<the Epic goal and the Feature, revised Task or standalone Task goal with its criteria as markdown>", "tasks": "<every Task in scope with its acceptance criteria as markdown>", "taskIds": ["<task-id>"], "criteria": "<the Feature and Task acceptance criteria in scope, semicolon separated>", "standalone": <true|false>, "revision": <true|false>, "reason": "<why the gate failed, or empty>"}
   - id: entry-stop
     description: "Stops planning when the entry gate fails: never plan from a guessed criterion."
     kind: script
     op: builtin.stop
-    with: { reason: "Entry gate: no Feature context, no child Task, or a Task without acceptance criteria. Planning stopped; the feature step output names the missing items. Route to the backlog writer draft first." }
+    with: { reason: "Entry gate: no Feature context, no named existing Task for revision and no named standalone Task, no child Task, or a Task in scope without acceptance criteria. Planning stopped; the feature step output names the missing items. Route to the backlog writer draft first." }
 edges:
   - { from: tracker-context, to: feature }
   - { from: feature, to: END, when: "feature.feature.ok == true", description: "the Feature and every Task have acceptance criteria" }

@@ -1,7 +1,7 @@
 name: olko-plan-package
-version: 0.3.0
-description: "Steps 1 to 4: verified evidence from the knowledge base and four investigation workers, the business plan, the technical plan per Task, and the consistency gate."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEATURE PLAN BATCH: one implementation file for every current child Task); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 1-4: knowledge and investigation workers, business writer, technical plan per Task, consistency gate)"
+version: 0.3.2
+description: "Steps 1 to 4: verified evidence from the knowledge base and four investigation workers, the business plan, the technical plan per Task, and the consistency gate. A standalone Task (no Feature plan above it) gets the full package and none of the Feature inheritance exemptions; a named Task revision revises only that Task plan while the gate still refreshes the parent Feature's stack.md; a deployment, topology or backend choice is never derived or inherited but left as an open technology decision for the grill."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEATURE PLAN BATCH: one implementation file for every current child Task; STANDALONE TASK PACKAGE: a standalone Task owns the full package and never gets the Feature inheritance exemptions; TECHNOLOGY DECISION GATE: never derive or inherit a technology choice); skills/workflow/olko-feature-plan-workflow/workflow.md (steps 1-4: knowledge and investigation workers, business writer, technical plan per Task, consistency gate)"
 roles:
   plan-worker: medium
   planner: high
@@ -29,7 +29,7 @@ nodes:
       {{state.feature.feature.tasks}}
       Return your verified findings with file:line evidence for this Feature and every Task.
   - id: business
-    description: "Business writer writes business.md; the only writer of that file."
+    description: "Business writer writes business.md; the only writer of that file. A standalone Task always gets its own business.md: the Feature exemption for a repeated business plan never applies to it."
     kind: llm
     role: writer
     agent: olko-plan-business-writer
@@ -37,11 +37,13 @@ nodes:
     parse: text
     prompt: |
       Write the business document {{state.feature.feature.featureDir}}/business.md for this Feature in the project {{input.project}}. Edit only that file.
+      When tracker.md records the scope as a standalone Task (a Task with no Feature plan above it), write the business plan for that Task: a standalone Task owns the full package and the Feature exemption for a repeated business plan never applies to it; never omit this file.
+      When tracker.md records a named Task revision of an already planned child Task, keep the parent Feature's existing business.md unchanged: a Task-only revision revises one Task and inherits the Feature plan above it.
       {{state.feature.feature.feature}}
       Tasks: {{state.feature.feature.tasks}}
       Knowledge base context: {{state.investigate.knowledge}}
   - id: merge
-    description: "Plan editor writes implementation.md and one Task implementation plan per Task from the evidence."
+    description: "Plan editor writes the top-level technical plan (implementation.md, or technical.md for a standalone Task) and one Task implementation plan per Task from the evidence. A standalone Task gets the full package and none of the Feature inheritance exemptions; a technology choice is not derived but recorded as an open decision for the grill."
     kind: llm
     role: planner
     skill: olko-plan-editor
@@ -49,6 +51,9 @@ nodes:
     parse: text
     prompt: |
       Step 2 of the planning cycle in the project {{input.project}}: from the verified evidence below, create {{state.feature.feature.featureDir}}/implementation.md and one {{state.feature.feature.featureDir}}/tasks/<task-id>-implementation.md for EVERY Task ({{#state.feature.feature.taskIds}}{{.}} {{/state.feature.feature.taskIds}}), with `## Implementation readiness` ending in `Ready for implementation: yes|no` and `## Open items` in each. Keep business.md as the business writer wrote it unless a verified fact requires a correction. Write only inside {{state.feature.feature.featureDir}}; update its tracker.md with the decisions and evidence.
+      When tracker.md records the scope as a standalone Task (no Feature plan above it), the package must contain the full set — business.md, technical.md, stack.md, tracker.md, questions.json, tasks/<task-id>-implementation.md and e2e/<task-id>.acceptance.json — and none of the Feature inheritance exemptions (no repeated business plan, no stack inventory, no per-Task tracker) applies to it. For a standalone Task write the top-level technical plan as technical.md (a Feature plan uses implementation.md). Write only the files this step owns; stack.md belongs to the gate and the acceptance manifest to the matrix author.
+      When tracker.md records a named Task revision of an already planned child Task, revise only that Task's tasks/<task-id>-implementation.md and plan no other Task: the parent Feature's implementation.md, business.md and every other Task file stay as they are, except where the consistency gate corrects a mismatch it finds. stack.md stays the parent Feature's; the following consistency gate refreshes it, including the `## Technology decisions` rows with their `decidedBy`, so a technology choice of the revised Task is recorded there. A Task-only revision never re-plans the Feature or its other Tasks.
+      Never derive a deployment, topology or backend choice for a mechanism the plan introduces (cache store, message broker, object storage, background processor, serializer backend, hosting topology), and never inherit one from a library default or from the current wiring: the current wiring is the fact that makes the question necessary, not its answer. Record each such choice as an open technology decision in tracker.md for the grill instead.
       Feature: {{state.feature.feature.feature}}
       Tasks: {{state.feature.feature.tasks}}
       Flow evidence: {{state.investigate.flow}}

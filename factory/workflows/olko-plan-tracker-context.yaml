@@ -1,19 +1,21 @@
 name: olko-plan-tracker-context
-version: 0.3.0
-description: "Reads the Feature with its Epic and child Tasks from the tracker, read only."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (entry gate, read-only Feature context from the tracker); skills/workflow/olko-feature-plan-workflow/workflow.md (step 1: issue context from olko-feature-backlog-writer in read-only context mode)"
+version: 0.3.2
+description: "Reads the Feature with its Epic and child Tasks from the tracker, read only; when the issue id names a Task, it reads that Task as the only Task instead — a child Task of an accepted Feature for a Task-only revision (standalone false, the parent Feature with its id kept above it) or a Task with no Feature plan above it (standalone true)."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (entry gate, read-only Feature context from the tracker; IMPLEMENTATION PLANNING: a Task-only planning request revises an already planned Task, read as that Task with its parent Feature above it; STANDALONE TASK PACKAGE: a Task with no Feature plan above it is a valid planning scope); skills/workflow/olko-feature-plan-workflow/workflow.md (step 1: issue context from olko-feature-backlog-writer in read-only context mode)"
 roles:
   backlog: medium
 entry: context
 nodes:
   - id: context
-    description: "Backlog writer reads the Feature and every child Task with their acceptance criteria."
+    description: "Backlog writer reads the Feature and every child Task with their acceptance criteria, or the one Task the issue id names: a child Task of an accepted Feature for a Task-only revision (the parent Feature, with its id, stays above it), or a standalone Task with no Feature plan above it."
     kind: llm
     role: backlog
     agent: olko-feature-backlog-writer
-    parse: { json: [feature, tasks, hierarchy] }
+    parse: { json: [feature, tasks, hierarchy, "standalone?", "revision?"] }
     prompt: |
       Mode: context, read-only. Read the Feature {{input.featureId}} with its Epic and every child Task.
-      End with one ```json block: {"feature": {"title": "", "goal": "", "criteria": [""]}, "tasks": [{"id": "", "title": "", "criteria": [""]}], "hierarchy": "<the Epic goal, the Feature and every Task with its acceptance criteria as markdown>"}
+      When {{input.featureId}} names a Task that has a Feature plan above it (an already planned child Task, requested for revision), read that one Task with its acceptance criteria and its parent Feature and Epic: keep the parent Feature, with its id, in feature, return the named Task as the only Task, set revision true and standalone false, and say in hierarchy that this is a Task-only revision of an already planned Task of that Feature.
+      When {{input.featureId}} names a Task with no Feature plan above it (a standalone Task), read that Task with its acceptance criteria instead and return it as the only Task; leave feature empty, set revision false and standalone true, and say in hierarchy that the Task is standalone.
+      End with one ```json block: {"feature": {"id": "", "title": "", "goal": "", "criteria": [""]}, "tasks": [{"id": "", "title": "", "criteria": [""]}], "hierarchy": "<the Epic goal, the Feature or standalone Task and every Task with its acceptance criteria as markdown>", "standalone": <true|false>, "revision": <true|false>}
 edges:
   - { from: context, to: END }
