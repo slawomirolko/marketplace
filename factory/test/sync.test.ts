@@ -59,6 +59,21 @@ test("the changed source badge starts the workflow sync behind the viewer's own 
   assert.equal(factory.cancel(started.runId).status, "cancelled");
 });
 
+test("a page opened later reads the sync already in progress, so its button stays busy", async () => {
+  const { factory, call, release } = harness();
+
+  assert.deepEqual((await call("GET", "/api/sync")).body, { sync: null }, "no sync means an idle button");
+
+  const started = (await call("POST", "/api/sync", { headers })).body as { runId: string };
+  const status = (await call("GET", "/api/sync")).body as { sync: { runId: string; status: string } | null };
+  assert.equal(status.sync?.runId, started.runId);
+  assert.equal(status.sync?.status, "running");
+
+  release();
+  factory.cancel(started.runId);
+  assert.deepEqual((await call("GET", "/api/sync")).body, { sync: null }, "an ended sync leaves the button idle");
+});
+
 test("two sync requests at once start one run, not two", async () => {
   const { factory, call, release } = harness();
 

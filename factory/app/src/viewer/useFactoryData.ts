@@ -39,6 +39,9 @@ export interface WorkflowNote {
   text: string;
 }
 
+/** What the Sync workflows button shows: the start request in flight, the run working, or the run waiting for the user. */
+export type SyncState = "idle" | "starting" | "running" | "waiting";
+
 export interface FactoryData {
   workflows: Workflow[] | null;
   config: FactoryConfig | null;
@@ -50,7 +53,7 @@ export interface FactoryData {
   updating: boolean;
   updateNote: string | null;
   update: () => Promise<void>;
-  syncing: boolean;
+  syncState: SyncState;
   syncNote: string | null;
   sync: () => Promise<void>;
   checking: boolean;
@@ -80,7 +83,7 @@ function syncSummary(result: SyncStart): string {
 }
 
 /** The workflows, config, agents and changed sources of the factory, and the update from the marketplace that reloads them. */
-export function useFactoryData(noteLoad: NoteLoad): FactoryData {
+export function useFactoryData(noteLoad: NoteLoad, refreshMs: number = LIVE_REFRESH_MS): FactoryData {
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
   const [config, setConfig] = useState<FactoryConfig | null>(null);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
@@ -89,7 +92,7 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   const [marketplace, setMarketplace] = useState("");
   const [updating, setUpdating] = useState(false);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
+  const [syncStarting, setSyncStarting] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkNote, setCheckNote] = useState<WorkflowNote | null>(null);
@@ -97,6 +100,7 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   const [startNote, setStartNote] = useState<WorkflowNote | null>(null);
   const [startedRun, setStartedRun] = useState<{ runId: string; workflow: string } | null>(null);
   const [watchedRun, setWatchedRun] = useState<string | null>(null);
+  const [watchedStatus, setWatchedStatus] = useState<string | null>(null);
 
   const loadStale = useCallback(() => {
     getJson<{ marketplace: string; stale: StaleWorkflow[] }>("/stale")
@@ -111,6 +115,19 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
       });
   }, [noteLoad]);
   useEffect(loadStale, [loadStale]);
+
+  // A sync started before this page opened still shows on its button: the server reports the run this viewer works on.
+  useEffect(() => {
+    getJson<{ sync: { runId: string; status: string } | null }>("/sync")
+      .then((result) => {
+        if (!result.sync || !LIVE_STATUSES.includes(result.sync.status)) {
+          return;
+        }
+        setWatchedRun(result.sync.runId);
+        setWatchedStatus(result.sync.status);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     Promise.all([getJson<Workflow[]>("/workflows"), getJson<FactoryConfig>("/config")])
@@ -149,20 +166,23 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
 
   /** Starts the workflow sync of the changed sources, or reuses the one already running. */
   const sync = useCallback(async () => {
-    setSyncing(true);
+    setSyncStarting(true);
     setSyncNote(null);
     try {
       const result = await postAction<SyncStart>(`${API}/sync`, "sync");
       setSyncNote(syncSummary(result));
       if (LIVE_STATUSES.includes(result.status)) {
         setWatchedRun(result.runId);
+        setWatchedStatus(result.status);
       } else {
+        setWatchedRun(null);
+        setWatchedStatus(null);
         loadStale();
       }
     } catch (syncError) {
       setSyncNote(messageOf(syncError));
     } finally {
-      setSyncing(false);
+      setSyncStarting(false);
     }
   }, [loadStale]);
 
@@ -203,26 +223,34 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   }, []);
 
   // The badge must drop when the sync updates the lock, so its sources are read again once the watched run ends.
+  // The run is read once right after the start, so a run that already ended does not leave the button spinning.
   useEffect(() => {
     if (!watchedRun) {
       return;
     }
-    const timer = setInterval(() => {
+    const read = () => {
       getJson<{ run: { status: string } }>(`/runs/${watchedRun}`)
         .then((detail) => {
           if (LIVE_STATUSES.includes(detail.run.status)) {
+            setWatchedStatus(detail.run.status);
             return;
           }
           setWatchedRun(null);
+          setWatchedStatus(null);
           loadStale();
         })
         .catch(() => {
           setWatchedRun(null);
+          setWatchedStatus(null);
           loadStale();
         });
-    }, LIVE_REFRESH_MS);
+    };
+    read();
+    const timer = setInterval(read, refreshMs);
     return () => clearInterval(timer);
-  }, [watchedRun, loadStale]);
+  }, [watchedRun, refreshMs, loadStale]);
 
-  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow };
+  const syncState: SyncState = syncStarting ? "starting" : watchedRun === null ? "idle" : watchedStatus === "waiting_for_user" ? "waiting" : "running";
+
+  return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncState, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow };
 }

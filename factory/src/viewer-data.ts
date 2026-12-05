@@ -163,6 +163,8 @@ export interface DataApi {
   stale(): MarketplaceScan;
   update(): Promise<UpdateResult & MarketplaceScan>;
   sync(): Promise<StartedRun>;
+  /** The sync run this process already works on, so a page opened later still shows the button busy. */
+  syncStatus(): { runId: string; status: string } | null;
   checkWorkflow(name: string): WorkflowCheckView;
   runWorkflow(request: ViewerRunRequest): Promise<StartedRun & { workflow: string; goal: string }>;
   projects(): { roots: string[]; projects: ProjectView[]; statusWorkflow: string; statusWorkflowInstalled: boolean; mergeWorkflow: string; mergeWorkflowInstalled: boolean; canAnalyze: boolean };
@@ -545,6 +547,10 @@ export function createDataApi(options: DataApiOptions): DataApi {
       return startSyncRun();
     },
 
+    syncStatus() {
+      return syncStatus();
+    },
+
     checkWorkflow(name) {
       const dir = process.env.FACTORY_WORKFLOWS_DIR ?? path.join(factoryDir, "workflows");
       const check = checkWorkflowFromYaml(dir, name);
@@ -654,6 +660,13 @@ export function createDataApi(options: DataApiOptions): DataApi {
     if (!loadedWorkflows().has(SYNC_WORKFLOW)) throw new Error(`workflow ${SYNC_WORKFLOW} is not installed`);
     const input: RunInput = { marketplace: longPath(marketplaceDir()), workflowsDir: longPath(path.join(factoryDir, "workflows")) };
     return startViewerRun(SYNC_WORKFLOW, "Sync the factory workflows with the marketplace", input, () => activeStatus(ownedRuns(factory), SYNC_WORKFLOW));
+  }
+
+  /** The sync run this process already works on, so a page opened after the start still shows the button busy. */
+  function syncStatus(): { runId: string; status: string } | null {
+    if (!factory) return null;
+    const active = activeStatus(ownedRuns(factory), SYNC_WORKFLOW);
+    return active ? { runId: active.runId, status: active.status } : null;
   }
 
   /**
@@ -830,6 +843,7 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
     }
     if (req.method !== "GET") return next();
     try {
+      if (url.pathname === "/api/sync") return send(200, { sync: api.syncStatus() });
       if (url.pathname === "/api/stale") return send(200, api.stale());
       if (url.pathname === "/api/pending") return send(200, api.pending());
       if (url.pathname === "/api/workflows") return send(200, api.workflows());

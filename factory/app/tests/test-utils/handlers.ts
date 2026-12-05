@@ -11,6 +11,7 @@ export const handlers = [
   http.get(API.projects, () => HttpResponse.json({ roots: [], projects: [], statusWorkflow: STATUS_WORKFLOW, statusWorkflowInstalled: true, mergeWorkflow: MERGE_WORKFLOW, mergeWorkflowInstalled: true, canAnalyze: true })),
   http.get(API.models, () => HttpResponse.json(tierModels)),
   http.get(API.stale, () => HttpResponse.json({ marketplace: "", stale: [] })),
+  http.get(API.sync, () => HttpResponse.json({ sync: null })),
   http.get(API.pending, () => HttpResponse.json([])),
   http.get(API.runs, () => HttpResponse.json([runListItem])),
   http.get(API.run(RUN_ID), () => HttpResponse.json(runDetail)),

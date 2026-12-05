@@ -56,7 +56,7 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   const [onlyAgents, changeOnlyAgents] = useStoredFlag(AGENTS_ONLY_KEY);
 
   const { loadNotes, noteLoad } = useLoadNotes();
-  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow } = useFactoryData(noteLoad);
+  const { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncState, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow } = useFactoryData(noteLoad, liveRefreshMs);
   const projectIds = useProjectIds(mode, noteLoad);
   const filters = { projectFilter, runFilter, onlyRan };
   const { setRuns, runId, setRunId, runError, setRunError, shownRuns, openRun: openListedRun } = useRuns(mode, requestedRun, workflows, filters);
@@ -170,7 +170,7 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
   return (
     <ViewerContext.Provider value={context}>
       <div className="app">
-        <Header showCounts={showCounts} onShowCounts={changeShowCounts} mode={mode} onMode={setMode} stale={stale} syncing={syncing} syncNote={syncNote} onSync={sync}>
+        <Header showCounts={showCounts} onShowCounts={changeShowCounts} mode={mode} onMode={setMode} stale={stale} syncState={syncState} syncNote={syncNote} onSync={sync}>
           {modeControls()}
         </Header>
         <LoadNotes notes={loadNotes} />

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ModeSwitch } from "./ModeSwitch.tsx";
 import type { StaleWorkflow } from "../types.ts";
+import type { SyncState } from "./useFactoryData.ts";
 import type { ViewMode } from "./view-mode.ts";
 
 export interface HeaderProps {
@@ -10,8 +11,8 @@ export interface HeaderProps {
   onMode: (mode: ViewMode) => void;
   /** The workflows whose source changed; their count is shown at the end of the header. */
   stale: Record<string, StaleWorkflow>;
-  /** Whether a workflow sync is starting. */
-  syncing: boolean;
+  /** What the Sync workflows button shows: idle, starting, the run working, or the run waiting for the user. */
+  syncState: SyncState;
   /** The result of the last workflow sync the viewer started. */
   syncNote: string | null;
   /** Starts the workflow sync of the changed sources: the run `factory_start` creates for that workflow. */
@@ -20,8 +21,16 @@ export interface HeaderProps {
   children: ReactNode;
 }
 
-export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing, syncNote, onSync, children }: HeaderProps) {
+const SYNC_LABELS: Record<SyncState, string> = {
+  idle: "Sync workflows",
+  starting: "Starting…",
+  running: "Syncing…",
+  waiting: "Sync waits for you",
+};
+
+export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncState, syncNote, onSync, children }: HeaderProps) {
   const staleCount = Object.keys(stale).length;
+  const syncBusy = syncState === "starting" || syncState === "running";
   return (
     <header>
       <label className="show-numbers" title="Show on every node how many times it ran in the selected run">
@@ -34,8 +43,9 @@ export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing,
         {staleCount > 0 && (
           <>
             <span className="stale-count">⚠ {staleCount} workflows: source changed</span>
-            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncing} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes">
-              {syncing ? "Starting…" : "Sync workflows"}
+            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncState !== "idle"} aria-busy={syncBusy} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes">
+              {syncBusy && <span className="spinner" aria-hidden="true" />}
+              {SYNC_LABELS[syncState]}
             </button>
           </>
         )}
