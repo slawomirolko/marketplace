@@ -508,12 +508,14 @@
     }
   },
   "olko-workflow-sync": {
-    "commit": "2492470143f77d276e1a0fb27cc32a80290592fe",
+    "commit": "fd199def26c70894a2d87a69eb6a5d479cbdb47e",
     "files": {
       "agents/opencode/olko-workflow-mapper.md": "9209139328111932",
-      "agents/opencode/olko-workflow-sync-orchestrator.md": "c40450658a04de6c",
+      "agents/opencode/olko-workflow-sync-orchestrator.md": "0f930546dc9fa511",
+      "agents/opencode/olko-workflow-sync-publisher.md": "a2cd7b964acf7c49",
+      "agents/opencode/olko-workflow-sync-reviewer.md": "42e022a72ca485d7",
       "agents/opencode/olko-workflow-verifier.md": "44115716facc1d6c",
-      "skills/software-factory/olko-factory-workflow-sync/SKILL.md": "c90a7c47c2e3d7a9",
+      "skills/software-factory/olko-factory-workflow-sync/SKILL.md": "5e9cf66930e85c1a",
       "skills/software-factory/olko-factory-workflow-yaml/SKILL.md": "7bbb1f8066e2210b"
     }
   }
