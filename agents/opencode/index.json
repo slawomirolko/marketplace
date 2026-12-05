@@ -83,7 +83,7 @@
     },
     {
       "name": "olko-marketplace-skill-sync-manager",
-      "version": "2.8.0",
+      "version": "2.9.0",
       "file": "olko-marketplace-skill-sync-manager.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -97,7 +97,8 @@
         "olko-marketplace-skill-bootstrapper",
         "olko-marketplace-skill-sync-comparator",
         "olko-test-coverage-advisor",
-        "olko-question-reviewer"
+        "olko-question-reviewer",
+        "olko-marketplace-sync-risk"
       ]
     },
     {
@@ -122,6 +123,14 @@
       "skills": [
         "olko-memory-layer"
       ]
+    },
+    {
+      "name": "olko-marketplace-sync-risk",
+      "version": "1.0.0",
+      "file": "olko-marketplace-sync-risk.md",
+      "stack": "cross-stack",
+      "role": "comparator",
+      "skills": []
     },
     {
       "name": "olko-test-coverage-advisor",

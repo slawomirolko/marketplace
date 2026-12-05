@@ -1,9 +1,10 @@
 name: olko-skill-sync-decide
-version: 0.5.0
-description: "Phase 3: one decision per non-identical artifact, one question per turn, each composed by grill-with-docs (the user question gate) from the complete decision table, the comparison evidence and the proposed bumps and versions, with the actions its classification allows; then one question for the accepted test suggestion ids across all artifacts, also composed by grill-with-docs, asked only when the advisor offered at least one id. A conflict gets its own question: grill-with-docs names the real divergence and the answer is a text field that starts with a concrete proposed resolution. In `auto` mode the caller's selection publishes every artifact, so only conflicts are asked and the test question is skipped."
-source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 3, user question gate, response language)"
+version: 0.6.0
+description: "Phase 3: one decision per non-identical artifact, one question per turn, each composed by grill-with-docs (the user question gate) from the complete decision table, the comparison evidence and the proposed bumps and versions, with the actions its classification allows; then one question for the accepted test suggestion ids across all artifacts, also composed by grill-with-docs, asked only when the advisor offered at least one id. A conflict first goes through a read-only risk gate: a proposed resolution that is a mechanical, lossless merge with no project-specific content and no open choice (risk `none`) is accepted without asking; only a `low` or `high` risk conflict gets its own question, a text field that starts with the proposed resolution. In `auto` mode the caller's selection publishes every artifact, so a zero-risk conflict is never asked and the test question is skipped."
+source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 3, user question gate, response language); agents/opencode/olko-marketplace-sync-risk.md (conflict risk gate)"
 roles:
   grill: medium
+  risk: medium
 entry: decide-next
 limits:
   maxCycleIterations: 3
@@ -34,8 +35,46 @@ nodes:
       `suggestion`: one concrete instruction that resolves the conflict in the marketplace copy: which base to take, which lines of the other side to keep, and what must stay out of the marketplace (project-only frontmatter such as model and external_directory). Write it so an agent can execute it without asking again.
       Language: read userResponseLanguage from .agents/skill-config.md in {{state.discover.discover.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
       End with one ```json block: {"question": "<the question text>", "suggestion": "<the proposed resolution>"}
+  - id: conflict-risk
+    description: "Read-only risk gate: checks the proposed resolution against both copies and reports no risk only for a mechanical, lossless merge that keeps project-specific content out of the marketplace and leaves no open choice. It runs before any question in `auto` mode."
+    kind: llm
+    role: risk
+    agent: olko-marketplace-sync-risk
+    tools: [read, bash]
+    dirs: ["{{state.discover.discover.project}}", "{{state.resolve-path.resolve-path.path}}"]
+    maxVisits: 200
+    parse: { json: [risk, reason, examples] }
+    prompt: |
+      Do the risk assessment for exactly one conflict. Read only; change no file and ask nothing.
+      Artifact {{state.decide-next.number}} of {{state.decide-next.total}}: {{state.decide-next.item.line}}
+      Classification and versions: {{state.decide-next.item.classification}}; marketplace {{state.decide-next.item.marketplaceVersion}}; bump {{state.decide-next.item.bump}}; proposed {{state.decide-next.item.nextVersion}}; recommended {{state.decide-next.item.action}}.
+      Local copy and marketplace copy (find this artifact in the list):
+      {{#state.discover.discover.compare}}
+      - {{type}} {{name}}: local {{localPath}}; marketplace {{marketplacePath}}
+      {{/state.discover.discover.compare}}
+      Conflict question: {{state.conflict-grill.conflict-grill.question}}
+      Proposed resolution: {{state.conflict-grill.conflict-grill.suggestion}}
+
+      Follow your risk-gate rules. Report `risk: none` only when the resolution is a mechanical, lossless merge that keeps both sides and leaves project-specific content out of the marketplace. Use examples with file and line. End with one ```json block:
+      {"risk": "<none|low|high>", "reason": "<one sentence>", "examples": [{"file": "<path>", "line": <number or null>, "side": "<local|marketplace|both>", "fact": "<evidence>"}]}
+  - id: conflict-auto
+    description: "Keeps a zero-risk conflict and its proposed resolution so the plan accepts it without a question. Only a resolution the risk gate marked `none` reaches it."
+    kind: script
+    op: list.append
+    maxVisits: 200
+    with:
+      values:
+        type: state.decide-next.item.type
+        name: state.decide-next.item.name
+        classification: state.decide-next.item.classification
+        marketplaceVersion: state.decide-next.item.marketplaceVersion
+        nextVersion: state.decide-next.item.nextVersion
+        question: state.conflict-grill.conflict-grill.question
+        suggestion: state.conflict-grill.conflict-grill.suggestion
+        risk: state.conflict-risk.conflict-risk.risk
+        reason: state.conflict-risk.conflict-risk.reason
   - id: conflict-question
-    description: "Puts the conflict question to the user as a text field that starts with the proposed resolution."
+    description: "Puts the conflict question to the user as a text field that starts with the proposed resolution, when the risk gate did not return `none` or the run is in `ask` mode."
     kind: interrupt
     askedBy: conflict-grill
     maxVisits: 200
@@ -104,7 +143,11 @@ nodes:
     with: { reason: "grill-with-docs cannot be loaded: the sync stopped in phase 3 without asking the user for decisions; nothing was changed." }
 edges:
   - { from: decide-next, to: conflict-grill, when: 'decide-next.done == false && decide-next.item.classification == "conflict"', description: "the artifact conflicts: grill-with-docs shows the divergence and proposes a resolution in a text field" }
-  - { from: conflict-grill, to: conflict-question, description: "the conflict question with its suggested resolution is ready" }
+  - { from: conflict-grill, to: conflict-risk, when: 'input.decide == "auto"', description: "auto mode: the risk gate checks the proposed resolution before any question" }
+  - { from: conflict-grill, to: conflict-question, when: 'input.decide != "auto"', description: "ask mode: the conflict question with its suggested resolution is ready" }
+  - { from: conflict-risk, to: conflict-auto, when: 'conflict-risk.conflict-risk.risk == "none"', description: "zero risk: accept the proposed resolution without asking" }
+  - { from: conflict-risk, to: conflict-question, description: "non-zero risk: ask the conflict question" }
+  - { from: conflict-auto, to: decide-next }
   - { from: conflict-question, to: decide-next }
   - { from: decide-next, to: decide-grill, when: 'decide-next.done == false && decide-next.item.classification != "conflict"', description: "a non-identical artifact is left: grill-with-docs composes its question" }
   - { from: decide-next, to: tests-grill, when: 'decide-next.done == true && rows.rows.testIds > 0 && input.decide != "auto"', description: "all decided and the advisor offered suggestion ids: grill-with-docs composes the one test question" }
