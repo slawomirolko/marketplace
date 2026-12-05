@@ -1,15 +1,21 @@
 name: olko-workflow-sync
-version: 0.3.0
-description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted."
-source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
+version: 0.4.0
+description: "Keeps the factory workflows synchronized with the Olko marketplace. The sync orchestrator scans the lock for changed, removed, and new sources. With input artifacts (for example the skills and agents installed in one project), only those sources are processed. For each source, the mapper updates the YAML and ends its round with the sync script (count and validate). Then the verifier compares the YAML with the agent text. Each source gets a maximum of three rounds. You approve the full YAML diff before the lock is updated. If you do not approve, all changes are reverted. On approval the factory commits only the approved YAML and lock on a feature branch from origin/main, opens a draft PR, has it reviewed automatically and leaves the merge to you."
+source: "agents/opencode/olko-workflow-sync-orchestrator.md (LOOP), agents/opencode/olko-workflow-mapper.md, agents/opencode/olko-workflow-verifier.md, agents/opencode/olko-workflow-sync-publisher.md, agents/opencode/olko-workflow-sync-reviewer.md, skills/software-factory/olko-factory-workflow-sync, skills/software-factory/olko-factory-workflow-yaml"
 roles:
   orchestrator: low
   writer: medium
   verifier: medium
-entry: scan
+  publisher: medium
+  reviewer: medium
+entry: route
 limits:
   maxCycleIterations: 3
 nodes:
+  - id: route
+    description: "Starts at scan for a normal sync, or at publish when the run carries the stateDir of an already finished sync whose YAML was approved but not published."
+    kind: script
+    op: builtin.pass
   - id: scan
     description: "The sync orchestrator runs the scan command of its script. The command finds changed and removed sources with their diff, main agents that have no workflow, and workflows that are not in the lock. It also saves a copy of the YAML for a revert."
     kind: llm
@@ -92,15 +98,15 @@ nodes:
       Do only the command of step 3 (DIFF) of your LOOP. Do not delegate. Do not ask questions. Run the `diff` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}}`{{#state.verify}} `--last-verdict {{state.verify.verify.verdict}} --last-engine-gaps {{state.verify.verify.engineGaps}}`{{/state.verify}}.
       End with one ```json block that holds the command's stdout exactly as printed.
   - id: ask-apply
-    description: "Shows the YAML diff, the sources that are still open, and the steps that need engine work. No change is kept without your approval."
+    description: "Shows the YAML diff, the sources that are still open, and the steps that need engine work. Approval keeps the YAML, locks the verified sources, opens a draft PR with only these files and has it reviewed automatically; a revert keeps nothing."
     kind: interrupt
     askedBy: diff
     question:
       id: q-wfsync-apply
-      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\nApprove (keep the YAML and lock the verified sources) or revert everything?"
+      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\n\nApprove (keep the YAML, lock the verified sources, open a draft PR and review it) or revert everything?"
       allowed: [approve, revert]
   - id: finish
-    description: "The sync orchestrator runs the finish command of its script with your decision. The command locks the verified sources or reverts every YAML file. Then the orchestrator reports the result."
+    description: "The sync orchestrator runs the finish command of its script with your decision. The command locks the verified sources or reverts every YAML file. After an approve with changes, the factory publishes only the approved YAML and lock and reviews the PR."
     kind: llm
     role: orchestrator
     agent: olko-workflow-sync-orchestrator
@@ -109,7 +115,47 @@ nodes:
     prompt: |
       Do only step 4 (FINISH) of your LOOP. Do not delegate. Do not ask questions. Run the `finish` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}} --decision {{state.ask-apply.answer}}`.
       End with one ```json block that holds the command's stdout exactly as printed.
+  - id: publish
+    description: "Commits only the approved YAML and lock on a feature branch from origin/main, pushes it and opens a draft PR. It never edits a workflow, pushes to main or merges."
+    kind: llm
+    role: publisher
+    agent: olko-workflow-sync-publisher
+    tools: [read, bash]
+    dirs: ["{{state.scan.scan.marketplace}}", "{{state.scan.scan.factory}}", "{{state.scan.scan.workflows}}", "{{state.scan.scan.stateDir}}", "{{input.marketplace}}", "{{input.stateDir}}"]
+    parse: { json: [stateDir, marketplace, factory, workflows, head, repo, branch, commit, pr, url, title, changedFiles, sources, lockFile] }
+    prompt: |
+      Publish the approved workflow sync. The state folder is {{#input.stateDir}}{{input.stateDir}}{{/input.stateDir}}{{^input.stateDir}}{{state.scan.scan.stateDir}}{{/input.stateDir}}.
+      {{#state.scan}}The marketplace is {{state.scan.scan.marketplace}}, the factory is {{state.scan.scan.factory}} and the workflows folder is {{state.scan.scan.workflows}}.{{/state.scan}}
+      {{^state.scan}}Read the marketplace, factory and workflows from the state folder's sync.json; input.marketplace is {{input.marketplace}} when set.{{/state.scan}}
+      Follow the publish step of your instructions exactly. Run the `publish-plan` command first and publish only the files it names. Never touch the marketplace working tree, never push to main and never merge.
+      End with one ```json block:
+      {"stateDir": "<state folder>", "marketplace": "<marketplace>", "factory": "<factory>", "workflows": "<workflows folder>", "head": "<scan head>", "repo": "<owner/name>", "branch": "<branch>", "commit": "<commit sha>", "pr": <PR number>, "url": "<PR URL>", "title": "<PR title>", "changedFiles": [<published paths>], "sources": [<plan sources>], "lockFile": "<lock path or null>"}
+  - id: review
+    description: "Validates the draft PR read-only, re-checks every changed source with the verifier, applies olko-factory-workflow-yaml and olko-agents-optimizer to the changed YAML, and posts one review comment. It never merges."
+    kind: llm
+    role: reviewer
+    agent: olko-workflow-sync-reviewer
+    tools: [read, bash]
+    dirs: ["{{state.publish.publish.marketplace}}", "{{state.publish.publish.factory}}", "{{state.publish.publish.workflows}}", "{{state.publish.publish.stateDir}}"]
+    parse: { json: [verdict, pr, url, commentUrl, summary, findings] }
+    prompt: |
+      Review the workflow-sync PR {{state.publish.publish.url}} (#{{state.publish.publish.pr}}) in {{state.publish.publish.marketplace}}.
+      Repository: {{state.publish.publish.repo}}. Changed files: {{#state.publish.publish.changedFiles}}{{.}}; {{/state.publish.publish.changedFiles}}
+      Sources:
+      {{#state.publish.publish.sources}}
+      - {{source}} ({{kind}}, round {{round}}, verifier {{verdict}}, engine gaps {{engineGaps}}); YAML: {{#yamlFiles}}{{.}}; {{/yamlFiles}}
+      {{/state.publish.publish.sources}}
+      The factory is {{state.publish.publish.factory}}, the workflows folder is {{state.publish.publish.workflows}} and the state folder is {{state.publish.publish.stateDir}} (read sync.json there for the report).
+      Follow the review steps of your instructions exactly. Re-check every source with the olko-workflow-verifier method, apply olko-factory-workflow-yaml and olko-agents-optimizer, post exactly one comment and never merge. End with one ```json block:
+      {"verdict": "<pass|findings>", "pr": <PR number>, "url": "<PR URL>", "commentUrl": "<comment URL or null>", "summary": "<one line>", "findings": ["<finding>"]}
+  - id: pr
+    description: "Calls the shared PR step: leave the PR open, wait for CI or squash merge after your explicit approval."
+    kind: call
+    workflow: olko-pr-merge
+    input: { path: "{{state.publish.publish.marketplace}}", prUrl: "{{state.publish.publish.url}}", prBranch: "{{state.publish.publish.branch}}", label: "workflow sync" }
 edges:
+  - { from: route, to: publish, when: "input.stateDir != null", description: "publish an already finished, approved sync without scanning again" }
+  - { from: route, to: scan, description: "a normal sync" }
   - { from: scan, to: END, when: "scan.scan.pending == 0", description: "nothing to update" }
   - { from: scan, to: item-next, description: "sources or workflows to update" }
   - { from: item-next, to: ask-new, when: "item-next.done == false && item-next.item.ask == true", description: "a new main agent" }
@@ -125,4 +171,9 @@ edges:
   - { from: ask-open, to: stop, description: "you chose stop" }
   - { from: diff, to: ask-apply }
   - { from: ask-apply, to: finish }
-  - { from: finish, to: END }
+  - { from: finish, to: publish, when: 'finish.finish.decision == "approve" && diff.diff.changed > 0 || finish.finish.decision == "approve" && finish.finish.locked > 0', description: "approved YAML or lock changes: publish them" }
+  - { from: finish, to: END, description: "revert, or approve with nothing to publish" }
+  - { from: publish, to: review, when: "publish.publish.pr != null", description: "a draft PR was opened: review it" }
+  - { from: publish, to: END, description: "nothing to publish" }
+  - { from: review, to: pr }
+  - { from: pr, to: END }

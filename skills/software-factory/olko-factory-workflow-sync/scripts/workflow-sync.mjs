@@ -396,7 +396,123 @@ function finish(flags) {
   return { decision, locked: outcome.locked, report: buildReport(sync, decision, outcome) };
 }
 
-const COMMANDS = { scan, round, diff, finish };
+/** A repo-relative path with forward slashes, so git commands are the same on every platform. */
+function relativePosix(from, to) {
+  return path.relative(from, to).split(path.sep).join("/");
+}
+
+/** The GitHub owner/name of the marketplace remote, or null when the remote is missing or not GitHub. */
+function repoOf(marketplace) {
+  try {
+    const url = git(marketplace, "remote", "get-url", "origin");
+    const match = url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/i);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The lock file sits next to the workflows folder; the report names it relative to the marketplace. */
+function lockOf(sync) {
+  const file = path.join(path.dirname(sync.workflows), "workflows.lock.json");
+  return fs.existsSync(file) ? { file, relative: relativePosix(sync.marketplace, file) } : { file, relative: null };
+}
+
+/**
+ * What a publish step needs from a finished sync: the YAML files that differ from the scan snapshot,
+ * the lock, the source verdicts, the repository and the diff stat. Changes nothing.
+ */
+function publishPlan(flags) {
+  const { sync } = loadSync(flags);
+  const stateDir = path.resolve(flags["state-dir"]);
+  const snapshot = path.join(stateDir, "snapshot");
+  if (!fs.existsSync(snapshot)) {
+    fail(`${snapshot} does not exist; run scan first`);
+  }
+  const before = yamlFiles(snapshot);
+  const after = yamlFiles(sync.workflows);
+  const changedFiles = [];
+  const addedFiles = [];
+  const deletedFiles = [];
+  for (const file of after) {
+    const old = path.join(snapshot, file);
+    const next = path.join(sync.workflows, file);
+    const relative = relativePosix(sync.marketplace, next);
+    if (!fs.existsSync(old)) {
+      addedFiles.push(relative);
+    } else if (fs.readFileSync(old, "utf8").replace(/\r\n/g, "\n") !== fs.readFileSync(next, "utf8").replace(/\r\n/g, "\n")) {
+      changedFiles.push(relative);
+    }
+  }
+  for (const file of before.filter((name) => !after.includes(name))) {
+    deletedFiles.push(relativePosix(sync.marketplace, path.join(sync.workflows, file)));
+  }
+  const lock = lockOf(sync);
+  const commitLock = lock.relative !== null && !lock.relative.startsWith("..");
+  let lockChanged = false;
+  if (commitLock) {
+    try {
+      lockChanged = git(sync.marketplace, "show", `${sync.head}:${lock.relative}`).trim() !== fs.readFileSync(lock.file, "utf8").replace(/\r\n/g, "\n").trim();
+    } catch {
+      lockChanged = true;
+    }
+  }
+  const sources = sync.items.map((item) => {
+    const result = sync.results?.[item.source];
+    const detail = fs.existsSync(item.itemFile) ? readJson(item.itemFile) : null;
+    return {
+      source: item.source,
+      kind: item.kind,
+      round: sync.rounds?.[item.source] ?? 0,
+      verdict: result?.verdict ?? "open",
+      needsOp: result?.needsOp ?? [],
+      engineGaps: result?.engineGaps ?? 0,
+      yamlFiles: (detail?.yamlFiles ?? []).map((file) => relativePosix(sync.marketplace, file)),
+    };
+  });
+  const base = path.basename(stateDir).replace(/^workflow-sync-/, "").replace(/[^A-Za-z0-9._-]+/g, "-") || "run";
+  const stat = yamlDiff(sync, stateDir, true).trim();
+  const repo = repoOf(sync.marketplace);
+  const title = "chore(workflows): sync factory workflows with the marketplace";
+  const prBody = [
+    "Approved by the factory workflow sync. This PR carries only the workflow YAML and the lock; no other file is included.",
+    "",
+    `Marketplace head: \`${sync.head.slice(0, SHORT_COMMIT)}\`${repo ? ` (${repo})` : ""}`,
+    "",
+    "| Source | Kind | Rounds | Verdict | Engine gaps |",
+    "| --- | --- | --- | --- | --- |",
+    ...sources.map((source) => `| \`${source.source}\` | ${source.kind} | ${source.round} | ${source.verdict} | ${source.engineGaps} |`),
+    "",
+    "Changed files:",
+    ...changedFiles.map((file) => `- \`${file}\``),
+    ...(addedFiles.length ? ["", "Added:", ...addedFiles.map((file) => `- \`${file}\``)] : []),
+    ...(deletedFiles.length ? ["", "Deleted:", ...deletedFiles.map((file) => `- \`${file}\``)] : []),
+    ...(commitLock ? ["", `Lock: \`${lock.relative}\`${lockChanged ? " (updated)" : ""}`] : []),
+    "",
+    "The workflow-sync reviewer validates this PR and posts one review comment. Nothing is merged by the workflow.",
+  ].join("\n");
+  return {
+    stateDir,
+    marketplace: sync.marketplace,
+    factory: sync.factory,
+    workflows: sync.workflows,
+    head: sync.head,
+    repo,
+    branch: `workflow-sync/${base}`,
+    title,
+    lockFile: commitLock ? lock.relative : null,
+    lockChanged,
+    changedFiles,
+    addedFiles,
+    deletedFiles,
+    sources,
+    report: [`Marketplace ${sync.head.slice(0, SHORT_COMMIT)}`, ...sync.items.map((item) => itemLine(sync, item))].join("\n"),
+    diffStat: stat || "no YAML changed",
+    prBody,
+  };
+}
+
+const COMMANDS = { scan, round, diff, finish, "publish-plan": publishPlan };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { command, flags } = parseArgs(process.argv.slice(2));

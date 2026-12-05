@@ -1,5 +1,5 @@
 name: olko-pr-merge
-version: 0.3.0
+version: 0.3.1
 description: "Shared step after a PR was opened, called with input path, prUrl, prBranch, label and optional project: asks leave, wait for CI or merge; olko-commit waits for the checks, or marks a draft ready, squash merges, updates the local default branch and checks the commit is on the origin default branch. For the marketplace skill sync (label marketplace or local) the question is composed by grill-with-docs, the user question gate of that agent; other callers get the question directly. The caller reads ask-pr.answer to know whether it merged."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 5, phase 6 local pull request decision, user question gate, response language) and plugins/olko-sync/agents/olko-claude-sync-manager.md (phase 5), run through skills/git/olko-commit (post-PR decision and post-merge cleanup)"
 roles:
@@ -73,7 +73,7 @@ nodes:
       1. If the PR is a draft, mark it ready (`gh pr ready`).
       2. `gh pr merge <url> --squash --delete-branch`.
       3. Read the merge commit (`gh pr view <url> --json mergeCommit`).
-      4. Switch the repository to its default branch (main, unless the repository's .agents/skill-config.md sets `defaultBranch`), pull it from origin fast-forward only, and delete the local branch {{input.prBranch}}.
+      4. Switch the repository to its default branch (main, unless the repository's .agents/skill-config.md sets `defaultBranch`), pull it from origin fast-forward only, and delete the local branch {{input.prBranch}}. If the pull fails only because uncommitted changes would be overwritten, check that the working tree already equals the merged state (`git -C <path> diff --quiet origin/<default branch>`): when it does, discard those changes (`git -C <path> reset --hard origin/<default branch>`) and pull; when anything differs, stop and report it without discarding anything.
       5. Verify the merge commit is on the origin default branch (`git merge-base --is-ancestor <commit> origin/<default branch>`).
       Stop at the first failing step.
 
