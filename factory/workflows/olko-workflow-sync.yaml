@@ -99,15 +99,15 @@ nodes:
       Do only the command of step 3 (DIFF) of your LOOP. Do not delegate. Do not ask questions. Run the `diff` command of the olko-factory-workflow-sync script with `--state-dir {{state.scan.scan.stateDir}}`{{#state.verify}} `--last-verdict {{state.verify.verify.verdict}} --last-engine-gaps {{state.verify.verify.engineGaps}}`{{/state.verify}}.
       End with one ```json block that holds the command's stdout exactly as printed.
   - id: ask-apply
-    description: "Shows the YAML diff, the sources that are still open, and the steps that need engine work. Approval keeps the YAML, locks the verified sources, opens a draft PR with only these files and has it reviewed automatically; a revert keeps nothing."
+    description: "Shows the YAML diff, the sources that are still open, and the steps that need engine work. Approval keeps the YAML, locks the workflows whose sources all passed, opens a draft PR with only these files and has it reviewed automatically; a revert keeps nothing."
     kind: interrupt
     askedBy: diff
     question:
       id: q-wfsync-apply
-      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\n\nApprove (keep the YAML, lock the verified sources, open a draft PR and review it) or revert everything?"
+      text: "YAML changes:\n{{state.diff.diff.stat}}\nFull diff: {{state.diff.diff.diffFile}}\nSources still open (not locked): {{state.diff.diff.open}}\nNeeds engine work:\n{{state.diff.diff.needsOp}}\n\nApprove (keep the YAML, lock the workflows whose sources all passed, open a draft PR and review it) or revert everything?"
       allowed: [approve, revert]
   - id: finish
-    description: "The sync orchestrator runs the finish command of its script with your decision. The command locks the verified sources or reverts every YAML file. After an approve with changes, the factory publishes only the approved YAML and lock and reviews the PR."
+    description: "The sync orchestrator runs the finish command of its script with your decision. Approve locks, at the scan commit, the workflows whose every changed source passed, plus the workflows missing from the lock that have no source that did not pass. A workflow shared by a passing and a failing source keeps its current lock entry, and the report names every workflow it did not move and why. Revert puts every YAML file back. After an approve with changes, the factory publishes only the approved YAML and lock and reviews the PR."
     kind: llm
     role: orchestrator
     agent: olko-workflow-sync-orchestrator
@@ -152,7 +152,7 @@ nodes:
       Follow the review steps of your instructions exactly. Re-check every source with the olko-workflow-verifier method, apply olko-factory-workflow-yaml and olko-agents-optimizer, split the findings into fixable and blocking, keep one comment (update it when it already exists), never merge and never mark the PR ready. End with one ```json block:
       {"verdict": "<pass|findings>", "pr": <PR number>, "url": "<PR URL>", "commentUrl": "<comment URL or null>", "summary": "<one line>", "findings": ["<finding>"], "fixable": ["<finding>"], "blocking": ["<finding>"], "fixableCount": <number>, "blockingCount": <number>, "fixRound": <the fix round above>}
   - id: fix
-    description: "Applies only the fixable review findings on the existing workflow-sync PR branch: version bumps and missing or wrong workflow properties. It pushes one commit, re-validates, and never touches other files, the marketplace working tree or main."
+    description: "Applies only the fixable review findings on the existing workflow-sync PR branch: version bumps, missing or wrong workflow properties, and an outdated lock entry for a changed workflow. It pushes one commit, re-validates, and never touches other files, the marketplace working tree or main."
     kind: llm
     role: fixer
     agent: olko-workflow-sync-fixer
