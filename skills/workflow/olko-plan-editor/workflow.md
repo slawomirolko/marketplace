@@ -15,6 +15,14 @@ Applies to every plan you draft or review:
 ### Step 1 - Select planning mode
 For a Feature implementation-planning request, prepare the Feature plan and plans for ALL its current child Tasks in this one planning session. Do not stop after planning the first Task. A request naming one Task alone may revise that Task's existing plan.
 
+#### Standalone Task package (owner directive 2026-12-05)
+When the target is a Task with no Feature plan above it, that Task owns the FULL package — exactly what a standalone Feature would get:
+
+- `business.md`, `technical.md`, `stack.md`, `tracker.md`, `questions.json`, `tasks/<task-id>-implementation.md`, `e2e/<task-id>.acceptance.json`.
+- The inheritance exemptions below (no repeated business plan, no stack inventory, no per-Task tracker) apply ONLY to a child Task of an accepted Feature. They never apply to a standalone Task: there is no Feature plan to inherit from, so omitting the file omits the decision with it.
+- `stack.md` is mandatory and carries a `## Technology decisions` table with one row per mechanism the plan names whose backend, topology or hosting changes deployment: cache store, message broker, object storage, background processor, serializer backend, hosting topology. Each row records `decidedBy` as a closed question id or an owner directive quoted with its date. A library default or the current wiring is never a `decidedBy` — it is the fact that makes the question necessary.
+- A row without `decidedBy` is a BLOCKING open item: the package cannot claim `Ready for implementation: yes`, and the question belongs to the batch presented through `grill-with-docs`.
+
 #### One Feature planning session
 Reuse accepted Feature decisions, business goal, progress map, and dependency/parallelism map. Do not grill the user again about accepted Feature decisions.
 
@@ -28,7 +36,7 @@ Reuse accepted Feature decisions, business goal, progress map, and dependency/pa
 - Create one implementation plan file for every current child Task, all in the same planning session. No current Task may be left without its plan.
 - A predecessor dependency is recorded in its Task plan; it does not defer planning that Task until implementation of the predecessor.
 - Store task plans at `plans/features/<feature-id>/tasks/<task-id>-implementation.md`. Keep one tasks folder per Feature, never a folder per Task.
-- Each Task file covers exactly one Task and one PR. Prefer one technical file per Task; do not create Task business plans or a four-file set for every Task. Mark `Ready for implementation: yes/no` in each Task file so the implementer can start that Task without another Task-planning session.
+- Each Task file covers exactly one Task and one PR. For a child Task of an accepted Feature, prefer one technical file per Task; do not create Task business plans or a four-file set for every Task. A standalone Task follows `#### Standalone Task package`. Mark `Ready for implementation: yes/no` in each Task file so the implementer can start that Task without another Task-planning session.
 - If implementation later changes a Task boundary, use the scope-impact review to re-evaluate the Feature and every affected, not-yet-completed Task plan.
 - **Plan lifecycle:** when one Task is split, narrowed, or superseded, mark and link only its old Task file. Preserve the shared Feature plan, decision register, and unaffected Task plans.
 
@@ -42,7 +50,7 @@ Write only that Task's technical delivery contract. Keep it precise and ready to
 5. Ordered implementation actions, relevant dependencies and parallelism, and how the PR leaves production in a valid working state, preserves behavior outside its scope, and is accepted without depending on an unfinished successor.
 6. Acceptance checks, mapped automated tests, runtime evidence, dependencies, parallel group, and any task-specific open decisions. Include an acceptance-to-E2E matrix that maps every criterion to a test path/scenario, observable assertion, services/data, isolated environment, cleanup proof, and screenshot evidence. `olko-e2e-matrix-author` is the single author of the manifest and criterion table; `olko-e2e-acceptance-runner` is the single validator of criterion coverage. An unmapped criterion, a draft mapping, or a schema-only check blocks readiness. End with the Task's `Ready for implementation: yes/no` verdict and `## Open items`.
 
-Do not add a repeated business plan, stack inventory, or per-Task tracker. Record execution and merged evidence in the shared Feature tracker. Collect every open question across the Feature and all child Task plans into one batch and present the entire batch together. Wait until every question is answered or closed; then revalidate the complete Feature package and every child Task plan in one cycle, recording which plans remain valid and which need revision. Do not recalculate after each answer. Use the Task scope-impact reviewer if a material change could affect sibling Tasks.
+For a child Task of an accepted Feature, do not add a repeated business plan, stack inventory, or per-Task tracker. Record execution and merged evidence in the shared Feature tracker. Collect every open question across the Feature and all child Task plans into one batch and present the entire batch together. Wait until every question is answered or closed; then revalidate the complete Feature package and every child Task plan in one cycle, recording which plans remain valid and which need revision. Do not recalculate after each answer. Use the Task scope-impact reviewer if a material change could affect sibling Tasks.
 
 #### Full Feature/Epic plan pair
 For a full plan, identify the logical target and resolve two linked files.

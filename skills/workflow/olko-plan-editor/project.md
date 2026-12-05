@@ -28,8 +28,9 @@
 - readArchitectureDocs: true
 - readTestingDocs: true
 
-## Feature implementation planning package
-- When an accepted Feature already holds the business goal, progress map, and decisions, keep Task planning technical and scoped to one Task/PR.
+## Task planning packages
+- A child Task of an accepted Feature inherits the Feature's business goal, progress map and decision register: keep its planning technical and scoped to one Task/PR.
 - During Feature implementation planning, create one Task implementation file for every current child in the same session, at `plans/features/<feature-id>/tasks/<task-id>-implementation.md`. Do not create a directory per Task.
-- Reuse the accepted Feature business plan and shared Feature tracker; do not copy them into per-Task `business.md`, `stack.md`, or `tracker.md` files.
+- For a child Task, reuse the accepted Feature business plan and shared Feature tracker; do not copy them into per-Task `business.md`, `stack.md`, or `tracker.md` files.
+- A standalone Task (no Feature plan above it) owns the full package: `business.md`, `technical.md`, `stack.md`, `tracker.md`, `questions.json`, `tasks/<task-id>-implementation.md`, `e2e/<task-id>.acceptance.json`. The inheritance exemptions above never apply to it.
 - Keep the Task file even when the YouTrack description is detailed: it is the approved implementation contract consumed by that Task's implementation run.

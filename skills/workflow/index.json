@@ -342,8 +342,8 @@
     {
       "name": "olko-plan-editor",
       "category": "workflow",
-      "version": "1.11.1",
-      "description": "Plan an accepted Feature in one session: create its business and technical plan plus one implementation plan file for every child Task; later implementation remains per Task. Also supports Epic plans and scoped Task-plan revisions.",
+      "version": "1.12.0",
+      "description": "Plan an accepted Feature in one session: create its business and technical plan plus one implementation plan file for every child Task; later implementation remains per Task. A standalone Task with no Feature plan owns the full package (business, technical, stack, tracker, questions, Task plan, acceptance manifest). Also supports Epic plans and scoped Task-plan revisions.",
       "tags": [
         "workflow",
         "plan",

@@ -1,14 +1,14 @@
 ---
 name: olko-plan-editor
-version: 1.11.1
-description: "Plan an accepted Feature in one session: create its business and technical plan plus one implementation plan file for every child Task; later implementation remains per Task. Also supports Epic plans and scoped Task-plan revisions."
+version: 1.12.0
+description: "Plan an accepted Feature in one session: create its business and technical plan plus one implementation plan file for every child Task; later implementation remains per Task. A standalone Task with no Feature plan owns the full package (business, technical, stack, tracker, questions, Task plan, acceptance manifest). Also supports Epic plans and scoped Task-plan revisions."
 user_invocable: true
 ---
 
 # olko-plan-editor
 
 ## Routing Summary
-For a Feature, create/update the shared Feature plan and an implementation plan file for every current child Task in one planning session. Reuse accepted Feature decisions, batch open questions across all plans, and revalidate the complete set after the batch closes. Also support Epic plans and scoped Task-plan revisions. Apply strict caveman mode and minimal context.
+For a Feature, create/update the shared Feature plan and an implementation plan file for every current child Task in one planning session. Reuse accepted Feature decisions, batch open questions across all plans, and revalidate the complete set after the batch closes. A standalone Task with no Feature plan above it owns the full package: business, technical, stack, tracker, questions, Task plan and acceptance manifest. Also support Epic plans and scoped Task-plan revisions. Apply strict caveman mode and minimal context.
 
 ## Progressive Loading
 - Load `overview.md` first after registry/category routing.
