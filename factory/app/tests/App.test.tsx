@@ -385,7 +385,7 @@ function serveChangedSource(): void {
 describe("App changed source badge", () => {
   beforeEach(() => window.history.replaceState(null, "", "/?mode=workflows&workflow=main"));
 
-  test("Sync workflows starts olko-workflow-sync and says it asks before the lock changes", async () => {
+  test("Sync workflows starts olko-workflow-sync and says a clean diff updates the lock", async () => {
     const posted: string[] = [];
     serveChangedSource();
     server.use(
@@ -404,7 +404,7 @@ describe("App changed source badge", () => {
 
     await user.click(button);
 
-    expect(await screen.findByText("Started workflow sync r-0000000f; it asks before the lock changes.")).toBeInTheDocument();
+    expect(await screen.findByText("Started workflow sync r-0000000f; a clean diff updates the lock without asking.")).toBeInTheDocument();
     expect(posted).toEqual(["sync"]);
   });
 
@@ -428,6 +428,6 @@ describe("App changed source badge", () => {
 
     await user.click(await screen.findByTestId("sync-workflows"));
 
-    expect(await screen.findByText("Workflow sync r-0000000f is already running; it asks before the lock changes.")).toBeInTheDocument();
+    expect(await screen.findByText("Workflow sync r-0000000f is already running; a clean diff updates the lock without asking.")).toBeInTheDocument();
   });
 });

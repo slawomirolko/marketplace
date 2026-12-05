@@ -34,7 +34,7 @@ export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing,
         {staleCount > 0 && (
           <>
             <span className="stale-count">⚠ {staleCount} workflows: source changed</span>
-            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncing} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed and asks you to approve the YAML diff before the lock changes">
+            <button type="button" data-testid="sync-workflows" onClick={onSync} disabled={syncing} title="Start the olko-workflow-sync run: it maps only the workflows whose source changed, keeps a clean diff and updates the lock itself, and asks only when a source is open or engine work is needed">
               {syncing ? "Starting…" : "Sync workflows"}
             </button>
           </>
