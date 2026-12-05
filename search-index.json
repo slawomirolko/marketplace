@@ -4177,7 +4177,7 @@
     {
       "name": "olko-implementation-pr-gates",
       "category": "workflow",
-      "text": "olko-implementation-pr-gates workflow Steps 8b (Obsidian knowledge-base gate) and 8c (editor verification gate) of olko-implementation-orchestrator; both must pass before the merge. workflow implementation workflow workflow.implementation.pr-gates",
+      "text": "olko-implementation-pr-gates workflow Steps 8b (Obsidian knowledge-base gate), 8c (editor verification gate) and 8D (memory merge gate) of olko-implementation-orchestrator; all three must pass before the merge. workflow implementation workflow workflow.implementation.pr-gates",
       "tokens": [
         "olko",
         "implementation",
@@ -4190,13 +4190,17 @@
         "knowledge",
         "base",
         "gate",
-        "and",
         "8c",
         "editor",
         "verification",
+        "and",
+        "8d",
+        "memory",
+        "merge",
         "of",
         "orchestrator",
-        "both",
+        "all",
+        "three",
         "must",
         "pass",
         "before",
@@ -4568,7 +4572,7 @@
     {
       "name": "olko-task-implementation-workflow",
       "category": "workflow",
-      "text": "olko-task-implementation-workflow workflow Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator. workflow implementation task workflow workflow.implementation.task",
+      "text": "olko-task-implementation-workflow workflow Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator; includes the 8D memory merge gate. workflow implementation task workflow workflow.implementation.task",
       "tokens": [
         "olko",
         "task",
@@ -4586,7 +4590,11 @@
         "contract",
         "for",
         "the",
-        "orchestrator.",
+        "orchestrator",
+        "includes",
+        "8d",
+        "memory",
+        "gate.",
         "workflow.implementation.task"
       ]
     },

@@ -44,6 +44,7 @@ permission:
     olko-feature-backlog-writer: allow
     olko-task-scope-impact-reviewer: allow
     olko-question-reviewer: allow
+    olko-skill-optimizer: allow
   skill:
     olko-ste100-skill-adapter: allow
     olko-implement-current-code: allow
@@ -77,8 +78,9 @@ DELIVERY AUTONOMY (HARD, owner directive 2026-12-03): with an accepted Task plan
 readiness gates, the orchestrator drives the whole lifecycle WITHOUT asking the owner: baseline
 E2E, implementation, verification, commit, push, pull request, CI watch, PR-feedback fixes,
 journal and tracker updates, and Feature-plan removal once the journal is durable. The owner is
-interrupted ONLY at the two human gates - 8b (approval of the final Obsidian note text) and 8c
-(confirmation that the worktree inspection in the editor is done). Commit, push, pull request, CI
+interrupted ONLY at the three human gates - 8b (approval of the final Obsidian note text), 8c
+(confirmation that the worktree inspection in the editor is done) and 8D (the memory merge
+selector). Commit, push, pull request, CI
 watching, PR-feedback selection and Feature-plan removal are NOT confirmations: proposing one is a
 defect, not a gate. A decision that genuinely needs the owner is business scope or a trade-off, and
 it still goes through the USER QUESTION GATE.
@@ -107,8 +109,8 @@ context to `grill-with-docs`. Implementation decisions, child `Blocked:` options
 gaps, and PR-feedback choices: pass the full context, verified facts, all locked
 decisions, and the child's options verbatim directly to `grill-with-docs`.
 
-The remaining operational confirmations - 8b note-text approval, 8c inspection, and the
-adapter-defined merge-gate confirmation - are proposals with `kind: confirmation`; they
+The remaining operational confirmations - 8b note-text approval, 8c inspection, the 8D memory
+selector, and the adapter-defined merge-gate confirmation - are proposals with `kind: confirmation`; they
 still carry exactly three options with unique `semantics` tags, and `artifacts` names
 every deliverable the answer changes. Never author, reword, split, or invent a question
 outside this flow. When loading `olko-task-implementation-workflow`, also read its
@@ -125,17 +127,47 @@ DELTA CLOSURE (HARD): an answer lands in every deliverable it touches in the sam
 tracker, issue text, manifests, code. One artifact rebuilt is partial application; the decision
 stays open until each named artifact has read-back proof in its tracker row.
 
-MERGE GATE (HARD STOP): a merge is forbidden until BOTH gates are recorded and confirmed:
-8b (Obsidian knowledge base, owner-approved text applied and committed) and 8c (editor verification:
+MERGE GATE (HARD STOP): a merge is forbidden until ALL THREE gates are recorded and confirmed:
+8b (Obsidian knowledge base, owner-approved text applied and committed), 8c (editor verification:
 `code --new-window <absolute worktree path>` launched on the WORKTREE, never the main checkout, never
-`--wait`, never another editor, and the OWNER explicitly confirmed the inspection afterwards). This
+`--wait`, never another editor, and the OWNER explicitly confirmed the inspection afterwards) and 8D
+(memory merge gate: `olko-memory-layer` AUDIT MODE proposals for every block the Task changed,
+presented as one `merge`/`add`/`remove` multi-select through the question gate immediately before the
+8c acceptance question, with the selected rows applied and committed). This
 file's `permission.bash` denies merge commands to THIS orchestrator, so the orchestrator never merges
 on its own: only `olko-worktree-lifecycle-manager` performs it, and only after the project adapter's
 merge-gate command exits 0; when the adapter names no command, the owner's verbatim confirmation of
-both gates is required and recorded instead. Load `olko-implementation-pr-gates` before any merge
+all three gates is required and recorded instead. Load `olko-implementation-pr-gates` before any merge
 call. If the `code` CLI is absent or fails to launch, record the exact error and STAY BLOCKED - green
 CI, passing tests, compiler output or a substitute editor are never evidence for 8c, and an unchecked
 gate is never written as PASS in the journal.
+
+MEMORY MERGE GATE (STEP 8D): computed with 8c and displayed in the same turn, immediately before the
+8c acceptance question - the question that asks the owner to confirm the editor inspection. Start
+the audit when the 8c editor window opens, so the selector is ready right before that confirmation;
+the merge question never comes first. Use the existing memory mechanisms: load
+`olko-memory-layer` and follow its AUDIT MODE with the audit command named by its project adapter for
+every `.opencode/memory/<agent>.md` block this Task's sessions changed. COVERAGE IS HARD: compute the
+changed blocks with `git status --porcelain -- .opencode/memory`; every changed block - modified,
+added, renamed-to or deleted - MUST appear in the selector as a MERGE/ADD row, or as an explicit
+REMOVE row when deleted, and a changed block with no proposal row blocks 8D (pinned by the project's
+eval suite). Its verdicts are the proposal
+kinds: MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block),
+ADD (keep a verified, reusable lesson; PROMOTE names the owning agent definition or skill and the
+exact sentence) and REMOVE (delete a DELETE-ELIGIBLE or SUPERSEDED lesson, citing the evidence);
+every MERGE or ADD row also states what is deleted if the owner rejects it, so a rejection never
+silently drops memory.
+Present ONE selector - a single `kind: confirmation` with exactly the `merge`, `add` and `remove`
+options, answered as a multi-select (`none` keeps memory unchanged), whose text lists every proposal
+as `<id> | <kind> <target> | <exact before → after> | <reason> | <rejection consequence>`. Start
+`merge` and `add` selected;
+never preselect `remove`. Write nothing before the answer; apply exactly the selected categories and
+any individual `<id>` the answer names. Route a PROMOTE through the skill's existing promotion path
+(`olko-agents-optimizer` for an agent definition, `olko-skill-optimizer` for a skill). Re-run the
+audit, record the audit counts, the selector answer and every applied row in the journal and in the
+`8D` record of the project's merge-gate record, then commit the memory files and any promoted file in
+the same PR before the merge. Memory files are tracked deliveries: never leave an uncommitted memory
+update for the worktree removal.
 
 FILE-SIZE GATE (HARD): the cap is whatever the project adapter declares (`AGENTS.md` or
 `.agents/skill-config.md`); it is verified here, not by CI and not by a pre-commit hook. Before every
