@@ -22,3 +22,16 @@ test("a workflow-sync review finding cannot reach the merge question", () => {
   assert.equal(spec.nodes.find((node) => node.id === "review")?.maxVisits, 4);
   assert.equal(spec.nodes.find((node) => node.id === "fix")?.maxVisits, 3);
 });
+
+test("a clean workflow-sync diff is kept without asking and an open source still asks", () => {
+  const spec = loadWorkflowSpecs(WORKFLOWS).find((candidate) => candidate.name === "olko-workflow-sync");
+  assert.ok(spec, "olko-workflow-sync is missing");
+  assert.equal(spec.nodes.find((node) => node.id === "ask-open"), undefined, "an open source must not stop the run");
+  const clean = spec.edges.find((edge) => edge.from === "diff" && edge.to === "finish");
+  assert.match(clean?.when ?? "", /open == "none"/);
+  assert.match(clean?.when ?? "", /needsOp == "none"/);
+  assert.ok(spec.edges.some((edge) => edge.from === "diff" && edge.to === "ask-apply" && !edge.when));
+  assert.ok(spec.edges.some((edge) => edge.from === "ask-apply" && edge.to === "finish"));
+  const openSource = spec.edges.find((edge) => edge.from === "verify" && edge.to === "item-next");
+  assert.match(openSource?.when ?? "", /map\.map\.round >= 3/, "a source still open after three rounds must continue without asking");
+});
