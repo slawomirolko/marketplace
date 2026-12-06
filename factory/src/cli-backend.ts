@@ -288,9 +288,11 @@ async function runOpencode(model: string, prompt: string, { agent: named, defini
       }
     }
     const dropped = malformedLines > 0 ? { malformedLines } : {};
-    if (error || steps === 0) {
+    /** OpenCode can end a run with `step-start` and `text` but no `step-finish`; the answer is still the answer. */
+    const answered = steps > 0 || text !== "";
+    if (error || !answered) {
       const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-ERROR_TEXT_CHARS)}`;
-      const retriable = !error && steps === 0 && res.code === 0 && !res.timedOut && !res.aborted && !signal?.aborted;
+      const retriable = !error && !answered && events.length === 0 && res.code === 0 && !res.timedOut && !res.aborted && !signal?.aborted;
       return { retriable, result: { ok: false, error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason, durationMs: res.durationMs, timedOut: res.timedOut, ...dropped } };
     }
     const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;

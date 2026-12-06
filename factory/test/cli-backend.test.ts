@@ -46,6 +46,8 @@ fs.writeFileSync(
     "}",
     "if (process.env.FACTORY_FAKE_BARE_ERROR) {",
     "  process.stdout.write(JSON.stringify({ type: 'error' }) + '\\n');",
+    "} else if (process.env.FACTORY_FAKE_TEXT_ONLY) {",
+    "  process.stdout.write(JSON.stringify({ type: 'text', sessionID: 'ses_probe', part: { type: 'text', text: 'ok' } }) + '\\n');",
     "} else if (process.argv[2] === 'run') {",
     "  process.stdout.write(JSON.stringify({ type: 'text', sessionID: 'ses_probe', part: { type: 'text', text } }) + '\\n');",
     "  process.stdout.write(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', tokens: { input: 1, output: 1 }, cost: 0 } }) + '\\n');",
@@ -203,6 +205,13 @@ test("OpenCode output lines that are not JSON are counted and named in the resul
   assert.equal(failed.ok, false);
   assert.equal(failed.malformedLines, 1);
   assert.match(failed.error ?? "", /1 malformed output lines dropped/);
+});
+
+test("an OpenCode answer without a step-finish event is still a successful run", async () => {
+  const result = await cliExecutor("opencode")({ model: "sonnet", prompt: "hi", env: { FACTORY_FAKE_TEXT_ONLY: "1" } });
+  assert.ok(result.ok, result.error ?? "the CLI failed");
+  assert.equal(result.text, "ok");
+  assert.equal(result.turns, 0, "no step-finish event leaves the step count at zero");
 });
 
 test("an OpenCode run that exits 0 without a single event is started again until it answers", async () => {
