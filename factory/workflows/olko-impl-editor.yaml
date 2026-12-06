@@ -1,7 +1,7 @@
 name: olko-impl-editor
-version: 0.2.0
-description: "Step 8c: the orchestrator opens the worktree in a new VS Code window; you confirm that the editor shows no syntax or structure problem before the merge. A failed launch is a blocker. Never skipped while the switch is on."
-source: "skills/*/olko-implementation-pr-gates (OBLIGATORY EDITOR VERIFICATION GATE)"
+version: 0.3.1
+description: "Steps 8c and 8D: the orchestrator opens the worktree in a new VS Code window; as the window opens it computes the memory merge gate and presents its one merge/add/remove selector, then asks you to confirm that the editor shows no syntax or structure problem (the 8c acceptance question), and only after that confirmation applies and commits exactly your memory selection in the same PR before the merge. A failed launch is a blocker. Never skipped while the switch is on."
+source: "skills/*/olko-implementation-pr-gates (OBLIGATORY EDITOR VERIFICATION GATE) and agents/opencode/olko-implementation-orchestrator.md (MEMORY MERGE GATE, step 8D, DELIVERY AUTONOMY, MERGE GATE)"
 roles:
   orchestrator: medium
 entry: open
@@ -18,8 +18,50 @@ nodes:
       Step 8c, OBLIGATORY EDITOR VERIFICATION GATE of olko-implementation-pr-gates, launch part only: run `code --new-window {{state.worktree.worktree.path}}` yourself by direct bash invocation. Never pass --wait, never target the main checkout and never substitute another editor. Delegate nothing and ask nothing; the workflow asks the user for the confirmation.
       Record the command and the worktree path in the implementation journal of {{state.task.task.taskFile}}. If the code CLI is absent or the launch fails, record the exact error as a blocker.
       End with one line, the verdict in lowercase: `editor | <opened|failed> | <command, or the exact error>`
+  - id: memory-audit
+    description: "Step 8D, computed with 8c when the editor window opens: olko-memory-layer AUDIT MODE proposals for every .opencode/memory/<agent>.md block this Task changed, with a hard coverage check against git status; every changed block must have a MERGE/ADD row or an explicit REMOVE row, and an uncovered block stops 8D before the selector."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, bash]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: { json: [count, proposals, covered, missing, items, allowed] }
+    prompt: |
+      Step 8D, MEMORY MERGE GATE, audit part, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}: it is computed together with step 8c and must be ready immediately before the 8c acceptance question; the merge question never comes first. Load `olko-memory-layer` with the skill tool and follow its AUDIT MODE with the audit command named by the project adapter for every `.opencode/memory/<agent>.md` block this Task's sessions changed.
+      COVERAGE IS HARD: compute the changed blocks with `git status --porcelain -- .opencode/memory`; every changed block - modified, added, renamed-to or deleted - MUST appear below as a MERGE/ADD row, or as an explicit REMOVE row when it was deleted. Complete the coverage in this same turn; a changed block with no proposal row blocks 8D. When even one block has no row, set covered to false and name those blocks in missing; the workflow then stops before the selector.
+      Proposal kinds: MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block), ADD (keep a verified, reusable lesson; PROMOTE names the owning agent definition or skill and the exact sentence) and REMOVE (delete a DELETE-ELIGIBLE or SUPERSEDED lesson, citing the evidence). Every MERGE or ADD row also states what is deleted if the owner rejects it, so a rejection never silently drops memory. Write nothing before the answer: the apply step records the counts, the answer and every applied row.
+      The selector has exactly three options and starts from these rows: merge (checked), add (checked) and remove (unchecked, never preselected). `none` is always an accepted answer too and keeps memory unchanged, so nothing is written for it.
+      The selector also accepts the id of any single proposal row, so the answer can name one row instead of a whole kind: list the three kinds merge, add and remove, then `none`, followed by the id of every proposal row in `allowed`.
+      End with one ```json block: {"count": <number of changed blocks audited>, "proposals": "<one line per proposal: <id> | <merge|add|remove> <target> | <exact before → after> | <reason> | <rejection consequence>>", "covered": <true when every changed block has a row, else false>, "missing": "<the changed blocks without a row, or empty>", "items": [{"id": "merge", "label": "merge", "detail": "Fold duplicate or overlapping lessons into one line, or compact an over-limit block.", "checked": true}, {"id": "add", "label": "add", "detail": "Keep a verified, reusable lesson; a PROMOTE names the owning agent definition or skill and the exact sentence.", "checked": true}, {"id": "remove", "label": "remove", "detail": "Delete a DELETE-ELIGIBLE or SUPERSEDED lesson, citing the evidence.", "checked": false}], "allowed": ["merge", "add", "remove", "none", "<the id of every proposal row>"]}
+  - id: ask-memory
+    description: "Step 8D selector: one kind: confirmation multi-select with exactly the merge, add and remove options plus the id of every proposal row, so a named row applies only that row; merge and add start selected, remove is never preselected, and none keeps memory unchanged. It is the question shown immediately before the 8c editor acceptance question, and nothing is written until its answer exists."
+    kind: interrupt
+    askedBy: memory-audit
+    question:
+      id: q-impl-memory
+      text: "Memory merge gate (step 8D) for Task {{state.task.task.taskName}}: {{state.memory-audit.memory-audit.count}} changed memory blocks audited.\n{{state.memory-audit.memory-audit.proposals}}\nAnswer as a multi-select of merge, add and remove: merge and add start selected, remove never is, and none keeps memory unchanged. Naming individual rows applies only those."
+      multiple: true
+      allowedFrom: state.memory-audit.memory-audit.allowed
+      itemsFrom: state.memory-audit.memory-audit.items
+  - id: stop-memory
+    description: "Stops 8D before the selector: at least one changed memory block has no proposal row (no MERGE/ADD row and no explicit REMOVE row), so the memory merge gate is blocked and no question is asked."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at step 8D: a changed memory block has no proposal row and blocks the memory merge gate:\n{{state.memory-audit.memory-audit.missing}}" }
+  - id: apply-memory
+    description: "Step 8D apply, after the 8c acceptance question: writes nothing before the answer, applies exactly the selected categories and any named row, routes a PROMOTE through olko-agents-optimizer for an agent definition or olko-skill-optimizer for a skill and applies only what that path approves (a row it does not approve stays unapplied and is recorded as not approved), re-runs the audit, records the counts, the answer and every applied row in the journal and the 8D merge-gate record, then commits the memory files and any promoted file in the same PR."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Step 8D, MEMORY MERGE GATE, apply part, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. It runs after the 8c editor confirmation and before the merge: the selector answer was given immediately before the 8c question. Selector answer: {{state.ask-memory.answer}}
+      Apply exactly the selected categories (merge, add, remove) and any individual row the answer names; `none` keeps memory unchanged. Route a PROMOTE through the skill's existing promotion path: `olko-agents-optimizer` for an agent definition, `olko-skill-optimizer` for a skill; apply only what that path approves, and leave a PROMOTE row it does not approve unapplied and record it as not approved. Re-run the audit, record the audit counts, the selector answer and every applied row in the implementation journal of {{state.task.task.taskFile}} and in the `8D` record of the project's merge-gate record. Then commit the memory files and any promoted file in the same PR before the merge; memory files are tracked deliveries, so never leave an uncommitted memory update for the worktree removal.
+      End with one line, the verdict in lowercase: `memory | <applied|none> | <applied rows, commit and the 8D record, or why nothing changed>`
   - id: ask-editor
-    description: "Asks for your editor verification."
+    description: "Step 8c acceptance question, asked right after the 8D selector and before any memory write: the worktree is open in a new VS Code window, and only your explicit confirmation that the syntax and structure inspection is complete closes the editor gate. It is never replaced by green CI, passing tests or build output, and the merge does not start before it."
     kind: interrupt
     question:
       id: q-impl-editor
@@ -31,7 +73,11 @@ nodes:
     op: builtin.stop
     with: { reason: "Implementation stopped before merge: the editor verification did not pass ({{#state.ask-editor.answer}}you answered {{state.ask-editor.answer}}{{/state.ask-editor.answer}}{{^state.ask-editor.answer}}the launch failed: {{state.open.open.detail}}{{/state.ask-editor.answer}})." }
 edges:
-  - { from: open, to: ask-editor, when: 'open.open.verdict == "opened"', description: "the editor window is open" }
+  - { from: open, to: memory-audit, when: 'open.open.verdict == "opened"', description: "the editor window is open: the 8D memory audit starts now, so the selector is ready before the 8c question" }
   - { from: open, to: stop-editor, description: "the code CLI is absent or the launch failed: a blocker, no merge" }
-  - { from: ask-editor, to: END, when: 'ask-editor.answer == "verified"', description: "you verified the files" }
-  - { from: ask-editor, to: stop-editor, description: "you chose stop" }
+  - { from: memory-audit, to: ask-memory, when: 'memory-audit.memory-audit.covered == true', description: "every changed memory block has a proposal row: the one merge/add/remove multi-select is shown" }
+  - { from: memory-audit, to: stop-memory, description: "a changed memory block has no proposal row: 8D is blocked before the selector, nothing is asked" }
+  - { from: ask-memory, to: ask-editor, description: "your multi-select answer is remembered and nothing is written yet: the 8c acceptance question comes immediately, so the selector is shown right before it" }
+  - { from: ask-editor, to: apply-memory, when: 'ask-editor.answer == "verified"', description: "you confirmed the editor inspection (8c): the remembered 8D selection is applied and committed in the same PR before the merge" }
+  - { from: apply-memory, to: END, description: "the 8D record and its commit exist and 8c is confirmed: the memory gate is done and the merge path follows" }
+  - { from: ask-editor, to: stop-editor, description: "you chose stop: the editor gate does not pass, no memory is written and there is no merge" }
