@@ -59,6 +59,40 @@ nodes:
 edges:
   - { from: review, to: END }
 `);
+fs.writeFileSync(path.join(dir, "leaf.yaml"), `
+name: leaf
+version: 1.0.0
+entry: ask
+nodes:
+  - id: ask
+    kind: interrupt
+    question: { id: q-leaf, text: "Leaf", allowed: [go, halt] }
+edges:
+  - { from: ask, to: END }
+`);
+fs.writeFileSync(path.join(dir, "outer-child.yaml"), `
+name: outer-child
+version: 1.0.0
+entry: inner
+nodes:
+  - { id: inner, kind: call, workflow: leaf }
+  - { id: probe, kind: script, op: builtin.pass }
+  - { id: took, kind: script, op: builtin.pass }
+edges:
+  - { from: inner, to: probe }
+  - { from: probe, to: took, when: 'inner.ask.answer == "go"' }
+  - { from: probe, to: END, when: 'inner.ask.answer != "go"' }
+  - { from: took, to: END }
+`);
+fs.writeFileSync(path.join(dir, "outer-parent.yaml"), `
+name: outer-parent
+version: 1.0.0
+entry: outer
+nodes:
+  - { id: outer, kind: call, workflow: outer-child }
+edges:
+  - { from: outer, to: END }
+`);
 process.env.FACTORY_WORKFLOWS_DIR = dir;
 
 test("a call runs another workflow once per loop item with its own input, state and question ids", async () => {
@@ -78,6 +112,19 @@ test("a call runs another workflow once per loop item with its own input, state 
   current = await runReaches(factory, run.runId, "done");
   assert.deepEqual(current.state.review.ask, { answer: "b" });
   assert.equal(current.state.next.done, true);
+});
+
+test("a step of a parent scope reads the answer of a call made inside it", async () => {
+  const { Factory } = await import("../src/engine.ts");
+  const factory = new Factory(tempDir("factory-call-nested-"), { backend: "delegate" });
+  const { run } = factory.start("nested call", undefined, { workflow: "outer-parent" });
+  factory.confirm(run.runId);
+  const current: any = await runReaches(factory, run.runId, "waiting_for_user");
+  assert.equal(current.pendingQuestion.id, "outer/inner#1:q-leaf");
+  factory.answer(run.runId, current.pendingQuestion.id, "go");
+  const done: any = await runReaches(factory, run.runId, "done");
+  assert.deepEqual(done.state["outer/inner"].ask, { answer: "go" });
+  assert.equal(done.state.outer.took.passed, true, "the parent scope saw the nested answer and took the branch");
 });
 
 test("a call input that renders a JSON array reaches the child as an array", async () => {
