@@ -1,7 +1,7 @@
 name: olko-impl-build
-version: 0.4.0
+version: 0.5.0
 description: "Step 3b: the orchestrator splits the Task into small ordered chunks with exclusive files and a stack implementer each; olko-project-context builds the project store digest for those files once, and you decide topics where overlapping ADRs leave no single binding answer; every chunk result is checked by the orchestrator against its child-result hard rules (no comments, no ids in code, no CI files, failing-test-first files untouched). Test disputes, edge cases and blocked decisions are resolved before the next chunk; a blocked decision reaches you through the question gate and grill-with-docs when the project adapter sets the gate."
-source: "agents/opencode/olko-implementation-orchestrator.md (QUESTION GATE, DELTA CLOSURE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md hard rules, chunked delegation, gate 4 test disputes and edge cases, gate 5, Blocked decisions and the decision store)"
+source: "agents/opencode/olko-implementation-orchestrator.md (USER QUESTION GATE, GRILL EVIDENCE GATE, DELTA CLOSURE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md hard rules, chunked delegation, gate 4 test disputes and edge cases, gate 5, Blocked decisions and the decision store)"
 roles:
   planner: high
   implementer: medium
@@ -196,7 +196,7 @@ nodes:
       Write your table. Number each approved question with the next free [Q<n>] id of the registry. Change no file.
       End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: every approved question verbatim with its [Q<n>] id, separated by ;; and then the rejected ones with the decision each cites; none: every question was rejected, with the registry decision each one cites; blocked: the missing input or command>`
   - id: blocked-grill
-    description: "grill-with-docs presents only the questions the question reviewer approved, verbatim with their [Q<n>] ids, in the user's response language; it asks nothing itself."
+    description: "grill-with-docs presents only the questions the question reviewer approved, verbatim with their [Q<n>] ids, in the user's response language; every turn carries the GRILL EVIDENCE GATE lines and it asks nothing itself."
     kind: llm
     role: orchestrator
     skill: grill-with-docs
@@ -206,6 +206,7 @@ nodes:
     parse: text
     prompt: |
       Present only these approved questions of Task {{state.task.task.taskName}} (blocked decision, with the implementer's options and recommendation first), verbatim, each with its [Q<n>] id, with your question content rules: {{state.blocked-gate.blocked-gate.detail}}
+      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
       Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user. Do not add questions and do not change any file.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
       If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.

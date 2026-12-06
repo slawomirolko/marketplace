@@ -1,7 +1,7 @@
 name: olko-impl-preflight
-version: 0.3.0
-description: "Step 2: the flow, runtime, test and readiness workers check the approved Task plan against current code; only four PASS results allow implementation. Otherwise you decide the open points (through the question gate when the project adapter sets it), the plan is updated in every deliverable the decision touches and all four run again, at most three rounds."
-source: "agents/opencode/olko-implementation-orchestrator.md (QUESTION GATE, DELTA CLOSURE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gate 3, compatibility preflight)"
+version: 0.4.0
+description: "Step 2: the flow, runtime, test and readiness workers check the approved Task plan against current code; only four PASS results allow implementation. Otherwise you decide the open points (through the question gate when the project adapter sets it, with the grill evidence lines on every grill turn), the plan is updated in every deliverable the decision touches and all four run again, at most three rounds."
+source: "agents/opencode/olko-implementation-orchestrator.md (USER QUESTION GATE, GRILL EVIDENCE GATE, DELTA CLOSURE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gate 3, compatibility preflight)"
 roles:
   plan-worker: medium
   planner: high
@@ -95,7 +95,7 @@ nodes:
       Write your table. Number each approved question with the next free [Q<n>] id of the registry. Change no file.
       End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: every approved question verbatim with its [Q<n>] id, separated by ;; and then the rejected ones with the decision each cites; none: every question was rejected, with the registry decision each one cites; blocked: the missing input or command>`
   - id: preflight-grill
-    description: "grill-with-docs presents only the questions the question reviewer approved, verbatim with their [Q<n>] ids, in the user's response language; it asks nothing itself."
+    description: "grill-with-docs presents only the questions the question reviewer approved, verbatim with their [Q<n>] ids, in the user's response language; every turn carries the GRILL EVIDENCE GATE lines and it asks nothing itself."
     kind: llm
     role: plan-worker
     skill: grill-with-docs
@@ -105,6 +105,7 @@ nodes:
     parse: text
     prompt: |
       Present only these approved questions of Task {{state.task.task.taskName}} (compatibility preflight open points), verbatim, each with its [Q<n>] id, with your question content rules: {{state.preflight-gate.preflight-gate.detail}}
+      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
       Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user. Do not add questions and do not change any file.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
       If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.

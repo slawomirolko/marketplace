@@ -1,7 +1,7 @@
 name: olko-impl-closure
-version: 0.3.0
-description: "Steps 11-13 after the merge, in this order: acceptance E2E of the merge commit in a disposable checkout (11), post-merge runtime in the main checkout (12), the Feature completion audit (12a) that records pending until every child Task is merged and reviewed, Feature plan files deleted only after your approval of the exact paths (12b), and last the cleanup (13): durable records first (13a), then the run moves out of the Task worktree to the main checkout (13b), and only then the disposable E2E checkout and the Task worktree are removed (13c)."
-source: "skills/workflow/olko-implementation-closure/SKILL.md (steps 11, 12, 12a, 12b, 13a, 13b, 13c) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gate 13: post-merge E2E, runtime, Feature audit, plan-file question, then cleanup with the session relocated)"
+version: 0.6.0
+description: "Steps 11-13 after the merge, in this order: acceptance E2E of the merge commit in a disposable checkout (11), post-merge runtime in the main checkout (12), the Feature completion audit (12a) that records pending until every child Task is merged and reviewed, the ask-first Feature plan cleanup (12b) that lists the exact absolute paths, asks you whether to remove the whole Feature folder and removes it only on your explicit approval, and last the cleanup (13): durable records first (13a), then the run moves out of the Task worktree to the main checkout (13b), and only then the disposable E2E checkout and the Task worktree are removed (13c). Step 13d, the closing report screen, is the last message of the run: it is the `report` node of olko-implementation.yaml right after this group once cleanup passed (13c), built from the journal closure copied into the Feature tracker and its YouTrack issue and checked by its eval before it is sent, never a repository file."
+source: "skills/workflow/olko-implementation-closure/SKILL.md (steps 11, 12, 12a, 12b, 13a, 13b, 13c, 13d; 13d, the closing report screen, is the report node of olko-implementation.yaml after this group) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gate 13: post-merge E2E, runtime, Feature audit, ask-first Feature plan-file cleanup, then cleanup with the session relocated)"
 roles:
   publisher: medium
   reviewer: medium
@@ -39,7 +39,7 @@ nodes:
     op: builtin.stop
     with: { reason: "Implementation stopped: step 11 post-merge acceptance E2E not PASS: worktree and plan kept, step 12 and cleanup did not run" }
   - id: post-merge
-    description: "Step 12: post-merge runtime in the main checkout, only after step 11 passed or was explicitly switched off. Records the merge SHA and the real Compose project evidence. The Feature completion audit (12a) runs after cleanup as a separate node."
+    description: "Step 12: post-merge runtime in the main checkout, only after step 11 passed or was explicitly switched off. Records the merge SHA and the real Compose project evidence. It is the last step before the Feature completion audit (12a), which runs next and always before any cleanup."
     kind: llm
     role: reviewer
     skill: olko-implementation-closure
@@ -86,26 +86,28 @@ nodes:
     kind: script
     op: builtin.stop
     with: { reason: "Implementation stopped: step 12a Feature completion audit not verified: Feature not complete, worktree and plan kept, step 13 cleanup did not run; see the Feature tracker" }
-  - id: ask-cleanup
-    description: "Step 12b: asks before deleting any Feature-level plan files. Only reached after a PASS audit. Lists the exact paths and what disappears."
-    kind: interrupt
-    askedBy: feature-audit
-    question:
-      id: q-impl-feature-cleanup
-      text: "Feature {{state.task.task.featureId}} audit PASS. Post-merge result:\n{{state.post-merge.post-merge.text}}\nFeature audit result:\n{{state.feature-audit.feature-audit.text}}\nExact absolute path to delete: {{state.task.task.featureDir}} (the whole Feature plan folder: Feature business plan, technical/implementation plan, stack plan, every remaining Task plan, and the shared Feature delivery tracker {{state.task.task.tracker}}).\nWhat disappears with it: the Feature base commit, the ordered Task/PR list, the Task reviews, the post-merge runtime evidence and the final audit verdict. The closure record is first copied into the Feature issue in YouTrack.\nAnswer delete to remove exactly that folder, or keep to retain everything."
-      allowed: [delete, keep]
-  - id: delete-plans
-    description: "Step 12b, after your approval: copies the closure record into the Feature issue in YouTrack, deletes exactly the approved Feature folder, confirms it is gone and reports the removed paths."
+  - id: preview-delete-plans
+    description: "Step 12b preparation, only after a PASS audit and before the question: lists the exact absolute paths of the whole Feature folder and of the shared Feature delivery tracker that a removal would take, and states what disappears with them (Feature base commit, ordered Task/PR list, Task reviews, post-merge runtime evidence, final audit verdict). Deletes nothing and proposes nothing."
     kind: llm
-    role: publisher
+    role: reviewer
     skill: olko-implementation-closure
-    tools: [read, edit, bash]
-    dirs: ["{{state.task.task.featureDir}}"]
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
     parse: text
     prompt: |
-      The user approved step 12b for exactly this path: {{state.task.task.featureDir}}. Only if the Feature audit in {{state.task.task.tracker}} records PASS: first copy the closure record (base and final commits, Task/PR list including this Task's PR and merge commit {{state.merge-retain.merge-retain}} from its journal {{state.task.task.taskFile}}, audit verdict, YouTrack states) into the owning Feature issue in YouTrack. Then delete exactly {{state.task.task.featureDir}} and nothing else. Confirm the folder is gone, and report the approval and the removed paths. If the audit does not record PASS, delete nothing and report why.
-  - id: record-declined
-    description: "Step 12b declined: you kept the files or gave no approval. Records DECLINED in the Feature tracker and deletes nothing."
+      Step 12b preparation for Feature {{state.task.task.featureId}}, only because the Feature audit {{state.feature-audit.feature-audit.verdict}} recorded PASS. Read only: delete nothing, ask nothing and change no file.
+      List every absolute path that belongs to this Feature and would disappear: the whole Feature plan directory {{state.task.task.featureDir}} (for example plans/features/<feature-id>/ or plans/<feature-id>/) with its business plan, technical and implementation plan, stack plan, every remaining Task plan, and the shared Feature delivery tracker {{state.task.task.tracker}}. For each path state what disappears with it: the Feature base commit, the ordered Task/PR list, the Task reviews, the post-merge runtime evidence and the final audit verdict.
+      Return only the list, one absolute path per line with what disappears with it, then one line with the number of files the directory holds. Do not recommend a decision, do not propose the removal, and delete nothing.
+  - id: ask-delete-plans
+    description: "Step 12b question (ASK FIRST): you decide whether the whole Feature folder and the shared Feature delivery tracker are removed. The question shows the exact absolute paths and what disappears with them. Nothing is deleted before your answer, and this answer is the only authorization to delete Feature-level files."
+    kind: interrupt
+    askedBy: preview-delete-plans
+    question:
+      id: q-impl-delete-feature-plans
+      text: "Step 12b: the Feature audit of Feature {{state.task.task.featureId}} recorded PASS and no child Task work remains. Answer delete to remove the whole Feature folder and the shared Feature delivery tracker listed below, or keep to retain every file and record the decision as DECLINED. Nothing is removed before your answer, and this step is the only authorization to delete Feature-level files.\n{{state.preview-delete-plans.preview-delete-plans}}"
+      allowed: [delete, keep]
+  - id: keep-plans
+    description: "Step 12b: you declined the removal, answered keep, or gave no approval. Every Feature-level file is retained and the decision is recorded as DECLINED in the implementation journal and the Feature tracker."
     kind: llm
     role: publisher
     skill: olko-implementation-closure
@@ -113,7 +115,19 @@ nodes:
     dirs: ["{{state.task.task.featureDir}}"]
     parse: text
     prompt: |
-      The user did not approve deleting {{state.task.task.featureDir}} (answer: {{state.ask-cleanup.answer}}). Record the Feature plan-file decision DECLINED with the final audit verdict in the Feature tracker {{state.task.task.tracker}}. Delete nothing and retain everything.
+      Step 12b for Feature {{state.task.task.featureId}}: the answer to the Feature plan cleanup question was {{state.ask-delete-plans.answer}}, so no approval to remove Feature-level files was given.
+      Delete nothing. Retain the whole Feature folder {{state.task.task.featureDir}} and the shared Feature delivery tracker {{state.task.task.tracker}}. Record the decision as DECLINED in the implementation journal {{state.task.task.taskFile}} and in the Feature tracker {{state.task.task.tracker}}, naming the exact absolute paths that were kept and the answer that was given.
+      End with one line: `closure | declined | <exact paths kept and the answer that was given>`
+  - id: delete-plans
+    description: "Step 12b, after a PASS audit and your explicit approval of the listed paths: copies the closure record into the Feature issue in YouTrack first, deletes exactly the named Feature folder and nothing else, confirms it is gone and reports the approval and the removed paths."
+    kind: llm
+    role: publisher
+    skill: olko-implementation-closure
+    tools: [read, edit, bash]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Step 12b for exactly this path: {{state.task.task.featureDir}}. You explicitly approved this removal (answer: {{state.ask-delete-plans.answer}}); the approved paths and what disappears with them: {{state.preview-delete-plans.preview-delete-plans}}. Only if the Feature audit in {{state.task.task.tracker}} records PASS: first copy the closure record (base and final commits, Task/PR list including this Task's PR and merge commit {{state.merge-retain.merge-retain}} from its journal {{state.task.task.taskFile}}, audit verdict, YouTrack states) into the owning Feature issue in YouTrack, so the journal is durable. Then delete exactly {{state.task.task.featureDir}} and nothing else: never delete only part of it, and never delete another Feature's files. Confirm the folder is gone and report the approval and the removed paths. If the audit does not record PASS, delete nothing and report why.
   - id: finalize
     description: "Step 13a, from the main checkout, before anything is removed: copies the final journal, Task review, runtime evidence, PR and merge details into the Feature tracker, persists agent memory, then removes only this Task's exact plan file."
     kind: llm
@@ -125,7 +139,7 @@ nodes:
     prompt: |
       Run step 13a (finalize every durable record) for Task {{state.task.task.taskName}} from the MAIN checkout {{input.project}}, only if steps 11 and 12 passed (step 11: {{#state.post-merge-e2e.post-merge-e2e}}{{verdict}}{{/state.post-merge-e2e.post-merge-e2e}}{{^state.post-merge-e2e.post-merge-e2e}}switched off by postMergeE2E off{{/state.post-merge-e2e.post-merge-e2e}}; step 12: {{state.post-merge.post-merge.verdict}}). Remove no worktree, checkout or Compose resource in this step.
       {{#state.delete-plans.delete-plans}}
-      Step 12b already deleted the approved Feature folder {{state.task.task.featureDir}} after copying the closure record into the Feature issue: the tracker and the Task plan are gone by approval. Do not recreate them; only persist agent memory and report it.
+      Step 12b already deleted the Feature folder {{state.task.task.featureDir}} after your explicit approval, after copying the closure record into the Feature issue: the tracker and the Task plan are gone as part of the run. Do not recreate them; only persist agent memory and report it.
       {{/state.delete-plans.delete-plans}}
       {{^state.delete-plans.delete-plans}}
       Copy the final implementation journal, the Task review, the runtime, log, trace and DB evidence, the PR and the merge details (merge commit {{state.merge-retain.merge-retain}}) of {{state.task.task.taskFile}} into the Feature tracker {{state.task.task.tracker}}. Persist agent memory.
@@ -176,18 +190,19 @@ edges:
   - { from: post-merge-e2e, to: stop-post-merge-e2e, description: "step 11 FAIL or NOT VERIFIED: the run stops with the worktree and plan kept" }
   - { from: post-merge, to: stop-post-merge, when: 'post-merge.post-merge.verdict != "pass"', description: "step 12 not PASS: the run stops with the worktree and plan kept" }
   - { from: post-merge, to: feature-audit, description: "step 12 PASS: the Feature completion audit runs before any cleanup" }
-  - { from: feature-audit, to: ask-cleanup, when: 'feature-audit.feature-audit.verdict == "pass"', description: "Feature audit PASS: you are asked about deleting the Feature plan files" }
+  - { from: feature-audit, to: preview-delete-plans, when: 'feature-audit.feature-audit.verdict == "pass"', description: "Feature audit PASS: step 12b starts by listing the exact absolute paths of the Feature folder and the Feature tracker with what disappears with them" }
   - { from: feature-audit, to: corrective-task, when: 'feature-audit.feature-audit.verdict == "fail"', description: "Feature audit FAIL: a corrective Task is created through the backlog workflow" }
   - { from: feature-audit, to: finalize, when: 'feature-audit.feature-audit.verdict == "pending"', description: "audit pending (not the last Task, or child Tasks open, blocked or without evidence; recorded as FEATURE_AUDIT_PENDING): 12a is closed as pending, 12b does not apply, cleanup follows" }
   - { from: feature-audit, to: stop-feature-audit, description: "audit not verified or unexpected: the run stops before cleanup" }
   - { from: corrective-task, to: finalize, description: "corrective Task recorded (the audit reruns after its PR merges): cleanup of this Task follows" }
-  - { from: ask-cleanup, to: delete-plans, when: 'ask-cleanup.answer == "delete"', description: "you approved deleting exactly the Feature folder" }
-  - { from: ask-cleanup, to: record-declined, description: "you kept the files or gave no answer: recorded as DECLINED" }
-  - { from: delete-plans, to: finalize }
-  - { from: record-declined, to: finalize }
+  - { from: preview-delete-plans, to: ask-delete-plans, description: "the exact absolute paths and what disappears with them are listed: step 12b asks you before anything is deleted" }
+  - { from: ask-delete-plans, to: delete-plans, when: 'ask-delete-plans.answer == "delete"', description: "you approved the removal of the listed paths: the closure record is copied into the Feature issue, then exactly that Feature folder is deleted" }
+  - { from: ask-delete-plans, to: keep-plans, description: "you declined, answered keep or gave no approval: every Feature-level file is retained and the decision is recorded as DECLINED" }
+  - { from: keep-plans, to: finalize, description: "Feature plan files kept and DECLINED recorded in the journal and the tracker: cleanup of this Task follows" }
+  - { from: delete-plans, to: finalize, description: "the approved Feature folder is deleted and the removed paths are reported: cleanup of this Task follows" }
   - { from: finalize, to: relocate, when: 'finalize.finalize.verdict == "pass"', description: "records finalized: the run moves out of the worktree" }
   - { from: finalize, to: stop-finalize, description: "records not finalized: nothing is removed" }
   - { from: relocate, to: cleanup, when: 'relocate.relocate.verdict == "pass"', description: "the main checkout and its agent file exist: removal runs from there" }
   - { from: relocate, to: stop-cleanup-ready, description: "the run cannot leave the worktree: stop at cleanup-ready" }
-  - { from: cleanup, to: END, when: 'cleanup.cleanup.verdict == "pass"', description: "E2E checkout and Task worktree removed" }
-  - { from: cleanup, to: stop-cleanup-ready, description: "relocation not verified or a cleanup check failed: worktree kept, removal command reported" }
+  - { from: cleanup, to: stop-cleanup-ready, when: 'cleanup.cleanup.verdict != "pass"', description: "relocation not verified or a cleanup check failed: worktree kept, removal command reported" }
+  - { from: cleanup, to: END, description: "E2E checkout and Task worktree removed (cleanup PASS): the closure group ends and the final report screen (13d) follows" }

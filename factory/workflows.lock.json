@@ -123,6 +123,7 @@
   "olko-impl-editor": {
     "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
     "files": {
+      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0",
       "skills/workflow/olko-implementation-pr-gates/SKILL.md": "b0770e29fb5b7513"
     }
   },

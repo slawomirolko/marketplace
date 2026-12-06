@@ -1,23 +1,16 @@
 name: olko-impl-deliver
-version: 0.3.1
-description: "Steps 8-9: the FILE-SIZE GATE before every commit, then commit, push and a draft PR only after your explicit yes; PR check where you choose which findings to fix; Obsidian and editor gates; PR merge only after your yes, which leaves the Task worktree intact. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). Answering no ends the run with the work left in the worktree. An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
-source: "agents/opencode/olko-implementation-orchestrator.md (FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
+version: 0.4.1
+description: "Steps 8-9 under delivery autonomy (owner directive 2026-12-03): with the accepted Task plan and green readiness gates the orchestrator runs the FILE-SIZE GATE before every commit, then commits, pushes and opens a draft PR without asking, watches CI and fixes the PR feedback it selects itself. A business-scope or trade-off PR finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) and nothing is fixed before the answer. The owner is interrupted only at the three human gates: 8b Obsidian note text, 8c editor inspection and 8D memory merge selector, and then at the adapter-defined merge-gate confirmation, which leaves the Task worktree intact. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
+source: "agents/opencode/olko-implementation-orchestrator.md (DELIVERY AUTONOMY, USER QUESTION GATE, GRILL EVIDENCE GATE, MERGE GATE, FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
 roles:
   publisher: medium
   implementer: medium
   reviewer: medium
   orchestrator: medium
-entry: ask-commit
+entry: file-size
 limits:
   maxCycleIterations: 3
 nodes:
-  - id: ask-commit
-    description: "Asks for explicit approval of commit, push and a draft PR."
-    kind: interrupt
-    question:
-      id: q-impl-commit
-      text: "Task {{state.task.task.taskName}} is implemented in {{state.worktree.worktree.path}} ({{state.scope-gate.scope-gate.count}} code paths, review: {{state.review-gate.review-gate.blocking.length}} blocking findings). Commit, push and open a draft PR now?"
-      allowed: [commit, "no"]
   - id: file-size
     description: "FILE-SIZE GATE before every commit: the implementation orchestrator reads the file-size cap and its command from the project adapter (AGENTS.md or .agents/skill-config.md; with no command there, the repository's own gate command), runs it on this worktree, treats any non-zero exit as a failure, and records the checked=/violations= line in the Task journal. CI and a pre-commit hook are never evidence for it. The verdict decides the way on: a passing gate commits, a gate that fails on a Task deliverable stops because an over-cap file is never committed, and a gate that fails only on short-lived experiment files commits anyway because nothing stops a commit mechanically."
     kind: llm
@@ -44,7 +37,7 @@ nodes:
     tools: [read, bash]
     parse: { line: [result, commit, url, count] }
     prompt: |
-      The user explicitly approved commit, push and a DRAFT pull request for Task {{state.task.task.taskName}} of Feature {{state.task.task.featureId}} (milestone: the Feature), estimated file budget 15, plan {{state.task.task.taskFile}}, worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}.
+      Delivery autonomy (owner directive 2026-12-03): the accepted Task plan and the green readiness gates authorize this commit, push and DRAFT pull request without asking the owner - a proposal would be a defect, not a gate. Deliver Task {{state.task.task.taskName}} of Feature {{state.task.task.featureId}} (milestone: the Feature), estimated file budget 15, plan {{state.task.task.taskFile}}, worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}.
       Changed code paths ({{state.scope-gate.scope-gate.count}}; documentation paths {{state.scope-gate.scope-gate.docs}}):
       {{#state.scope-gate.scope-gate.paths}}
       - {{.}}
@@ -63,20 +56,83 @@ nodes:
     prompt: |
       Read only: check the PR of branch {{state.worktree.worktree.branch}} (worktree {{state.worktree.worktree.path}}): CI state, the required review bot, the newest inline and issue comments, reviews and thread status. Classify each finding as actionable, question, nit or info. Do not fix, resolve threads or merge.
   - id: ask-fix
-    description: "Asks which PR findings to fix; nothing is fixed automatically."
-    kind: interrupt
-    askedBy: pr-check
+    description: "Delivery autonomy: the implementation orchestrator itself selects the PR findings to fix from the pr-check report; PR-feedback selection is never a confirmation. A business-scope or trade-off finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) instead of being decided here."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read]
     maxVisits: 3
-    question:
-      id: "q-impl-pr-fix-{{state.ask-fix-round.count}}"
-      text: "PR check:\n{{state.pr-check.pr-check}}\nFix which findings? Answer none, or list them."
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { json: [selection, decisions, gate] }
+    prompt: |
+      PR-feedback selection for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. Delivery autonomy (owner directive 2026-12-03): selecting PR feedback is NOT a confirmation - decide yourself and never ask the owner. Select every actionable finding and every nit that costs nothing to fix. A finding that genuinely needs a business-scope or trade-off decision is a DECISION, not a confirmation: never decide it yourself and never put it to the owner here; hand it to the USER QUESTION GATE with the child's options verbatim. A point the artifacts already decide is a defect - fix it in the same change, never ask. Delegate nothing and change no file.
+      QUESTION GATE: read questionReviewerAgent and questionGateCommand from .agents/skill-config.md of the main checkout {{input.project}}; with either unset the gate is off and grill-with-docs alone composes the decision.
+      PR check report:
+      {{state.pr-check.pr-check}}
+      End with one ```json block: {"selection": "<none, or each selected finding on its own line with its file and line>", "decisions": "<empty, or one proposal per business-scope or trade-off decision: the question text with the finding's options and recommendation verbatim, plus cluster, topic, topicTerms, decisionStatement or cites, and the artifacts the answer changes>", "gate": "<on|off>"}
   - id: ask-fix-round
     description: "Counts PR check rounds."
     kind: script
     op: builtin.count
     maxVisits: 3
+  - id: fix-gate
+    description: "QUESTION GATE (only when the project adapter sets questionReviewerAgent and questionGateCommand): the question reviewer checks a business-scope or trade-off decision of the PR feedback against the decision registry before you see it. A decided cluster, an option that reverses an answered decision, or a question about the orchestrator's own consistency is rejected."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      QUESTION GATE for Feature {{state.task.task.featureId}}, Task {{state.task.task.taskName}} (PR feedback). Registry: questionRegistryPattern from .agents/skill-config.md of {{input.project}} (default {{state.task.task.featureDir}}/questions.json). Run your PROCEDURE on this batch, handed over by the implementation orchestrator:
+      {{state.ask-fix.ask-fix.decisions}}
+      Write your table. Number each approved question with the next free [Q<n>] id of the registry. Change no file.
+      End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: every approved question verbatim with its [Q<n>] id, separated by ;; and then the rejected ones with the decision each cites; none: every question was rejected, with the registry decision each one cites; blocked: the missing input or command>`
+  - id: fix-grill
+    description: "grill-with-docs presents only the approved decision, verbatim with its [Q<n>] id, in the user's response language; every turn carries the GRILL EVIDENCE GATE lines and it asks nothing itself."
+    kind: llm
+    role: reviewer
+    skill: grill-with-docs
+    tools: [read]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Present only this decision of Task {{state.task.task.taskName}} (PR feedback, with the finding, its options and the recommendation first), verbatim, each with its [Q<n>] id, with your question content rules. Use the full context, the verified facts, all locked decisions and the child's options verbatim: {{#state.fix-gate.fix-gate}}{{state.fix-gate.fix-gate.detail}}{{/state.fix-gate.fix-gate}}{{^state.fix-gate.fix-gate}}{{state.ask-fix.ask-fix.decisions}}{{/state.fix-gate.fix-gate}}
+      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
+      Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user. Do not add questions and do not change any file.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.
+  - id: ask-fix-decision
+    description: "Puts the business-scope or trade-off decision composed by grill-with-docs to you; it is a decision, not a confirmation, and nothing is fixed before your answer."
+    kind: interrupt
+    askedBy: fix-grill
+    maxVisits: 20
+    question:
+      id: "q-impl-pr-fix-{{state.ask-fix-round.count}}"
+      text: "PR feedback for Task {{state.task.task.taskName}} raises a business-scope or trade-off decision; nothing is fixed before your answer.\n{{state.fix-grill.fix-grill}}"
+  - id: fix-register
+    description: "QUESTION GATE: the implementation orchestrator registers each approved question with propose and records your answer with answer; the question stays open until DELTA CLOSURE has read-back proof."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      QUESTION GATE for Task {{state.task.task.taskName}}. Delegate nothing, ask nothing and change no code. With questionGateCommand from .agents/skill-config.md of {{input.project}} and the registry (questionRegistryPattern, default {{state.task.task.featureDir}}/questions.json): register each approved question with `propose`, then record the user's answer with `answer`. Do not close any question now.
+      Approved questions: {{state.fix-gate.fix-gate.detail}}
+      User answer: {{state.ask-fix-decision.answer}}
+      List in the Feature tracker {{state.task.task.tracker}} every deliverable this answer touches (plan, tracker, issue text, manifests, code), one row per question: DELTA CLOSURE keeps the decision open until each has read-back proof.
+  - id: stop-fix-gate
+    description: "Stops: the question gate is on but the question reviewer is blocked (missing input or command) or grill-with-docs cannot be loaded; nothing is asked of you."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped: the question gate for PR feedback could not run; no unapproved question is shown to the user." }
   - id: pr-fix
-    description: "The stack implementers fix the findings you selected; the checks run again and the delivery manager pushes a follow-up commit."
+    description: "The stack implementers fix the findings the orchestrator selected; a registered decision answers the business-scope or trade-off finding; the checks run again and the delivery manager pushes a follow-up commit."
     kind: llm
     role: implementer
     agentsFrom: state.stacks.stacks.implementers
@@ -84,8 +140,9 @@ nodes:
     maxVisits: 2
     parse: text
     prompt: |
-      Fix only these PR findings the user selected, for the {{agent.id}} stack in this worktree (Task plan {{state.task.task.taskFile}}). No comments or plan ids in code, no test-first test changes, no CI/CD workflow files.
-      {{state.ask-fix.answer}}
+      Fix only these PR findings the orchestrator selected, for the {{agent.id}} stack in this worktree (Task plan {{state.task.task.taskFile}}). No comments or plan ids in code, no test-first test changes, no CI/CD workflow files.
+      {{state.ask-fix.ask-fix.selection}}
+      Business-scope or trade-off decision of the question gate (apply it to every deliverable it names): {{state.ask-fix-decision.answer}}
   - id: pr-recheck
     description: "Calls the shared checks step after the PR fixes."
     kind: call
@@ -101,7 +158,7 @@ nodes:
     maxVisits: 2
     parse: text
     prompt: |
-      The user approved this follow-up: commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
+      Delivery autonomy: this PR follow-up needs no approval. Commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
       Keep the FILE-SIZE GATE line in the PR description current: {{state.file-size.file-size.detail}}
   - id: obsidian
     description: "Obsidian knowledge-base gate; skipped when switches.obsidian is off."
@@ -110,49 +167,60 @@ nodes:
     enabledWhen: "switches.obsidian == true"
     required: true
   - id: editor
-    description: "Editor syntax and structure verification in a new VS Code window; skipped when switches.editor is off."
+    description: "Steps 8c and 8D in a new VS Code window: the orchestrator opens the worktree and computes the memory merge gate, the memory merge selector (merge/add/remove, merge and add preselected) is shown immediately before the editor acceptance question, you confirm the 8c inspection, and then exactly your memory selection is applied and committed before the merge. A failed launch is a blocker. Skipped when switches.editor is off."
     kind: subgraph
     workflow: olko-impl-editor
     enabledWhen: "switches.editor == true"
     required: true
   - id: ask-merge
-    description: "Step 9: asks for explicit approval to merge the PR. Merge keeps the Task worktree intact; the worktree is removed only in closure step 13."
+    description: "Step 9, the adapter-defined merge-gate confirmation: asks for the merge only after the three human gates 8b (Obsidian note text), 8c (editor inspection) and 8D (memory merge selector) are recorded and confirmed. Merge keeps the Task worktree intact; the worktree is removed only in closure step 13."
     kind: interrupt
     question:
       id: q-impl-merge
-      text: "Task {{state.task.task.taskName}}: PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}}. Merge it now? The Task worktree stays intact. Answer merge, or leave to keep the PR open."
+      text: "Task {{state.task.task.taskName}}: PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}}. Gates recorded: 8b Obsidian, 8c editor, 8D memory. Merge it now? The merge runs only through olko-worktree-lifecycle-manager, and only after the project adapter's merge-gate command exits 0; the Task worktree stays intact. Answer merge, or leave to keep the PR open."
       allowed: [merge, "leave"]
   - id: merge-retain
-    description: "Step 9: after your yes, the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch."
+    description: "Step 9: after the adapter-defined merge-gate confirmation, the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch."
     kind: llm
     role: publisher
     agent: olko-worktree-lifecycle-manager
     tools: [read, bash]
     parse: text
     prompt: |
-      The user approved the merge of PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}. Phase merge-retain only. Merge the PR, update the target branch, and keep the Task worktree {{state.worktree.worktree.path}} and its branch intact: do not remove the worktree or the branch and do not delete any plan.
+      Phase merge-retain only, for PR {{state.commit.commit.url}} on branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}. Load olko-implementation-pr-gates before the merge call. The MERGE GATE is a HARD STOP until all three gates are recorded - 8b Obsidian note text applied and committed, 8c editor inspection confirmed, and 8D memory proposals selected, applied and committed. Merge only after the project adapter's merge-gate command exits 0; when the adapter names no command, the user's verbatim confirmation of all three gates is the recorded evidence. Merge the PR, update the target branch, and keep the Task worktree {{state.worktree.worktree.path}} and its branch intact: do not remove the worktree or the branch and do not delete any plan.
       Return the PR URL and the merge commit.
   - id: closure
     description: "Closure after a merge: acceptance E2E (11), post-merge runtime (12), the Feature steps (12a, 12b), then cleanup (13) with the run moved out of the worktree before it is removed."
     kind: group
     workflow: olko-impl-closure
 edges:
-  - { from: ask-commit, to: file-size, when: 'ask-commit.answer == "commit"', description: "you approved commit and draft PR: the file-size gate runs before the commit" }
-  - { from: ask-commit, to: END, description: "you answered no: the work stays in the worktree" }
-  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
+  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "delivery autonomy: the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
   - { from: file-size, to: pr-push, when: 'file-size.file-size.verdict == "pass" || file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, before the follow-up commit: push the PR fixes" }
   - { from: file-size, to: stop-file-size, description: "the gate failed on a Task deliverable: an over-cap file of a Task deliverable is never committed" }
   - { from: commit, to: pr-check }
   - { from: pr-check, to: ask-fix-round }
   - { from: ask-fix-round, to: ask-fix }
-  - { from: ask-fix, to: obsidian, when: 'ask-fix.answer == "none"', description: "no finding to fix" }
-  - { from: ask-fix, to: pr-fix, description: "you selected findings" }
+  - { from: ask-fix, to: fix-gate, when: 'ask-fix.ask-fix.decisions != "" && ask-fix.ask-fix.gate == "on"', description: "a business-scope or trade-off decision and the question gate is on: the question reviewer checks it first" }
+  - { from: ask-fix, to: fix-grill, when: 'ask-fix.ask-fix.decisions != ""', description: "a business-scope or trade-off decision and the question gate is off: grill-with-docs composes it" }
+  - { from: ask-fix, to: obsidian, when: 'ask-fix.ask-fix.selection == "none"', description: "the orchestrator selected no finding and there is no decision: no PR-feedback fix, straight to the human gates" }
+  - { from: ask-fix, to: pr-fix, description: "the orchestrator selected PR findings without asking: the stack implementers fix them" }
+  - { from: fix-gate, to: stop-fix-gate, when: 'fix-gate.fix-gate.verdict == "blocked"', description: "the question reviewer is blocked" }
+  - { from: fix-gate, to: pr-fix, when: 'fix-gate.fix-gate.verdict == "none" && ask-fix.ask-fix.selection != "none"', description: "every decision was rejected as already decided: the registry decision is applied and the selected findings are fixed, nothing is asked" }
+  - { from: fix-gate, to: obsidian, when: 'fix-gate.fix-gate.verdict == "none"', description: "every decision was rejected as already decided and nothing is left to fix: straight to the human gates" }
+  - { from: fix-gate, to: fix-grill, description: "approved decisions: grill-with-docs presents them" }
+  - { from: fix-grill, to: stop-fix-gate, when: 'fix-grill.fix-grill == "blocker | grill-with-docs cannot be loaded"', description: "grill-with-docs could not be loaded" }
+  - { from: fix-grill, to: ask-fix-decision, description: "the composed business-scope or trade-off decision goes to you" }
+  - { from: ask-fix-decision, to: fix-register, when: 'ask-fix.ask-fix.gate == "on"', description: "question gate on: your answer is registered first" }
+  - { from: ask-fix-decision, to: pr-fix, when: 'ask-fix.ask-fix.selection != "none"', description: "question gate off: the answer is applied and the selected findings are fixed" }
+  - { from: ask-fix-decision, to: obsidian, description: "question gate off and nothing left to fix: straight to the human gates" }
+  - { from: fix-register, to: pr-fix, when: 'ask-fix.ask-fix.selection != "none"', description: "the decision is registered: the selected findings are fixed" }
+  - { from: fix-register, to: obsidian, description: "the decision is registered and nothing is left to fix: the human gates follow" }
   - { from: pr-fix, to: pr-recheck }
   - { from: pr-recheck, to: file-size, description: "the checks passed after the PR fixes: the file-size gate runs again before the follow-up commit" }
   - { from: pr-push, to: pr-check }
   - { from: obsidian, to: editor }
   - { from: editor, to: ask-merge }
-  - { from: ask-merge, to: merge-retain, when: 'ask-merge.answer == "merge"', description: "you approved the merge" }
+  - { from: ask-merge, to: merge-retain, when: 'ask-merge.answer == "merge"', description: "you confirmed the merge at the adapter-defined merge-gate confirmation" }
   - { from: ask-merge, to: END, description: "you answered leave: PR stays open, no merge and no cleanup" }
-  - { from: merge-retain, to: closure, description: "PR merged; worktree kept; closure runs acceptance E2E first" }
+  - { from: merge-retain, to: closure, description: "PR merged after all three gates; worktree kept; closure runs acceptance E2E first" }
   - { from: closure, to: END }
