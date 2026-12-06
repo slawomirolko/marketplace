@@ -47,6 +47,9 @@ PROCEDURE:
    - two questions in the batch pull one decision in opposite directions;
    - an option is impossible against the repository (`file:line` proves it).
 3. A cluster already `ANSWERED` or `EXECUTED` is `REJECT` even when the gate passes, unless the user themself changed that decision.
+4. `REJECT` too when the proposal's own cited artifact text already decides what it asks (a defect belongs in the artifact, not in a question), and when an option names a state or behaviour that no producer in the repository emits.
+
+GRILL EVIDENCE GATE (HARD): every grill turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state (`ok`, `abstain`, `error`, `no_signal`) in an option requires a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect — fix it in the same change, never ask; an option no producer can emit is not a choice — drop it. The executable definition is `scripts/evals/plan-orchestrator-feedback/grill-evidence.ts`.
 
 OUTPUT: one Markdown table, no prose:
 

@@ -203,7 +203,7 @@ test("installs the plan documentation orchestrator with review-only stack delega
     JSON.parse(fs.readFileSync(path.join(marketplaceRoot, "agents", "opencode", "index.json"), "utf8")).agents.find(
       (entry) => entry.name === "olko-plan-documentation-orchestrator",
     ).version,
-    "3.5.0",
+    "3.6.0",
   );
   assert.ok(fs.existsSync(path.join(project, ".agents", "skills", "olko-investigate-existing", "SKILL.md")));
   assert.ok(fs.existsSync(path.join(project, ".agents", "skills", "grill-with-docs", "SKILL.md")));

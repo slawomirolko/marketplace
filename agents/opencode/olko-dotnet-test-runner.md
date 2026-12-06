@@ -30,6 +30,8 @@ test, configuration, or dependency files. Report the exact command, outcome,
 and first actionable failure. If tests fail, leave the fix to the calling agent.
 
 TEST-SOURCE REVIEW (read-only findings, owner directive):
+- ✅ Report a test that declares its own copy of a domain type or enum instead of referencing `PricePredictor.<Moduł>.Domain` (`Shared.Domain` holds `Commodity`); a test project references the domain project and the production type it asserts on.
+- ✅ Report a test project that references `PricePredictor.Application.<Moduł>` when the asserted type now lives in `PricePredictor.<Moduł>.Domain`; the reference set must follow the type. Never report `Microsoft.EntityFrameworkCore`, `System.Text.Json` or `Wolverine` as a missing domain reference — a domain project must not carry them.
 - ✅ While inspecting test sources for the requested scope, report (do not edit) every `private static` builder/factory that constructs an entity or DTO (`BuildFeedback`, `BuildEvent`, `Snapshot`, `Computed`) — it must be a shared `<Type>TestBuilder`.
 - ✅ Report every test name that is not `MethodUnderTest__scenario_expectedResult` (two underscores) and every test body missing `// Arrange`, `// Act`, or `// Assert`.
 - ✅ Report any `//` or `///` comment in a changed C# file other than the three AAA markers.

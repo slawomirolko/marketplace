@@ -1,6 +1,6 @@
 ---
 name: grill-with-docs
-version: 1.8.0
+version: 1.9.0
 description: A grilling session that stress-tests a plan against the project's documented domain model — sharpens fuzzy terminology, challenges it against the existing glossary, cross-references it with the code, and updates documentation (CONTEXT.md, ADRs) inline as decisions crystallize. The domain-aware variant of grill-me — use this instead when the repo has (or should have) a CONTEXT.md glossary or docs/adr/ decision records. Triggers include "grill with docs", "stress-test this against our domain model", "does this match our language", "check this against our glossary", "grill this and update the docs", or any time a non-trivial plan needs to be reconciled with the project's documented decisions.
 origin: vendored
 ---
@@ -40,15 +40,17 @@ The recommendation states its reason in one line. Never present a known-broken o
 
 ### Question eligibility
 
-A question covers business scope, domain terminology, or a trade-off. Before it is shown:
+A question covers business scope, domain terminology, or a trade-off — never the form of an artifact. Before it is shown:
 
+- **Worth asking at all.** Ask only when two or more legal options produce materially different behaviour, scope, risk, or verification AND no convention, sibling precedent, code fact, or locked decision picks one. Otherwise decide it, record a derived decision naming that precedent, and move on. Labels, criterion ids, naming, file order, formatting, casing, and message wording follow the repo's conventions — deciding them is the work, not a question.
+- **Options differ.** A turn whose three options all declare `Change scope: no change` decides nothing; derive the answer instead.
 - **No self-consistency questions.** A contradiction between an artifact and verified code, or between an artifact and a decision already locked, is a defect to fix in the same change — never a question and never an option.
 - **Every option must be legal.** If an option would leave an artifact contradicting a verified fact or a locked decision, delete it and re-derive the set. An option whose outcome is "leave the specification broken" is not a choice.
-- **Recall-checked.** The topic survived the recall sweep above: the conversation, the tracker and the registry hold no answer to it.
-- **Never re-litigate a settled decision.** An option that undoes, postpones, or reverses a decision the user already made is forbidden, unless the user themself changed that decision; only then is it a new question that supersedes the old one.
-- **One topic, one decision.** A topic already answered is never asked about again under new wording, a new name, or a new framing.
+- **Recall-checked, never re-litigated.** The topic survived the recall sweep above, and no answer already exists under other wording; an option that undoes or postpones a decision is forbidden unless the user themself changed it.
 - **Genuinely open.** If the proposed decision record already settles what the question asks, act on it and drop the wording.
 - **Name the deliverables.** A question states which artifacts the answer will change; one whose answer changes nothing is not asked.
+
+A derived decision names the convention, precedent (`file:line` or sibling issue id) or code fact it follows, carries the same weight as an answer, and is recorded in the plan tracker — never left as an open item.
 
 ## Question format
 
