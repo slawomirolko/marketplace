@@ -46,6 +46,13 @@ test("saving keeps only the known tiers and refuses a bad model id or a body tha
   assert.deepEqual(readTierModels(file), { low: "opencode/a", high: "ollama-cloud/b:1" }, "a refused save leaves the file as it was");
 });
 
+test("a save merges with the tiers already stored, so one changed tier never drops the others", () => {
+  const file = modelsFile();
+  saveTierModels({ low: "opencode/a", medium: "opencode/m", high: "opencode/h" }, file);
+  saveTierModels({ low: "opencode/a2" }, file);
+  assert.deepEqual(readTierModels(file), { low: "opencode/a2", medium: "opencode/m", high: "opencode/h" });
+});
+
 test("the tier models are the defaults with the device settings on top", () => {
   const file = modelsFile();
   assert.deepEqual(tierModels(DEFAULT_TIER_MODELS, file), DEFAULT_TIER_MODELS);
