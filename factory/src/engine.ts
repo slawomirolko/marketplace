@@ -58,6 +58,21 @@ function workspace(run: Run): string {
   return run.workspace ?? run.input?.project ?? run.input?.cwd ?? process.env.FACTORY_WORKSPACE ?? process.cwd();
 }
 
+/** Sets a slash path (`["pr", "merge"]`) in a read copy, copying each object it passes so the stored state stays untouched. */
+function assignPath(target: WorkflowState, [head, ...rest]: string[], value: unknown): void {
+  if (!head) {
+    return;
+  }
+  if (rest.length === 0) {
+    target[head] = value;
+    return;
+  }
+  const current = target[head];
+  const next = typeof current === "object" && current !== null ? { ...(current as WorkflowState) } : {};
+  target[head] = next;
+  assignPath(next, rest, value);
+}
+
 function defaultConfig(kind: "fake" | "delegate" | "cli", cli?: CliName): RunConfig {
   const file = loadFactoryConfig();
   const tiers = { ...(kind === "fake" ? FAKE_TIER_MODELS : tierModels(DEFAULT_TIER_MODELS)) };
@@ -485,9 +500,40 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     return agents.map((agent) => ({ ...agent, role: agent.role ?? node.role, agentName: agent.agentName ?? node.agent }));
   }
 
+  /** The state object a step of this scope writes: the root state, or the call's own key (`push-sync`). */
+  private storedState(run: Run, node: WorkflowNode): WorkflowState {
+    run.state ??= {};
+    if (!node.scope) {
+      return run.state;
+    }
+    const scope = run.scopes?.[node.scope];
+    if (!scope) {
+      throw new Error(`node ${node.path} runs before its call ${node.scope} entered`);
+    }
+    return ((run.state[node.scope] as WorkflowState | undefined) ?? (run.state[node.scope] = {})) as WorkflowState;
+  }
+
+  /**
+   * The state a step reads: its own scope, plus every call made inside that scope. A call keeps its state under its
+   * full path (`push-sync/pr`), so a step of the parent scope reads it by name (`state.pr.ask-pr.answer`).
+   */
+  private readState(run: Run, node: WorkflowNode): WorkflowState {
+    const own = this.storedState(run, node);
+    const prefix = node.scope ? `${node.scope}/` : "";
+    const nested = Object.keys(run.state ?? {}).filter((key) => key !== node.scope && key.startsWith(prefix) && (node.scope ? key.length > prefix.length : key.includes("/")));
+    if (nested.length === 0) {
+      return own;
+    }
+    const merged: WorkflowState = { ...own };
+    for (const key of nested.sort((left, right) => left.length - right.length)) {
+      assignPath(merged, key.slice(prefix.length).split("/"), this.readState(run, { ...node, scope: key } as WorkflowNode));
+    }
+    return merged;
+  }
+
   view(run: Run, node: WorkflowNode): { state: WorkflowState; input: RunInput; answers: Record<string, string>; prefix: string; key: string } {
     if (!node.scope) {
-      return { state: (run.state ??= {}), input: run.input ?? {}, answers: run.answers, prefix: "", key: node.localId ?? node.id };
+      return { state: this.readState(run, node), input: run.input ?? {}, answers: run.answers, prefix: "", key: node.localId ?? node.id };
     }
     const scope = run.scopes?.[node.scope];
     if (!scope) {
@@ -495,9 +541,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     }
     const prefix = `${node.scope}#${scope.iteration}:`;
     const answers = Object.fromEntries(Object.entries(run.answers).filter(([questionId]) => questionId.startsWith(prefix)).map(([questionId, answer]) => [questionId.slice(prefix.length), answer]));
-    run.state ??= {};
-    const state = ((run.state[node.scope] as WorkflowState | undefined) ?? (run.state[node.scope] = {})) as WorkflowState;
-    return { state, input: scope.input, answers, prefix, key: node.localId ?? node.id };
+    return { state: this.readState(run, node), input: scope.input, answers, prefix, key: node.localId ?? node.id };
   }
 
   enterScope(run: Run, node: WorkflowNode): void {
@@ -557,7 +601,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     if (!node.parse) {
       return;
     }
-    const { state, key } = this.view(run, node);
+    const state = this.storedState(run, node);
+    const key = node.localId ?? node.id;
     const previous = state[key];
     const byAgent = typeof previous === "object" && previous !== null ? previous : {};
     state[key] = { ...byAgent, [agentId]: node.parse(output ?? "") };
@@ -736,7 +781,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
       this.event(run, "needs_input", { node: node.path, questionId: question.id });
       return;
     }
-    view.state[view.key] = { answer };
+    this.storedState(run, node)[view.key] = { answer };
     this.event(run, "node_completed", { node: node.path, answer });
     this.advance(run, node);
   }
@@ -755,7 +800,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     }
     const view = this.view(run, node);
     const result = await node.script({ input: view.input, state: view.state, exec: this.executors.exec, goal: run.goal, answers: view.answers, cwd: workspace(run), nodeId: view.key, runId: run.runId });
-    view.state[view.key] = result.state;
+    this.storedState(run, node)[view.key] = result.state;
     if (result.workspace) {
       this.moveWorkspace(run, node, result.workspace);
     }
@@ -780,7 +825,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
       run.nodeAgents[node.id] = selected;
       if (node.freshResults) {
         const view = this.view(run, node);
-        delete view.state[view.key];
+        delete this.storedState(run, node)[view.key];
       }
       this.event(run, "agents_selected", { node: node.path, agents: selected.map((agent) => agent.id) });
     }
