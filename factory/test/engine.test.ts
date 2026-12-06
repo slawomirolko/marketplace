@@ -67,8 +67,25 @@ edges:
   - { from: move, to: END }
 `,
 );
+fs.writeFileSync(
+  path.join(workflows, "ids.yaml"),
+  `
+name: ids
+version: 1.0.0
+roles: { worker: low }
+entry: work
+nodes:
+  - id: work
+    kind: llm
+    role: worker
+    prompt: "Run {{runId}} in {{home}}."
+edges:
+  - { from: work, to: END }
+`,
+);
 process.env.FACTORY_WORKFLOWS_DIR = workflows;
 const { Factory } = await import("../src/engine.ts");
+const { homeDataDir } = await import("../src/paths.ts");
 const SUPERVISOR_AGENT = (await import("../src/config.ts")).loadFactoryConfig().supervisor?.agent;
 const { OPERATIONS } = await import("../src/ops.ts");
 OPERATIONS["test.workspace"] = async ({ input }) => ({ state: {}, output: "moved", workspace: String(input.target) });
@@ -255,4 +272,16 @@ test("a run that fails in its step logs one line with the run id and the error",
     await until(() => second.get(run.runId).status === "failed", "the run to fail");
   });
   assert.deepEqual(errors.filter((line) => line.includes(run.runId)), [`run ${run.runId} failed: run ${run.runId} is not confirmed`]);
+});
+
+test("a prompt template sees the run id and the factory home, so a step can name a per-run branch or worktree", async () => {
+  let seen = "";
+  const factory = cliFactory(async (request) => {
+    seen = request.prompt;
+    return ok("done");
+  });
+  const { run } = factory.start("ids goal", undefined, { workflow: "ids" });
+  factory.confirm(run.runId);
+  await until(() => factory.get(run.runId).status === "done", "the ids run to finish");
+  assert.equal(seen, `Run ${run.runId} in ${homeDataDir()}.`);
 });

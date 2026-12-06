@@ -215,6 +215,10 @@ export interface PromptContext {
   answer?: string;
   answers?: Record<string, string>;
   steps?: number;
+  /** The run id, so a prompt can name a per-run branch, worktree or work folder with `{{runId}}`. */
+  runId?: string;
+  /** The factory home: what script steps already see as `{{home}}`. */
+  home?: string;
 }
 
 export interface WorkflowNode {

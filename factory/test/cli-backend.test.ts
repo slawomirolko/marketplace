@@ -38,6 +38,12 @@ fs.writeFileSync(
     "if (process.env.FACTORY_FAKE_MALFORMED) {",
     "  process.stdout.write('not json\\n');",
     "}",
+    "if (process.env.FACTORY_FAKE_EMPTY) {",
+    "  const file = process.env.FACTORY_FAKE_EMPTY;",
+    "  const seen = require('node:fs').existsSync(file) ? Number(require('node:fs').readFileSync(file, 'utf8')) : 0;",
+    "  require('node:fs').writeFileSync(file, String(seen + 1));",
+    "  if (process.env.FACTORY_FAKE_EMPTY_MODE === 'always' || seen === 0) return;",
+    "}",
     "if (process.env.FACTORY_FAKE_BARE_ERROR) {",
     "  process.stdout.write(JSON.stringify({ type: 'error' }) + '\\n');",
     "} else if (process.argv[2] === 'run') {",
@@ -197,6 +203,22 @@ test("OpenCode output lines that are not JSON are counted and named in the resul
   assert.equal(failed.ok, false);
   assert.equal(failed.malformedLines, 1);
   assert.match(failed.error ?? "", /1 malformed output lines dropped/);
+});
+
+test("an OpenCode run that exits 0 without a single event is started again until it answers", async () => {
+  const counter = path.join(tempDir("factory-cli-empty-once-"), "runs");
+  const result = await cliExecutor("opencode")({ model: "sonnet", prompt: "hi", env: { FACTORY_FAKE_EMPTY: counter } });
+  assert.ok(result.ok, result.error ?? "the retried CLI failed");
+  assert.equal(probeOf(result.text).argv[0], "run", "the second start is the same OpenCode run");
+  assert.equal(fs.readFileSync(counter, "utf8"), "2", "the empty run was retried exactly once");
+});
+
+test("an OpenCode run that never answers stops after the retry and keeps its exit-0 error", async () => {
+  const counter = path.join(tempDir("factory-cli-empty-always-"), "runs");
+  const result = await cliExecutor("opencode")({ model: "sonnet", prompt: "hi", env: { FACTORY_FAKE_EMPTY: counter, FACTORY_FAKE_EMPTY_MODE: "always" } });
+  assert.equal(result.ok, false);
+  assert.match(result.error ?? "", /opencode exit 0/);
+  assert.equal(fs.readFileSync(counter, "utf8"), "2", "one retry, not a loop");
 });
 
 function processGone(pid: number): boolean {

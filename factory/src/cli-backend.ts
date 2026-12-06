@@ -17,6 +17,9 @@ const AGENT_MAX_TURNS = "40";
 const PROMPT_MAX_TURNS = "2";
 /** How much of a failing CLI's message or output an error keeps. */
 const ERROR_TEXT_CHARS = 300;
+/** How often an OpenCode run that exits 0 with no model step is started again, and how long the retry waits. */
+const EMPTY_RESULT_ATTEMPTS = 2;
+const EMPTY_RESULT_RETRY_MS = 1000;
 
 const MODEL_NAME = /^[\w./:-]+$/;
 
@@ -256,40 +259,56 @@ async function runOpencode(model: string, prompt: string, { agent: named, defini
   }
   const args = ["run", "--standalone", "--format", "json", "-m", id, ...(agent ? ["--agent", agent] : [])];
   const agentDir = configDir ?? (agent ? opencodeConfigDir(definition ?? agent, tools, dirs, limitDirs) : undefined);
-  const res = await spawnCli("opencode", args, prompt, { cwd: cwd ?? cliWorkDir(), env: { ...env, ...(agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}) }, signal }).finally(() => {
+  /**
+   * One CLI run. An OpenCode run sometimes ends with exit 0 and no event at all, e.g. when the provider answers with
+   * nothing; that run is retried once, because it says nothing about the prompt or the agent.
+   */
+  const attempt = async (): Promise<{ result: CliResult; retriable: boolean }> => {
+    const res = await spawnCli("opencode", args, prompt, { cwd: cwd ?? cliWorkDir(), env: { ...env, ...(agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}) }, signal });
+    const { events, malformedLines } = parseEvents(res.stdout);
+    const error = events.find((event) => event.type === "error");
+    const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, reasoning: 0 };
+    let steps = 0;
+    let harnessCostUsd = 0;
+    let text = "";
+    for (const event of events) {
+      const part = event.part ?? {};
+      if (part.type === "step-finish") {
+        steps += 1;
+        const stepTokens = part.tokens ?? {};
+        tokens.input += stepTokens.input ?? 0;
+        tokens.output += stepTokens.output ?? 0;
+        tokens.reasoning += stepTokens.reasoning ?? 0;
+        tokens.cacheRead += stepTokens.cache?.read ?? 0;
+        tokens.cacheWrite5m += stepTokens.cache?.write ?? 0;
+        harnessCostUsd += part.cost ?? 0;
+      }
+      if (part.type === "text") {
+        text = part.text ?? text;
+      }
+    }
+    const dropped = malformedLines > 0 ? { malformedLines } : {};
+    if (error || steps === 0) {
+      const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-ERROR_TEXT_CHARS)}`;
+      const retriable = !error && steps === 0 && res.code === 0 && !res.timedOut && !res.aborted && !signal?.aborted;
+      return { retriable, result: { ok: false, error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason, durationMs: res.durationMs, timedOut: res.timedOut, ...dropped } };
+    }
+    const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;
+    return { retriable: false, result: { ok: true, text, turns: steps, sessionId, harnessCostUsd, usageByModel: [{ model: id, tokens, cacheWriteTtlKnown: false, harnessCostUsd }], durationMs: res.durationMs, ...dropped } };
+  };
+  try {
+    for (let count = 1; ; count += 1) {
+      const { result, retriable } = await attempt();
+      if (!retriable || count >= EMPTY_RESULT_ATTEMPTS) {
+        return result;
+      }
+      await new Promise((resolve) => setTimeout(resolve, EMPTY_RESULT_RETRY_MS));
+    }
+  } finally {
     if (agentDir && !configDir) {
       removeTempDir(agentDir);
     }
-  });
-  const { events, malformedLines } = parseEvents(res.stdout);
-  const error = events.find((event) => event.type === "error");
-  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, reasoning: 0 };
-  let steps = 0;
-  let harnessCostUsd = 0;
-  let text = "";
-  for (const event of events) {
-    const part = event.part ?? {};
-    if (part.type === "step-finish") {
-      steps += 1;
-      const stepTokens = part.tokens ?? {};
-      tokens.input += stepTokens.input ?? 0;
-      tokens.output += stepTokens.output ?? 0;
-      tokens.reasoning += stepTokens.reasoning ?? 0;
-      tokens.cacheRead += stepTokens.cache?.read ?? 0;
-      tokens.cacheWrite5m += stepTokens.cache?.write ?? 0;
-      harnessCostUsd += part.cost ?? 0;
-    }
-    if (part.type === "text") {
-      text = part.text ?? text;
-    }
   }
-  const dropped = malformedLines > 0 ? { malformedLines } : {};
-  if (error || steps === 0) {
-    const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-ERROR_TEXT_CHARS)}`;
-    return { ok: false, error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason, durationMs: res.durationMs, timedOut: res.timedOut, ...dropped };
-  }
-  const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;
-  return { ok: true, text, turns: steps, sessionId, harnessCostUsd, usageByModel: [{ model: id, tokens, cacheWriteTtlKnown: false, harnessCostUsd }], durationMs: res.durationMs, ...dropped };
 }
 
 export async function opencodeSessionUsage(sessionId: string): Promise<SessionUsage> {
