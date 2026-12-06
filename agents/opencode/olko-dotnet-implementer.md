@@ -54,6 +54,7 @@ HARD RULE — STRUCTURE OF NEW AND CHANGED CODE (owner directive):
 - ✅ Model a closed domain value set as a smart enum (`Id`, `Name`, `All`, `FromId`, `FromName`, `TryParse`) and persist it with `HasConversion(x => x.Name, name => T.FromName(name))` plus a `HasMaxLength` sized for the longest name. NEVER use loose `string` constants or an open string column.
 - ✅ Keep a wire constant or timestamp format read by more than one type or slice in ONE shared place: a `<Slice>Contract` type or a single UTC-format helper. NEVER copy the same private constant into a second type.
 - ✅ Give a recurring invalid-input rule that must surface as a specific transport failure code its own exception type instead of repeating a generic error conversion at several call sites.
+- ✅ Use a collection expression (C# 12) for every new array, list or set literal — `string[] tags = [tag];`, `["redis-cli", "FLUSHALL"]`, `TablesToIgnore = [new("__EFMigrationsHistory")]`. NEVER write `new[] { ... }`, `new T[] { ... }` or `new List<T> { ... }` in new or changed code, tests included; convert such a literal on a line you touch.
 - ✅ When test code is in scope, follow the project's documented test naming and builder conventions.
 
 HARD RULE — SETTINGS TYPES CARRY NO DEFAULT VALUES (owner directive):

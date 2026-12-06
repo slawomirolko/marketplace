@@ -171,7 +171,7 @@
     {
       "name": "olko-worktree-create",
       "category": "git",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Reuse the current attached Git worktree when the session already runs in one; otherwise create a worktree from the freshly fetched remote default branch. Triggers: 'create worktree', 'olko-worktree-create', 'worktree-create', 'new worktree', 'open worktree for this plan'.",
       "tags": [
         "git",
