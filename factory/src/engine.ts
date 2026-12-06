@@ -8,7 +8,7 @@ import { OUTPUT_PREVIEW_CHARS, cliEntries, delegateEntry, fakeModelTurn } from "
 import { readMarketplaceAgent } from "./marketplace-agents.ts";
 import { DEFAULT_TIER_MODELS, FAKE_TIER_MODELS } from "./models.ts";
 import { tierModels } from "./model-settings.ts";
-import { writeFileAtomic } from "./paths.ts";
+import { homeDataDir, writeFileAtomic } from "./paths.ts";
 import { priceUsage } from "./prices.ts";
 import { recordAnswer, recordQuestion } from "./questions.ts";
 import { configOf } from "./run-config.ts";
@@ -537,6 +537,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
       answer: (node.question && view.answers[node.question.id]) ?? "",
       answers: view.answers,
       steps: run.steps,
+      runId: run.runId,
+      home: homeDataDir(),
     });
   }
 

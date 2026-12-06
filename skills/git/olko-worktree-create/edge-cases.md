@@ -9,7 +9,7 @@
 
 ## Collision Handling
 
-- Existing worktree for branch: report path and stop. Ask whether to reuse it or pick another branch.
+- Existing worktree for branch: fast-forward it when it is clean and has no commits of its own, and reuse it; report the path and stop when it is dirty or ahead, and ask before reusing it or picking another branch.
 - Existing local branch without worktree: ask whether to use it or pick another branch.
 - Existing remote branch without local branch: ask whether to track it or pick another branch.
 - Existing target directory that is not an active worktree: stop and ask. Do not overwrite.

@@ -1,5 +1,5 @@
 name: olko-skill-sync-sources
-version: 0.4.0
+version: 0.4.1
 description: "Prepares both sides: the marketplace path, memory and missing skills, and a safe, current marketplace checkout. Phase 1 by the sync manager requires a clean main checkout and asks before switching, or, with the worktree flag, accepts a dedicated clean worktree at origin/main on any branch."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (startup, phase 1, user question gate, response language)"
 roles:
@@ -29,7 +29,7 @@ nodes:
     prompt: |
       Do only Phase 1 (establish safe sources) for the marketplace checkout {{state.resolve-path.resolve-path.path}}. Use `git -C` on that path. Do not compare, edit or commit anything.
       {{#input.worktree}}
-      This marketplace is a dedicated worktree created from origin/main for this sync. Require a Git worktree, a clean status, and HEAD equal to origin/main; fetch origin and do not switch branches. A worktree that is clean and at origin/main is `ok` even when its branch is not main.
+      This marketplace is a dedicated worktree created from origin/main for this sync. Require a Git worktree, a clean status, and HEAD equal to origin/main; fetch origin and do not switch branches. A worktree that is clean and behind origin/main with no commits of its own (`git rev-list --count origin/main..HEAD` is `0`) is fast-forwarded with `git merge --ff-only origin/main`, without a question, and then counts as ok. A worktree that is clean and at origin/main is `ok` even when its branch is not main.
       {{/input.worktree}}
       {{^input.worktree}}
       {{#answers.q-marketplace-main}}The user answered `{{answers.q-marketplace-main}}` to switching the checkout to main: when the answer is `switch` and the worktree is clean, run `git checkout main` first.{{/answers.q-marketplace-main}}{{^answers.q-marketplace-main}}The user has not approved a branch switch: when the checkout is not on main, do not switch; report the branch.{{/answers.q-marketplace-main}}

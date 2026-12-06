@@ -83,7 +83,13 @@ git branch --list "<branch-name>"
 git branch --list -r "origin/<branch-name>"
 ```
 
-- If a worktree for this branch already exists, report its path and stop. Ask whether to reuse it or pick a different name.
+- If a worktree for this branch already exists: fast-forward it to the fetched remote tip when it is clean and has no commits of its own, then reuse it.
+  ```powershell
+  git -C "<existing-worktree>" status --porcelain
+  git -C "<existing-worktree>" rev-list --count "origin/main..HEAD"
+  git -C "<existing-worktree>" merge --ff-only origin/main
+  ```
+  Reuse it only when the status is empty and the count is `0`; report `resumed: true` and continue with Step 8 for it. When the worktree is dirty or has commits of its own, report its path and stop; ask before reusing or creating a different one.
 - If a local branch with this name already exists but has no worktree, ask whether to use the existing branch or pick a new name.
 - If a remote branch `origin/<branch-name>` exists but no local branch exists, ask whether to track it or pick a new name.
 
