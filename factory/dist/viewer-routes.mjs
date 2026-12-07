@@ -21708,6 +21708,63 @@ var listMerge = async ({ state, args, nodeId }) => {
 		output: `${added} added, ${items.length} kept.`
 	};
 };
+/** A verdict value that counts as a pass; every other recorded verdict is a failure. */
+var PASS_VERDICTS = ["pass", "verified"];
+function verdictOf(key, value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+	const record = value;
+	if (typeof record.verdict !== "string") return null;
+	return {
+		key,
+		verdict: record.verdict.trim().toLowerCase(),
+		detail: typeof record.detail === "string" ? record.detail.trim() : ""
+	};
+}
+/**
+* Reads the `verdict` of every parsed result under `with.over` and reports whether all of them passed.
+* `over` may name one parsed line (`{phase, verdict, detail}`), a list of them, or the per-agent map of a
+* multi-agent step. A missing or empty set is never a pass: no evidence means NOT VERIFIED. Each visit
+* counts its own `attempt`, so a workflow can retry exactly once and then stop.
+*/
+var verdicts = async ({ state, args, nodeId }) => {
+	if (typeof args.over !== "string") throw new Error("with.over must be a state path");
+	const value = readState(state, args.over);
+	const entries = [];
+	if (Array.isArray(value)) value.forEach((item, index) => {
+		const entry = verdictOf(String(index), item);
+		if (entry) entries.push(entry);
+	});
+	else if (value !== null && typeof value === "object") {
+		const single = verdictOf(args.over, value);
+		if (single) entries.push(single);
+		else for (const [key, item] of Object.entries(value)) {
+			const entry = verdictOf(key, item);
+			if (entry) entries.push(entry);
+		}
+	}
+	const pass = Array.isArray(args.pass) ? args.pass.map((item) => String(item).trim().toLowerCase()) : PASS_VERDICTS;
+	const attempt = ((nodeId ? state[nodeId] : void 0)?.attempt ?? 0) + 1;
+	const failures = entries.filter((entry) => !pass.includes(entry.verdict));
+	const all = entries.length > 0 && failures.length === 0;
+	const summary = entries.length === 0 ? "no verdict was recorded" : failures.length === 0 ? `${entries.length} verdict(s) passed` : failures.map((failure) => `${failure.key}: ${failure.verdict}${failure.detail ? ` (${failure.detail})` : ""}`).join("; ");
+	return {
+		state: {
+			attempt,
+			total: entries.length,
+			passed: entries.length - failures.length,
+			failed: failures.length,
+			all,
+			failures,
+			summary
+		},
+		metrics: {
+			attempt,
+			total: entries.length,
+			failed: failures.length
+		},
+		output: all ? `All ${entries.length} verdict(s) passed.` : `Not verified on attempt ${attempt}: ${summary}.`
+	};
+};
 /** Counts consecutive visits on which `when` holds; a visit where it does not hold resets the count, and the visit after the count reached `limit` starts again from zero. */
 var streak = async ({ state, args, nodeId }) => {
 	if (typeof args.when !== "string") throw new Error("with.when must be a condition");
@@ -21777,7 +21834,8 @@ var OPERATIONS = {
 	"list.count": listCount,
 	"list.pick": listPick,
 	"list.merge": listMerge,
-	"builtin.streak": streak
+	"builtin.streak": streak,
+	"builtin.verdicts": verdicts
 };
 function operationNamed(name) {
 	return OPERATIONS[name];
@@ -22667,6 +22725,18 @@ function limitDirs(node, listed, dirs) {
 function workspace(run) {
 	return run.workspace ?? run.input?.project ?? run.input?.cwd ?? process.env.FACTORY_WORKSPACE ?? process.cwd();
 }
+/** Sets a slash path (`["pr", "merge"]`) in a read copy, copying each object it passes so the stored state stays untouched. */
+function assignPath(target, [head, ...rest], value) {
+	if (!head) return;
+	if (rest.length === 0) {
+		target[head] = value;
+		return;
+	}
+	const current = target[head];
+	const next = typeof current === "object" && current !== null ? { ...current } : {};
+	target[head] = next;
+	assignPath(next, rest, value);
+}
 function defaultConfig(kind, cli) {
 	const file = loadFactoryConfig();
 	const tiers = { ...kind === "fake" ? FAKE_TIER_MODELS : tierModels(DEFAULT_TIER_MODELS) };
@@ -23104,9 +23174,32 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			agentName: agent.agentName ?? node.agent
 		}));
 	}
+	/** The state object a step of this scope writes: the root state, or the call's own key (`push-sync`). */
+	storedState(run, node) {
+		run.state ??= {};
+		if (!node.scope) return run.state;
+		if (!run.scopes?.[node.scope]) throw new Error(`node ${node.path} runs before its call ${node.scope} entered`);
+		return run.state[node.scope] ?? (run.state[node.scope] = {});
+	}
+	/**
+	* The state a step reads: its own scope, plus every call made inside that scope. A call keeps its state under its
+	* full path (`push-sync/pr`), so a step of the parent scope reads it by name (`state.pr.ask-pr.answer`).
+	*/
+	readState(run, node) {
+		const own = this.storedState(run, node);
+		const prefix = node.scope ? `${node.scope}/` : "";
+		const nested = Object.keys(run.state ?? {}).filter((key) => key !== node.scope && key.startsWith(prefix) && (node.scope ? key.length > prefix.length : key.includes("/")));
+		if (nested.length === 0) return own;
+		const merged = { ...own };
+		for (const key of nested.sort((left, right) => left.length - right.length)) assignPath(merged, key.slice(prefix.length).split("/"), this.readState(run, {
+			...node,
+			scope: key
+		}));
+		return merged;
+	}
 	view(run, node) {
 		if (!node.scope) return {
-			state: run.state ??= {},
+			state: this.readState(run, node),
 			input: run.input ?? {},
 			answers: run.answers,
 			prefix: "",
@@ -23116,9 +23209,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 		if (!scope) throw new Error(`node ${node.path} runs before its call ${node.scope} entered`);
 		const prefix = `${node.scope}#${scope.iteration}:`;
 		const answers = Object.fromEntries(Object.entries(run.answers).filter(([questionId]) => questionId.startsWith(prefix)).map(([questionId, answer]) => [questionId.slice(prefix.length), answer]));
-		run.state ??= {};
 		return {
-			state: run.state[node.scope] ?? (run.state[node.scope] = {}),
+			state: this.readState(run, node),
 			input: scope.input,
 			answers,
 			prefix,
@@ -23167,7 +23259,9 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			agent,
 			answer: (node.question && view.answers[node.question.id]) ?? "",
 			answers: view.answers,
-			steps: run.steps
+			steps: run.steps,
+			runId: run.runId,
+			home: homeDataDir()
 		});
 	}
 	dirs(run, node, agent) {
@@ -23186,7 +23280,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 	}
 	storeParsed(run, node, agentId, output) {
 		if (!node.parse) return;
-		const { state, key } = this.view(run, node);
+		const state = this.storedState(run, node);
+		const key = node.localId ?? node.id;
 		const previous = state[key];
 		state[key] = {
 			...typeof previous === "object" && previous !== null ? previous : {},
@@ -23384,7 +23479,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			});
 			return;
 		}
-		view.state[view.key] = { answer };
+		this.storedState(run, node)[view.key] = { answer };
 		this.event(run, "node_completed", {
 			node: node.path,
 			answer
@@ -23412,7 +23507,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			nodeId: view.key,
 			runId: run.runId
 		});
-		view.state[view.key] = result.state;
+		this.storedState(run, node)[view.key] = result.state;
 		if (result.workspace) this.moveWorkspace(run, node, result.workspace);
 		this.appendLedger(run, {
 			nodePath: node.path,
@@ -23458,7 +23553,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			run.nodeAgents[node.id] = selected;
 			if (node.freshResults) {
 				const view = this.view(run, node);
-				delete view.state[view.key];
+				delete this.storedState(run, node)[view.key];
 			}
 			this.event(run, "agents_selected", {
 				node: node.path,
@@ -23852,6 +23947,9 @@ var AGENT_MAX_TURNS = "40";
 var PROMPT_MAX_TURNS = "2";
 /** How much of a failing CLI's message or output an error keeps. */
 var ERROR_TEXT_CHARS = 300;
+/** How often an OpenCode run that exits 0 with no model step is started again, and how long the retry waits. */
+var EMPTY_RESULT_ATTEMPTS = 2;
+var EMPTY_RESULT_RETRY_MS = 1e3;
 var MODEL_NAME = /^[\w./:-]+$/;
 var CLAUDE_ISOLATION = [
 	"--setting-sources",
@@ -24086,70 +24184,91 @@ async function runOpencode(model, prompt, { agent: named, definition, cwd, confi
 		...agent ? ["--agent", agent] : []
 	];
 	const agentDir = configDir ?? (agent ? opencodeConfigDir(definition ?? agent, tools, dirs, limitDirs) : void 0);
-	const res = await spawnCli("opencode", args, prompt, {
-		cwd: cwd ?? cliWorkDir(),
-		env: {
-			...env,
-			...agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}
-		},
-		signal
-	}).finally(() => {
-		if (agentDir && !configDir) removeTempDir(agentDir);
-	});
-	const { events, malformedLines } = parseEvents(res.stdout);
-	const error = events.find((event) => event.type === "error");
-	const tokens = {
-		input: 0,
-		output: 0,
-		cacheRead: 0,
-		cacheWrite5m: 0,
-		cacheWrite1h: 0,
-		reasoning: 0
-	};
-	let steps = 0;
-	let harnessCostUsd = 0;
-	let text = "";
-	for (const event of events) {
-		const part = event.part ?? {};
-		if (part.type === "step-finish") {
-			steps += 1;
-			const stepTokens = part.tokens ?? {};
-			tokens.input += stepTokens.input ?? 0;
-			tokens.output += stepTokens.output ?? 0;
-			tokens.reasoning += stepTokens.reasoning ?? 0;
-			tokens.cacheRead += stepTokens.cache?.read ?? 0;
-			tokens.cacheWrite5m += stepTokens.cache?.write ?? 0;
-			harnessCostUsd += part.cost ?? 0;
-		}
-		if (part.type === "text") text = part.text ?? text;
-	}
-	const dropped = malformedLines > 0 ? { malformedLines } : {};
-	if (error || steps === 0) {
-		const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-300)}`;
-		return {
-			ok: false,
-			error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason,
-			durationMs: res.durationMs,
-			timedOut: res.timedOut,
-			...dropped
+	/**
+	* One CLI run. An OpenCode run sometimes ends with exit 0 and no event at all, e.g. when the provider answers with
+	* nothing; that run is retried once, because it says nothing about the prompt or the agent.
+	*/
+	const attempt = async () => {
+		const res = await spawnCli("opencode", args, prompt, {
+			cwd: cwd ?? cliWorkDir(),
+			env: {
+				...env,
+				...agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}
+			},
+			signal
+		});
+		const { events, malformedLines } = parseEvents(res.stdout);
+		const error = events.find((event) => event.type === "error");
+		const tokens = {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite5m: 0,
+			cacheWrite1h: 0,
+			reasoning: 0
 		};
-	}
-	const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;
-	return {
-		ok: true,
-		text,
-		turns: steps,
-		sessionId,
-		harnessCostUsd,
-		usageByModel: [{
-			model: id,
-			tokens,
-			cacheWriteTtlKnown: false,
-			harnessCostUsd
-		}],
-		durationMs: res.durationMs,
-		...dropped
+		let steps = 0;
+		let harnessCostUsd = 0;
+		let text = "";
+		for (const event of events) {
+			const part = event.part ?? {};
+			if (part.type === "step-finish") {
+				steps += 1;
+				const stepTokens = part.tokens ?? {};
+				tokens.input += stepTokens.input ?? 0;
+				tokens.output += stepTokens.output ?? 0;
+				tokens.reasoning += stepTokens.reasoning ?? 0;
+				tokens.cacheRead += stepTokens.cache?.read ?? 0;
+				tokens.cacheWrite5m += stepTokens.cache?.write ?? 0;
+				harnessCostUsd += part.cost ?? 0;
+			}
+			if (part.type === "text") text = part.text ?? text;
+		}
+		const dropped = malformedLines > 0 ? { malformedLines } : {};
+		/** OpenCode can end a run with `step-start` and `text` but no `step-finish`; the answer is still the answer. */
+		const answered = steps > 0 || text !== "";
+		if (error || !answered) {
+			const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-300)}`;
+			return {
+				retriable: !error && !answered && events.length === 0 && res.code === 0 && !res.timedOut && !res.aborted && !signal?.aborted,
+				result: {
+					ok: false,
+					error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason,
+					durationMs: res.durationMs,
+					timedOut: res.timedOut,
+					...dropped
+				}
+			};
+		}
+		const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;
+		return {
+			retriable: false,
+			result: {
+				ok: true,
+				text,
+				turns: steps,
+				sessionId,
+				harnessCostUsd,
+				usageByModel: [{
+					model: id,
+					tokens,
+					cacheWriteTtlKnown: false,
+					harnessCostUsd
+				}],
+				durationMs: res.durationMs,
+				...dropped
+			}
+		};
 	};
+	try {
+		for (let count = 1;; count += 1) {
+			const { result, retriable } = await attempt();
+			if (!retriable || count >= EMPTY_RESULT_ATTEMPTS) return result;
+			await new Promise((resolve) => setTimeout(resolve, EMPTY_RESULT_RETRY_MS));
+		}
+	} finally {
+		if (agentDir && !configDir) removeTempDir(agentDir);
+	}
 }
 function cliExecutor(cli) {
 	if (cli === "claude") return ({ model, prompt, ...options }) => runClaude(model, prompt, options);
@@ -24948,6 +25067,19 @@ var OPERATION_CONTRACTS = {
 		enabled: boolean(),
 		required: boolean()
 	}),
+	"builtin.verdicts": object({
+		attempt: number(),
+		total: number(),
+		passed: number(),
+		failed: number(),
+		all: boolean(),
+		failures: array(object({
+			key: string(),
+			verdict: string(),
+			detail: string()
+		})),
+		summary: string()
+	}),
 	"list.count": object({
 		counts: array(object({
 			value: string(),
@@ -25252,6 +25384,7 @@ var MAX_INPUT_ITEMS = 50;
 var INPUT_PATH_KEYS = [
 	"project",
 	"marketplace",
+	"factory",
 	"target",
 	"olko",
 	"user",
@@ -25265,12 +25398,14 @@ var RUN_INPUT_KEYS = /* @__PURE__ */ new Set([
 	"criteria",
 	"project",
 	"marketplace",
+	"factory",
 	"artifacts",
 	"target",
 	"targetName",
 	"olko",
 	"user",
 	"stateDir",
+	"publishState",
 	"switches",
 	"idea",
 	"route",
@@ -25286,11 +25421,13 @@ var RUN_INPUT_TEXT_KEYS = /* @__PURE__ */ new Set([
 	"criteria",
 	"project",
 	"marketplace",
+	"factory",
 	"target",
 	"targetName",
 	"olko",
 	"user",
 	"stateDir",
+	"publishState",
 	"idea",
 	"featureId",
 	"base",
@@ -25343,6 +25480,7 @@ function normalisedInput(input) {
 		if (typeof value === "string") result[key] = longPath(value);
 	}
 	if (typeof result.stateDir === "string") result.stateDir = path.resolve(result.stateDir);
+	if (typeof result.publishState === "string") result.publishState = path.resolve(result.publishState);
 	return result;
 }
 /** The run input of the page: only the fields `factory_start` takes, each with its type, and without the empty ones. */

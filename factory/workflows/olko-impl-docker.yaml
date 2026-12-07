@@ -1,6 +1,6 @@
 name: olko-impl-docker
-version: 0.2.0
-description: "Steps 6-7: the Docker rebuild runs only in an isolated Compose project of the worktree, with proof that the main project stayed untouched; runtime evidence is collected there and recorded in the journal and the Feature tracker. No errors without positive execution evidence is NOT VERIFIED."
+version: 0.3.0
+description: "Steps 6-7: the Docker rebuild runs only in an isolated Compose project of the worktree, with proof that the main project stayed untouched; runtime evidence is collected there and recorded in the journal and the Feature tracker. Step 7 is a deterministic gate: a first NOT VERIFIED runtime is retried exactly once, and a second one tears the isolated project down and stops the run with an alarm to the owner; a failed Docker step stops the run the same way. No errors without positive execution evidence is NOT VERIFIED."
 source: "agents/opencode/olko-implementation-orchestrator.md (steps 6-7) and skills/*/olko-worktree-compose-isolation"
 roles:
   publisher: medium
@@ -19,17 +19,23 @@ nodes:
       Only delivery check 2 (Docker rebuild and restart) for the worktree {{state.worktree.worktree.path}}, Task {{state.task.task.taskName}}, Feature {{state.task.task.featureId}}, plan {{state.task.task.taskFile}}. Follow olko-worktree-compose-isolation: an isolated Compose project only, never the main project. Do not commit, push or open a PR.
       End with one line, the verdict in lowercase: `docker | <pass|fail|blocked> | <isolated project name, services, and the proof the main project stayed untouched>`
   - id: runtime
-    description: "The stack implementers collect positive runtime evidence (logs, traces, database) from the isolated project, read only."
+    description: "The stack implementers collect positive runtime evidence (logs, traces, database) from the isolated project, read only. A first NOT VERIFIED verdict is retried once; a second one stops the run with an alarm."
     kind: llm
     role: implementer
     agentsFrom: state.stacks.stacks.implementers
     tools: [read, bash]
+    maxVisits: 2
     parse: { line: [check, verdict, detail] }
     prompt: |
       Read only: collect runtime evidence for Task {{state.task.task.taskName}} from the isolated Compose project of this worktree that the Docker step just started ({{state.docker-rebuild.docker-rebuild.detail}}), never from the main stack. Use the verification contract of {{state.task.task.taskFile}} and {{state.task.task.featurePlan}}: expected log or trace signature, scan window, errors, warnings, exceptions and timeouts. No errors without positive execution evidence is NOT VERIFIED.
       End with one line, the verdict in lowercase: `runtime | <verified|not-verified> | <environment, time, signature found, errors>`
+  - id: runtime-gate
+    description: "Deterministic runtime gate: reads every stack verdict from the runtime step. One failed attempt retries the runtime step exactly once; the second failure is final and the run stops with an alarm. The gate, not any agent's own verdict line, decides whether runtime was verified."
+    kind: script
+    op: builtin.verdicts
+    with: { over: "runtime" }
   - id: docker-check
-    description: "The implementation orchestrator records the Docker and runtime evidence in the journal and the Feature tracker and decides VERIFIED or NOT VERIFIED."
+    description: "The implementation orchestrator records the Docker and runtime evidence in the journal and the Feature tracker. The deterministic runtime gate is authoritative: an agent can add detail but can never turn NOT VERIFIED into VERIFIED."
     kind: llm
     role: orchestrator
     agent: olko-implementation-orchestrator
@@ -42,7 +48,8 @@ nodes:
       {{#each.state.runtime}}
       runtime {{key}}: {{value.verdict}} | {{value.detail}}
       {{/each.state.runtime}}
-      VERIFIED only when the Docker step passed in the isolated project and every stack has positive runtime evidence; no errors without positive execution evidence is NOT VERIFIED.
+      Deterministic runtime gate: all={{state.runtime-gate.all}}, attempt={{state.runtime-gate.attempt}}, failures={{state.runtime-gate.summary}}. The gate is authoritative: when it says all=false, runtime is NOT VERIFIED and you must record NOT VERIFIED, whatever any agent line claims.
+      VERIFIED only when the Docker step passed in the isolated project and the deterministic gate says all=true; no errors without positive execution evidence is NOT VERIFIED.
       End with one line, the verdict in lowercase: `runtime | <verified|not-verified> | <summary>`
   - id: teardown
     description: "Tears down only the isolated Compose project."
@@ -53,14 +60,24 @@ nodes:
     parse: text
     prompt: |
       Tear down only the isolated Compose project of the worktree {{state.worktree.worktree.path}} that you started for Task {{state.task.task.taskName}} ({{state.docker-rebuild.docker-rebuild.detail}}). Never touch the main project. Report the command and result.
-  - id: stop-runtime
-    description: "Stops: runtime is not verified."
+  - id: alarm-runtime
+    description: "ALARM after the single retry also failed, or the Docker step itself failed: the Docker/runtime verification cannot be achieved. The run is stopped and nothing further runs; the owner must be told now, not at the end of the lifecycle."
+    kind: interrupt
+    question:
+      id: q-impl-runtime-alarm
+      text: "ALARM: THE DOCKER/RUNTIME VERIFICATION (STEP 7) OF THIS TASK CANNOT BE ACHIEVED.\n\nRuntime on attempt {{state.runtime-gate.attempt}}: {{state.runtime-gate.summary}}. Docker step: {{state.docker-rebuild.docker-rebuild.verdict}} — {{state.docker-rebuild.docker-rebuild.detail}}. Recorded: {{state.docker-check.docker-check.verdict}}.\n\nThis is not a flaky step to skip. The workflow has stopped: no commit, no merge, no closure, no cleanup and no final report run. Fix the environment or the code, then start the Task again.\n\nAnswer stop to end the run."
+      allowed: [stop]
+  - id: stop-runtime-alarm
+    description: "Stops the run after the alarm: runtime stayed NOT VERIFIED through the first attempt and the single retry, or the Docker step failed, so the Task cannot be delivered."
     kind: script
     op: builtin.stop
-    with: { reason: "Implementation stopped: runtime verification failed: {{state.docker-check.docker-check.detail}}" }
+    with: { reason: "Implementation stopped: ALARM: Docker/runtime verification could not be achieved (runtime attempt {{state.runtime-gate.attempt}}: {{state.runtime-gate.summary}}; docker: {{state.docker-rebuild.docker-rebuild.verdict}} — {{state.docker-rebuild.docker-rebuild.detail}}; recorded: {{state.docker-check.docker-check.verdict}}). Nothing further ran: no commit, no merge, no closure, no cleanup." }
 edges:
   - { from: docker-rebuild, to: runtime }
-  - { from: runtime, to: docker-check }
+  - { from: runtime, to: runtime-gate }
+  - { from: runtime-gate, to: docker-check, when: 'runtime-gate.all == true || runtime-gate.attempt >= 2', description: "the deterministic gate passed, or the second failure is final: record the evidence and tear the isolated project down" }
+  - { from: runtime-gate, to: runtime, when: 'runtime-gate.all == false && runtime-gate.attempt == 1', description: "first NOT VERIFIED: retry the runtime step exactly once" }
   - { from: docker-check, to: teardown }
-  - { from: teardown, to: END, when: 'docker-check.docker-check.verdict == "verified"', description: "runtime VERIFIED" }
-  - { from: teardown, to: stop-runtime, description: "runtime NOT VERIFIED" }
+  - { from: teardown, to: END, when: 'runtime-gate.all == true && docker-rebuild.docker-rebuild.verdict == "pass"', description: "runtime VERIFIED by the deterministic gate and the Docker step passed" }
+  - { from: teardown, to: alarm-runtime, description: "runtime NOT VERIFIED after the single retry, or the Docker step failed: alarm the owner and stop; never continue" }
+  - { from: alarm-runtime, to: stop-runtime-alarm }

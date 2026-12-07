@@ -9360,12 +9360,14 @@ function createFactoryTools(factory, publicUrl, options = {}) {
 					criteria: string().max(MAX_TEXT_INPUT_CHARS).optional(),
 					project: string().min(1).optional(),
 					marketplace: string().min(1).optional(),
+					factory: string().min(1).optional(),
 					artifacts: array(string().regex(/^[a-z0-9-]+$/)).min(1).optional(),
 					target: string().min(1).optional(),
 					targetName: string().regex(/^[a-z0-9-]+$/).optional(),
 					olko: string().min(1).optional(),
 					user: string().min(1).optional(),
 					stateDir: string().min(1).optional(),
+					publishState: string().min(1).optional(),
 					switches: record(string().regex(/^[a-z][a-z0-9-]*$/), boolean()).optional(),
 					idea: string().max(MAX_TEXT_INPUT_CHARS).optional(),
 					route: _enum([
@@ -9387,10 +9389,12 @@ function createFactoryTools(factory, publicUrl, options = {}) {
 				...input,
 				project: input?.project && longPath(input.project),
 				marketplace: input?.marketplace && longPath(input.marketplace),
+				factory: input?.factory && longPath(input.factory),
 				target: input?.target && longPath(input.target),
 				olko: input?.olko && longPath(input.olko),
 				user: input?.user && longPath(input.user),
 				stateDir: input?.stateDir && path.resolve(input.stateDir),
+				publishState: input?.publishState && path.resolve(input.publishState),
 				workflowsDir: input?.workflowsDir && longPath(input.workflowsDir)
 			});
 			const { run, reused } = factory.start(goal, idempotencyKey, {

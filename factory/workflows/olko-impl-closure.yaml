@@ -1,6 +1,6 @@
 name: olko-impl-closure
-version: 0.3.0
-description: "Steps 11-13 after the merge, in this order: acceptance E2E of the merge commit in a disposable checkout (11), post-merge runtime in the main checkout (12), the Feature completion audit (12a) that records pending until every child Task is merged and reviewed, Feature plan files deleted only after your approval of the exact paths (12b), and last the cleanup (13): durable records first (13a), then the run moves out of the Task worktree to the main checkout (13b), and only then the disposable E2E checkout and the Task worktree are removed (13c)."
+version: 0.4.0
+description: "Steps 11-13 after the merge, in this order: acceptance E2E of the merge commit in a disposable checkout (11), post-merge runtime in the main checkout (12), the Feature completion audit (12a) that records pending until every child Task is merged and reviewed, Feature plan files deleted only after your approval of the exact paths (12b), and last the cleanup (13): durable records first (13a), then the run moves out of the Task worktree to the main checkout (13b), and only then the disposable E2E checkout and the Task worktree are removed (13c). Steps 11 and 12 are deterministic gates: a first failure is retried exactly once, and a second failure stops the run with an alarm to the owner instead of continuing."
 source: "skills/workflow/olko-implementation-closure/SKILL.md (steps 11, 12, 12a, 12b, 13a, 13b, 13c) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gate 13: post-merge E2E, runtime, Feature audit, plan-file question, then cleanup with the session relocated)"
 roles:
   publisher: medium
@@ -21,11 +21,12 @@ nodes:
       If it is required or not set: do not create a checkout, do not run any E2E and do not change any file. End with: `closure | required | postMergeE2E required, step 11 runs next`.
       If it is explicitly off: record the skip with its reason in the implementation journal of {{state.task.task.taskFile}} and in the Feature tracker {{state.task.task.tracker}}, run nothing else, and end with: `closure | off | skipped: postMergeE2E off, <reason>`.
   - id: post-merge-e2e
-    description: "Step 11: the acceptance E2E runner runs the acceptance E2E of the merge commit from merge-retain in a separate disposable checkout, with a unique Compose project and project-scoped data. Mandatory unless the decision switched it off. Runs before the worktree is removed."
+    description: "Step 11: the acceptance E2E runner runs the acceptance E2E of the merge commit from merge-retain in a separate disposable checkout, with a unique Compose project and project-scoped data. Mandatory unless the decision switched it off. Runs before the worktree is removed. A first FAIL or NOT VERIFIED verdict is retried once; a second one stops the run with an alarm."
     kind: llm
     role: runner
     agent: olko-e2e-acceptance-runner
     tools: [read, bash]
+    maxVisits: 2
     dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
     parse: { line: [phase, verdict, detail] }
     prompt: |
@@ -33,17 +34,30 @@ nodes:
       Create a separate disposable checkout at that merge SHA under the system temp directory. Never use the main checkout {{input.project}} or the Task worktree {{state.worktree.worktree.path}} for the run. Use a unique Compose project with project-scoped database and volumes; reject shared or externally named volumes and shared container names. Never mark tests skipped and never reuse a prior run. Do not change any file in the repository.
       PASS only if every criterion passes, raw and annotated screenshots are uploaded to the Task, and cleanup of the checkout, Compose project, database records, networks and volumes is verified. On FAIL or NOT VERIFIED, report the first actionable failure. Report PASS, FAIL or NOT VERIFIED per criterion. Do not remove the Task worktree and do not delete any plan or Feature file.
       End with one line, the verdict in lowercase: `closure | <pass|fail|not verified> | <first failing criterion or blocker>; checkout <absolute path>; compose project <name>; report dir <absolute path>; cleanup proof <what was removed and verified>`
-  - id: stop-post-merge-e2e
-    description: "Stops the closure: step 11 did not PASS and was not switched off. The worktree and plan are kept and step 12 does not run."
+  - id: post-merge-e2e-gate
+    description: "Deterministic post-merge E2E gate: reads the step 11 verdict. One failed attempt retries the E2E exactly once; the second failure is final and the run stops with an alarm. The gate, not the runner's own verdict line, decides whether step 11 passed."
+    kind: script
+    op: builtin.verdicts
+    with: { over: "post-merge-e2e.post-merge-e2e" }
+  - id: alarm-post-merge-e2e
+    description: "ALARM after the single E2E retry also failed: the post-merge acceptance E2E cannot be achieved. The closure is stopped and nothing further runs."
+    kind: interrupt
+    question:
+      id: q-impl-post-merge-e2e-alarm
+      text: "ALARM: THE POST-MERGE ACCEPTANCE E2E OF THIS TASK CANNOT BE ACHIEVED.\n\nThe first attempt and the single retry both failed or returned NOT VERIFIED for Task {{state.task.task.taskName}} (attempt {{state.post-merge-e2e-gate.attempt}}). Failures: {{state.post-merge-e2e-gate.summary}}.\n\nThis is not a flaky step to skip. The closure has stopped: step 12, the Feature audit, the plan-file question, cleanup and the final report do NOT run.\n\nAnswer stop to end the run."
+      allowed: [stop]
+  - id: stop-post-merge-e2e-alarm
+    description: "Stops the closure after the alarm: step 11 stayed failed through the first attempt and the single retry, so the Task cannot be closed."
     kind: script
     op: builtin.stop
-    with: { reason: "Implementation stopped: step 11 post-merge acceptance E2E not PASS: worktree and plan kept, step 12 and cleanup did not run" }
+    with: { reason: "Implementation stopped: ALARM: step 11 post-merge acceptance E2E could not be achieved after the first attempt and one retry (attempt {{state.post-merge-e2e-gate.attempt}}): {{state.post-merge-e2e-gate.summary}}. Step 12, the Feature audit, cleanup and the report did not run." }
   - id: post-merge
-    description: "Step 12: post-merge runtime in the main checkout, only after step 11 passed or was explicitly switched off. Records the merge SHA and the real Compose project evidence. The Feature completion audit (12a) runs after cleanup as a separate node."
+    description: "Step 12: post-merge runtime in the main checkout, only after step 11 passed or was explicitly switched off. Records the merge SHA and the real Compose project evidence. A first not-PASS verdict is retried once; a second one stops the closure with an alarm. The Feature completion audit (12a) runs next, before any cleanup."
     kind: llm
     role: reviewer
     skill: olko-implementation-closure
     tools: [read, edit, bash]
+    maxVisits: 2
     dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
     parse: { line: [phase, verdict, detail] }
     prompt: |
@@ -51,11 +65,23 @@ nodes:
       First journal in the implementation journal of {{state.task.task.taskFile}} that you will use the REAL main Compose project. Rebuild and verify the merged code with the real project name, containers and ports. Do not use the worktree override or port offset. Do not run acceptance scenarios against shared development data.
       Confirm that this is the project that received the merge, then record the merge SHA ({{state.merge-retain.merge-retain}}) and the evidence in the journal. Follow the verification contract of {{state.task.task.taskFile}}. Do not delete any file.
       End with one line, the verdict in lowercase: `closure | <pass|fail|not verified> | <step 12 result only; the step 12a audit is reported separately>`
-  - id: stop-post-merge
-    description: "Stops the closure: step 12 did not PASS. The worktree and plan are kept and cleanup does not run."
+  - id: post-merge-gate
+    description: "Deterministic step 12 gate: reads the post-merge runtime verdict. One not-PASS attempt retries it exactly once; the second failure is final and the run stops with an alarm. The gate, not the agent's own verdict line, decides whether step 12 passed."
+    kind: script
+    op: builtin.verdicts
+    with: { over: "post-merge.post-merge" }
+  - id: alarm-post-merge
+    description: "ALARM after the single step 12 retry also failed: the post-merge runtime verification cannot be achieved. The closure is stopped and nothing further runs."
+    kind: interrupt
+    question:
+      id: q-impl-post-merge-runtime-alarm
+      text: "ALARM: THE POST-MERGE RUNTIME VERIFICATION OF THIS TASK CANNOT BE ACHIEVED.\n\nThe first attempt and the single retry both returned not-PASS for Task {{state.task.task.taskName}} (attempt {{state.post-merge-gate.attempt}}). Failures: {{state.post-merge-gate.summary}}.\n\nThis is not a flaky step to skip. The closure has stopped: the Feature audit (12a), the plan-file question (12b), cleanup (13) and the final report do NOT run; the worktree and plan stay in place.\n\nAnswer stop to end the run."
+      allowed: [stop]
+  - id: stop-post-merge-alarm
+    description: "Stops the closure after the alarm: step 12 stayed not-PASS through the first attempt and the single retry, so the Task cannot be closed."
     kind: script
     op: builtin.stop
-    with: { reason: "Implementation stopped: step 12 post-merge runtime not PASS: worktree and plan kept, cleanup did not run" }
+    with: { reason: "Implementation stopped: ALARM: step 12 post-merge runtime could not be achieved after the first attempt and one retry (attempt {{state.post-merge-gate.attempt}}): {{state.post-merge-gate.summary}}. The Feature audit, cleanup and the report did not run; worktree and plan kept." }
   - id: feature-audit
     description: "Step 12a: after step 12 passed and before any cleanup, the Feature completion audit. If any child Task is still open, blocked, without evidence or failed, it records FEATURE_AUDIT_PENDING with the missing items and reports pending. Only when every child Task is merged and reviewed it audits the whole Feature and reports pass, fail or pending. Never claims Feature completion without its PASS."
     kind: llm
@@ -172,10 +198,16 @@ nodes:
 edges:
   - { from: e2e-decision, to: post-merge, when: 'e2e-decision.e2e-decision.verdict == "off"', description: "postMergeE2E explicitly off: step 11 is skipped and recorded, step 12 runs" }
   - { from: e2e-decision, to: post-merge-e2e, description: "postMergeE2E required (default): the acceptance E2E runner runs step 11" }
-  - { from: post-merge-e2e, to: post-merge, when: 'post-merge-e2e.post-merge-e2e.verdict == "pass"', description: "step 11 PASS: step 12 runs" }
-  - { from: post-merge-e2e, to: stop-post-merge-e2e, description: "step 11 FAIL or NOT VERIFIED: the run stops with the worktree and plan kept" }
-  - { from: post-merge, to: stop-post-merge, when: 'post-merge.post-merge.verdict != "pass"', description: "step 12 not PASS: the run stops with the worktree and plan kept" }
-  - { from: post-merge, to: feature-audit, description: "step 12 PASS: the Feature completion audit runs before any cleanup" }
+  - { from: post-merge-e2e, to: post-merge-e2e-gate }
+  - { from: post-merge-e2e-gate, to: post-merge, when: 'post-merge-e2e-gate.all == true', description: "step 11 PASS by the deterministic gate: step 12 runs" }
+  - { from: post-merge-e2e-gate, to: post-merge-e2e, when: 'post-merge-e2e-gate.all == false && post-merge-e2e-gate.attempt == 1', description: "first step 11 FAIL or NOT VERIFIED: retry the acceptance E2E exactly once" }
+  - { from: post-merge-e2e-gate, to: alarm-post-merge-e2e, when: 'post-merge-e2e-gate.all == false && post-merge-e2e-gate.attempt >= 2', description: "step 11 failed again after the single retry: alarm the owner and stop; never continue to step 12" }
+  - { from: alarm-post-merge-e2e, to: stop-post-merge-e2e-alarm }
+  - { from: post-merge, to: post-merge-gate }
+  - { from: post-merge-gate, to: feature-audit, when: 'post-merge-gate.all == true', description: "step 12 PASS by the deterministic gate: the Feature completion audit runs before any cleanup" }
+  - { from: post-merge-gate, to: post-merge, when: 'post-merge-gate.all == false && post-merge-gate.attempt == 1', description: "first step 12 not-PASS: retry the post-merge runtime exactly once" }
+  - { from: post-merge-gate, to: alarm-post-merge, when: 'post-merge-gate.all == false && post-merge-gate.attempt >= 2', description: "step 12 failed again after the single retry: alarm the owner and stop; never run 12a, 12b, cleanup or the report" }
+  - { from: alarm-post-merge, to: stop-post-merge-alarm }
   - { from: feature-audit, to: ask-cleanup, when: 'feature-audit.feature-audit.verdict == "pass"', description: "Feature audit PASS: you are asked about deleting the Feature plan files" }
   - { from: feature-audit, to: corrective-task, when: 'feature-audit.feature-audit.verdict == "fail"', description: "Feature audit FAIL: a corrective Task is created through the backlog workflow" }
   - { from: feature-audit, to: finalize, when: 'feature-audit.feature-audit.verdict == "pending"', description: "audit pending (not the last Task, or child Tasks open, blocked or without evidence; recorded as FEATURE_AUDIT_PENDING): 12a is closed as pending, 12b does not apply, cleanup follows" }
