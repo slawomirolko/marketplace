@@ -4,6 +4,15 @@ import { z } from "zod";
 
 export const OPERATION_CONTRACTS: Record<string, z.ZodType> = {
   "builtin.gate": z.object({ enabled: z.boolean(), required: z.boolean() }),
+  "builtin.verdicts": z.object({
+    attempt: z.number(),
+    total: z.number(),
+    passed: z.number(),
+    failed: z.number(),
+    all: z.boolean(),
+    failures: z.array(z.object({ key: z.string(), verdict: z.string(), detail: z.string() })),
+    summary: z.string(),
+  }),
   "list.count": z.object({ counts: z.array(z.object({ value: z.string(), count: z.number() })), total: z.number() }),
 };
 

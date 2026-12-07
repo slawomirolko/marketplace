@@ -93,9 +93,9 @@
     }
   },
   "olko-impl-closure": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "d56d7390c4e94a197950abc2e15d2374f4fbf04b",
     "files": {
-      "skills/workflow/olko-implementation-closure/SKILL.md": "786e118ae03302ce",
+      "skills/workflow/olko-implementation-closure/SKILL.md": "d2f5b0610ba6a2e2",
       "skills/workflow/olko-task-implementation-workflow/SKILL.md": "51db28b15f88403f"
     }
   },

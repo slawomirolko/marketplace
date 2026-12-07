@@ -1,6 +1,6 @@
 name: olko-impl-verify
-version: 0.3.0
-description: "Steps 4-7: style and affected tests until they pass, then the acceptance E2E recheck (step 5a), then the Docker rebuild in an isolated Compose project with runtime evidence (behind switches.docker)."
+version: 0.4.0
+description: "Steps 4-7: style and affected tests until they pass, then the acceptance E2E recheck (step 5a), then the Docker rebuild in an isolated Compose project with runtime evidence (behind switches.docker). Step 5a is a deterministic gate: a first FAIL or NOT VERIFIED is retried exactly once, and a second one stops the run with an alarm to the owner."
 source: "agents/opencode/olko-implementation-orchestrator.md and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 6-7: style, affected tests, E2E implementation recheck, isolated rebuild and runtime evidence; WORKTREE COMPOSE ISOLATION)"
 entry: checks
 roles:
@@ -12,22 +12,35 @@ nodes:
     workflow: olko-impl-checks
     input: { plan: "{{state.task.task.taskFile}}", featureDir: "{{state.task.task.featureDir}}", base: "{{state.worktree.worktree.base}}" }
   - id: e2e-recheck
-    description: "Step 5a: the acceptance E2E runner runs the implementation phase of the same manifest; every criterion must pass and is compared with the baseline report. Never skipped for missing tools, credentials, screenshots or cleanup."
+    description: "Step 5a: the acceptance E2E runner runs the implementation phase of the same manifest; every criterion must pass and is compared with the baseline report. Never skipped for missing tools, credentials, screenshots or cleanup. A first FAIL or NOT VERIFIED verdict is retried once; a second one stops the run with an alarm."
     kind: llm
     role: runner
     agent: olko-e2e-acceptance-runner
     tools: [read, bash]
+    maxVisits: 2
     dirs: ["{{state.task.task.featureDir}}"]
     parse: { line: [phase, verdict, detail] }
     prompt: |
       Phase implementation for Task {{state.task.task.taskName}}, from the same manifest as the baseline: the Task manifest <e2eManifestDir>/<Task ID>.acceptance.json (e2eManifestDir from the project adapter, default {{state.task.task.featureDir}}/e2e); manifests live under plans/, never under tests/e2e. Pass every exact current Task acceptance criterion ID, read from the tracker; a missing or extra mapping blocks. Run only in the isolated worktree project of {{state.worktree.worktree.path}}, never the main stack or the shared database. Do not change any file.
       Report PASS, FAIL or NOT VERIFIED per criterion, compare each with the baseline result, and give the cleanup proof and the first actionable failure.
       End with one line, the verdict in lowercase: `implementation | <pass|fail|not verified> | <first failing criterion or blocker, cleanup proof>`
-  - id: stop-e2e-recheck
-    description: "Stops before Docker: a criterion did not pass in the acceptance E2E recheck."
+  - id: e2e-gate
+    description: "Deterministic step 5a gate: reads the acceptance E2E verdict. One failed attempt retries the E2E exactly once; the second failure is final and the run stops with an alarm. The gate, not the runner's own verdict line, decides whether step 5a passed."
+    kind: script
+    op: builtin.verdicts
+    with: { over: "e2e-recheck.e2e-recheck" }
+  - id: alarm-e2e
+    description: "ALARM after the single step 5a retry also failed: the acceptance E2E recheck cannot be achieved. The run is stopped before the Docker step and nothing further runs."
+    kind: interrupt
+    question:
+      id: q-impl-e2e-alarm
+      text: "ALARM: THE ACCEPTANCE E2E RECHECK OF THIS TASK CANNOT BE ACHIEVED.\n\nThe first attempt and the single retry both failed or returned NOT VERIFIED for Task {{state.task.task.taskName}} (attempt {{state.e2e-gate.attempt}}). Failures: {{state.e2e-gate.summary}}.\n\nThis is not a flaky step to skip. The workflow has stopped: the Docker rebuild, the human gates, delivery, merge and closure do NOT run.\n\nAnswer stop to end the run."
+      allowed: [stop]
+  - id: stop-e2e-alarm
+    description: "Stops before the Docker step after the alarm: step 5a stayed failed through the first attempt and the single retry."
     kind: script
     op: builtin.stop
-    with: { reason: "Implementation stopped: acceptance E2E recheck {{state.e2e-recheck.e2e-recheck.verdict}}: {{state.e2e-recheck.e2e-recheck.detail}}" }
+    with: { reason: "Implementation stopped: ALARM: acceptance E2E recheck could not be achieved after the first attempt and one retry (attempt {{state.e2e-gate.attempt}}): {{state.e2e-gate.summary}}. Nothing further ran." }
   - id: docker
     description: "Rebuilds in an isolated Compose project, collects runtime evidence and tears it down; skipped when switches.docker is off."
     kind: subgraph
@@ -35,6 +48,9 @@ nodes:
     enabledWhen: "switches.docker == true"
 edges:
   - { from: checks, to: e2e-recheck }
-  - { from: e2e-recheck, to: stop-e2e-recheck, when: 'e2e-recheck.e2e-recheck.verdict != "pass"', description: "a criterion is FAIL or NOT VERIFIED: the run stops" }
-  - { from: e2e-recheck, to: docker, description: "every criterion passed: Docker rebuild follows" }
+  - { from: e2e-recheck, to: e2e-gate }
+  - { from: e2e-gate, to: docker, when: 'e2e-gate.all == true', description: "every criterion passed by the deterministic gate: Docker rebuild follows" }
+  - { from: e2e-gate, to: e2e-recheck, when: 'e2e-gate.all == false && e2e-gate.attempt == 1', description: "first FAIL or NOT VERIFIED: retry the acceptance E2E exactly once" }
+  - { from: e2e-gate, to: alarm-e2e, when: 'e2e-gate.all == false && e2e-gate.attempt >= 2', description: "step 5a failed again after the single retry: alarm the owner and stop; never run the Docker step" }
+  - { from: alarm-e2e, to: stop-e2e-alarm }
   - { from: docker, to: END }

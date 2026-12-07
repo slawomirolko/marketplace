@@ -123,6 +123,56 @@ const listMerge: Operation = async ({ state, args, nodeId }) => {
   return { state: { items, count: items.length, added }, metrics: { count: items.length, added }, output: `${added} added, ${items.length} kept.` };
 };
 
+/** A verdict value that counts as a pass; every other recorded verdict is a failure. */
+const PASS_VERDICTS = ["pass", "verified"];
+
+function verdictOf(key: string, value: unknown): { key: string; verdict: string; detail: string } | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.verdict !== "string") return null;
+  return { key, verdict: record.verdict.trim().toLowerCase(), detail: typeof record.detail === "string" ? record.detail.trim() : "" };
+}
+
+/**
+ * Reads the `verdict` of every parsed result under `with.over` and reports whether all of them passed.
+ * `over` may name one parsed line (`{phase, verdict, detail}`), a list of them, or the per-agent map of a
+ * multi-agent step. A missing or empty set is never a pass: no evidence means NOT VERIFIED. Each visit
+ * counts its own `attempt`, so a workflow can retry exactly once and then stop.
+ */
+const verdicts: Operation = async ({ state, args, nodeId }) => {
+  if (typeof args.over !== "string") throw new Error("with.over must be a state path");
+  const value = readState(state, args.over);
+  const entries: { key: string; verdict: string; detail: string }[] = [];
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      const entry = verdictOf(String(index), item);
+      if (entry) entries.push(entry);
+    });
+  } else if (value !== null && typeof value === "object") {
+    const single = verdictOf(args.over, value);
+    if (single) entries.push(single);
+    else for (const [key, item] of Object.entries(value)) {
+      const entry = verdictOf(key, item);
+      if (entry) entries.push(entry);
+    }
+  }
+  const pass = Array.isArray(args.pass) ? args.pass.map((item) => String(item).trim().toLowerCase()) : PASS_VERDICTS;
+  const previous = nodeId ? (state[nodeId] as { attempt?: number } | undefined) : undefined;
+  const attempt = (previous?.attempt ?? 0) + 1;
+  const failures = entries.filter((entry) => !pass.includes(entry.verdict));
+  const all = entries.length > 0 && failures.length === 0;
+  const summary = entries.length === 0
+    ? "no verdict was recorded"
+    : failures.length === 0
+      ? `${entries.length} verdict(s) passed`
+      : failures.map((failure) => `${failure.key}: ${failure.verdict}${failure.detail ? ` (${failure.detail})` : ""}`).join("; ");
+  return {
+    state: { attempt, total: entries.length, passed: entries.length - failures.length, failed: failures.length, all, failures, summary },
+    metrics: { attempt, total: entries.length, failed: failures.length },
+    output: all ? `All ${entries.length} verdict(s) passed.` : `Not verified on attempt ${attempt}: ${summary}.`,
+  };
+};
+
 /** Counts consecutive visits on which `when` holds; a visit where it does not hold resets the count, and the visit after the count reached `limit` starts again from zero. */
 const streak: Operation = async ({ state, args, nodeId }) => {
   if (typeof args.when !== "string") throw new Error("with.when must be a condition");
@@ -161,6 +211,7 @@ export const OPERATIONS: Record<string, Operation> = {
   "list.pick": listPick,
   "list.merge": listMerge,
   "builtin.streak": streak,
+  "builtin.verdicts": verdicts,
 };
 
 export function operationNamed(name: string): Operation | undefined {

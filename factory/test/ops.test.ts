@@ -82,6 +82,49 @@ test("builtin.streak counts consecutive hits, resets on a miss and starts again 
   assert.deepEqual(await run("pass", one), { count: 0, reached: false });
 });
 
+const verdicts = operationNamed("builtin.verdicts")!;
+
+interface VerdictState {
+  attempt: number;
+  total: number;
+  passed: number;
+  failed: number;
+  all: boolean;
+  failures: { key: string; verdict: string; detail: string }[];
+  summary: string;
+}
+
+async function invoke(state: Record<string, unknown>, args: Record<string, unknown> = { over: "step.step" }): Promise<VerdictState> {
+  return (await verdicts({ state, args, nodeId: "gate" } as any)).state as VerdictState;
+}
+
+test("builtin.verdicts passes only when every recorded verdict is a pass", async () => {
+  const one = await invoke({ step: { step: { phase: "closure", verdict: "pass", detail: "" } } });
+  assert.deepEqual(one, { attempt: 1, total: 1, passed: 1, failed: 0, all: true, failures: [], summary: "1 verdict(s) passed" });
+
+  const map = await invoke({ runtime: { runtime: { dotnet: { check: "runtime", verdict: "verified" }, python: { check: "runtime", verdict: "Not Verified", detail: "no tick after ten minutes" } } } }, { over: "runtime.runtime" });
+  assert.equal(map.all, false);
+  assert.equal(map.failed, 1);
+  assert.deepEqual(map.failures, [{ key: "python", verdict: "not verified", detail: "no tick after ten minutes" }]);
+  assert.equal(map.summary, "python: not verified (no tick after ten minutes)");
+});
+
+test("builtin.verdicts never passes without evidence and counts its own attempts", async () => {
+  const empty = await invoke({}, { over: "missing.gate" });
+  assert.deepEqual(empty, { attempt: 1, total: 0, passed: 0, failed: 0, all: false, failures: [], summary: "no verdict was recorded" });
+
+  const first = await invoke({ gate: { attempt: 1 }, step: { step: { verdict: "fail" } } });
+  assert.equal(first.attempt, 2);
+  const custom = await invoke({ step: { step: { verdict: "FAIL" } } }, { over: "step.step", pass: ["fail"] });
+  assert.equal(custom.all, true, "a custom pass list is compared case-insensitively");
+});
+
+test("builtin.verdicts reads a list of parsed lines", async () => {
+  const result = await invoke({ steps: [{ verdict: "pass" }, { verdict: "not verified" }] }, { over: "steps" });
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.failures, [{ key: "1", verdict: "not verified", detail: "" }]);
+});
+
 const exec = operationNamed("builtin.exec")!;
 
 function recordingExec() {
