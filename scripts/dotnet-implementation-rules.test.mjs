@@ -74,6 +74,41 @@ test("allows only the three AAA markers in a test file", () => {
   );
 });
 
+test("allows one combined AAA marker for a body without an arrangement", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void All__defines_the_three_states()",
+    "    {",
+    "        // Arrange & Act & Assert",
+    "        Service.All.Count.ShouldBe(3);",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(
+    validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true }),
+    [],
+  );
+});
+
+test("flags a combined AAA marker whose tokens are reordered", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void All__defines_the_three_states()",
+    "    {",
+    "        // Act & Arrange & Assert",
+    "        Service.All.Count.ShouldBe(3);",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].rule, "comment");
+});
+
 test("flags any other comment in a test file", () => {
   const source = ["public sealed class ServiceTests", "{", "    // helper", "}"].join(
     "\n",
