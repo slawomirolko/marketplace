@@ -76,7 +76,7 @@ HARD RULE — ONE TYPE PER FILE, NO NESTED TYPES (owner directive):
 - ✅ A result record returned by an interface (`<Name>RunResult`, `<Name>TickResult`) lives in its own file; an interface file declares ONLY the interface.
 
 HARD RULE — ZERO COMMENTS, INCLUDING XML DOCS (owner directive, strict):
-- ❌ NEVER write a comment in C#: no `//` line, no inline trailing comment, no `///` XML doc, no `<summary>`/`<remarks>`/`<param>`, no `#region`. Not on a new file, not on a changed file, not on a public API. The ONLY exception is the three test-body markers `// Arrange`, `// Act`, `// Assert`, and each must be on its own line.
+- ❌ NEVER write a comment in C#: no `//` line, no inline trailing comment, no `///` XML doc, no `<summary>`/`<remarks>`/`<param>`, no `#region`. Not on a new file, not on a changed file, not on a public API. The ONLY exception is the test-body AAA markers `// Arrange`, `// Act`, `// Assert`: each on its own line, or one line joining ADJACENT markers with `&` when a section is empty (`// Arrange & Act`, `// Act & Assert`, `// Arrange & Act & Assert`); a non-adjacent or reordered join (`// Arrange & Assert`, `// Act & Arrange`) is still a violation.
 - ✅ Delete every existing comment in a file you touch; a plan/deviation id, acceptance criterion, PR number, or "why" note in a comment is a defect.
 - ✅ Express intent through type and member names, validation messages, and tests. Never silence a missing-parameter-doc compiler warning by adding docs — the project disables that warning instead.
 

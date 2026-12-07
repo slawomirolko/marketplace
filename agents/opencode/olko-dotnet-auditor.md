@@ -52,7 +52,7 @@ STRUCTURAL AND TEST-STYLE FINDINGS — ALWAYS REPORT (owner directive):
 - ❌ NEVER flag `IDE0007` or `IDE0008` either way.
 
 COMMENTS ARE RARE — FLAG NEW/UNNECESSARY ONES:
-- ✅ Under the owner directive a changed C# file carries ZERO comments: no `//` line, no inline trailing comment, no `///` XML doc, no `<summary>`/`<remarks>`/`<param>`, no `#region`. Flag EVERY comment in a changed C# file for removal. The three test-body markers `// Arrange`, `// Act`, `// Assert` are the only allowed comments and are never findings.
+- ✅ Under the owner directive a changed C# file carries ZERO comments: no `//` line, no inline trailing comment, no `///` XML doc, no `<summary>`/`<remarks>`/`<param>`, no `#region`. Flag EVERY comment in a changed C# file for removal. The test-body AAA markers are the only allowed comments and are never findings: `// Arrange`, `// Act`, `// Assert`, and one line joining ADJACENT markers with `&` (`// Arrange & Act`, `// Act & Assert`, `// Arrange & Act & Assert`). A non-adjacent or reordered join (`// Arrange & Assert`, `// Act & Arrange`) is a comment finding.
 - ✅ Report each flagged comment as a finding with its file and line.
 
 STRUCTURE FINDINGS — ALWAYS REPORT (owner directive):
