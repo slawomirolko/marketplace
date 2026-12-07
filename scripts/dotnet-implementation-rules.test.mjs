@@ -74,6 +74,108 @@ test("allows only the three AAA markers in a test file", () => {
   );
 });
 
+const acceptedMarkers = [
+  "// Arrange",
+  "// Act",
+  "// Assert",
+  "// Arrange & Act",
+  "// Act & Assert",
+  "// Arrange & Act & Assert",
+];
+
+for (const marker of acceptedMarkers) {
+  test(`accepts the AAA marker form "${marker}"`, () => {
+    const source = [
+      "public sealed class ServiceTests",
+      "{",
+      "    [Fact]",
+      "    public void All__defines_the_three_states()",
+      "    {",
+      `        ${marker}`,
+      "        Service.All.Count.ShouldBe(3);",
+      "    }",
+      "}",
+    ].join("\n");
+    assert.deepEqual(
+      validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true }),
+      [],
+    );
+  });
+}
+
+const rejectedMarkers = [
+  "// Arrange & Assert",
+  "// Assert & Arrange",
+  "// Act & Arrange & Assert",
+  "// Arrange & Act & Arrange",
+  "// Assert & Act",
+  "// Arrange &",
+  "// & Act",
+  "// Arrange and Act",
+  "// arrange & act & assert",
+];
+
+for (const marker of rejectedMarkers) {
+  test(`flags the AAA marker form "${marker}"`, () => {
+    const source = [
+      "public sealed class ServiceTests",
+      "{",
+      "    [Fact]",
+      "    public void All__defines_the_three_states()",
+      "    {",
+      `        ${marker}`,
+      "        Service.All.Count.ShouldBe(3);",
+      "    }",
+      "}",
+    ].join("\n");
+    const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+    assert.equal(violations.length, 1);
+    assert.equal(violations[0].rule, "comment");
+  });
+}
+
+const combinedBodyShapes = {
+  "arrange-merged-with-act": ["// Arrange & Act", "var result = Service.Create(3);", "// Assert", "result.IsError.ShouldBeFalse();"],
+  "act-merged-with-assert": ["// Arrange", "var input = Service.Create(3);", "// Act & Assert", "input.Value.ShouldBe(3);"],
+  "all-three-merged": ["// Arrange & Act & Assert", "Service.All.Count.ShouldBe(3);"],
+};
+
+for (const [shape, lines] of Object.entries(combinedBodyShapes)) {
+  test(`accepts a test body shaped ${shape}`, () => {
+    const source = [
+      "public sealed class ServiceTests",
+      "{",
+      "    [Fact]",
+      "    public void Create__returns_the_value()",
+      "    {",
+      ...lines.map((line) => `        ${line}`),
+      "    }",
+      "}",
+    ].join("\n");
+    assert.deepEqual(
+      validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true }),
+      [],
+    );
+  });
+}
+
+test("names the adjacent-merge rule in the comment violation detail", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void All__defines_the_three_states()",
+    "    {",
+    "        // Arrange & Assert",
+    "        Service.All.Count.ShouldBe(3);",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+  assert.equal(violations.length, 1);
+  assert.match(violations[0].detail, /ADJACENT/);
+});
+
 test("flags any other comment in a test file", () => {
   const source = ["public sealed class ServiceTests", "{", "    // helper", "}"].join(
     "\n",

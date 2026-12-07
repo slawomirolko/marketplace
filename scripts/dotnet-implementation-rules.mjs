@@ -1,4 +1,5 @@
-const AAA_MARKER = /^\s*\/\/\s*(Arrange|Act|Assert)\s*$/;
+const AAA_MARKER =
+  /^\s*\/\/\s*(?:Arrange(?:\s*&\s*Act(?:\s*&\s*Assert)?)?|Act(?:\s*&\s*Assert)?|Assert)\s*$/;
 const COMMENT = /^\s*\/\//;
 const WHILE_TRUE = /\bwhile\s*\(\s*true\s*\)/;
 const CLASSIC_EXTENSION =
@@ -71,7 +72,7 @@ export function validateDotnetSource(source, context) {
         rule: "comment",
         line: lineNumber,
         detail:
-          "comments and XML docs are forbidden; only // Arrange, // Act, // Assert in tests",
+          "comments and XML docs are forbidden; only the AAA markers in tests, each on its own line and in order - // Arrange, // Act, // Assert, or one line joining ADJACENT markers with & (// Arrange & Act, // Act & Assert, // Arrange & Act & Assert; // Arrange & Assert and reordered forms are violations)",
       });
     }
 

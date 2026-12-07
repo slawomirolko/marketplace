@@ -25,7 +25,7 @@ Docs are the rule source of truth. If a doc conflicts with this skill, follow th
 
 ### Step 3 - Inspect test conventions
 Check only changed files plus directly related project files. Common checks:
-- missing `// Arrange` / `// Act` / `// Assert` markers, or assertions placed in Arrange/Act
+- missing `// Arrange` / `// Act` / `// Assert` markers (one line joining ADJACENT markers with `&` covers both it names; `// Arrange & Assert` is not a valid join), or assertions placed in Arrange/Act
 - a local test-only record, class, or constant that mirrors a production wire type or contract value
 - a per-test duplicated object graph where a shared builder exists
 - test names that do not use `MethodUnderTest__scenario_expectedResult`

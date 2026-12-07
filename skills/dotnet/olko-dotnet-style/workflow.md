@@ -65,7 +65,7 @@ Also apply the rule catalogue named by `designRulesSkill` (default `olko-design-
 ### Documentation and method shape
 - After reading a method name, a person should be able to understand what the method does.
 - If a method name contains `And` or `Or`, inspect it for single-responsibility violations and split it when appropriate.
-- Remove every `/// <summary>`/`/// <remarks>`/`<param>` block and every `//` line: a changed C# file carries ZERO comments. The only exception is the three test-body markers `// Arrange`, `// Act`, `// Assert`.
+- Remove every `/// <summary>`/`/// <remarks>`/`<param>` block and every `//` line: a changed C# file carries ZERO comments. The only exception is the test-body AAA markers `// Arrange`, `// Act`, `// Assert` and one line joining ADJACENT markers with `&` (`// Arrange & Act`, `// Act & Assert`, `// Arrange & Act & Assert`).
 - A comment that explains what a method does signals a weak name: rename the method so the comment becomes redundant, then remove the comment.
 - Never add a doc block to silence a missing-parameter-doc compiler warning; disable that warning in the project instead.
 - Keep methods at or below 30 lines unless the local docs allow a specific exception.
