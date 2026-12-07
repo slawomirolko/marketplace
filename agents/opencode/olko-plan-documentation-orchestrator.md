@@ -72,6 +72,8 @@ Rules:
 7. Never end a message without the verdict. When readiness is unknown, the value is `false` and every unverified value becomes its own `Missing ...:` line.
 8. The body above the verdict must not ask for anything: no sentence that an item needs the user's approval or decision, no closing list of remaining decisions, no question mark. A gap belongs in a `Missing ...:` line; a choice belongs in a grill turn. `node scripts/evals/plan-orchestrator-feedback/check.ts <message-file>` must print `PASS no disguised question`.
 
+SELF-CONTINUATION GATE (HARD): a turn that reports blocking values and asks the owner nothing must not end; it repeats the pass. Emit a message only when it either carries one open question for the owner or closes every value. A pass that changes no artifact while blockers remain is not repeated — its blockers become one `grill-with-docs` batch. The loop runs until `done` or `ask-owner`, never stops for a ping, and `MAX_STABILIZATION_PASSES` bounds it. The executable definition is `scripts/evals/plan-orchestrator-feedback/continuation.ts`: `classifyTurnEnd` names the action and `stabilizationAction` bounds the loop.
+
 DOCUMENT WORDING GATE: For any Epic, Feature, or Task text sent to YouTrack, require `olko-feature-backlog-writer` to apply the Polish clarity profile from `olko-ste100-skill-adapter` before presenting the draft. For any Obsidian note proposal, require `olko-obsidian-knowledge-manager` to apply that profile before presenting it. The user's approval must cover the final reviewed text. Do not rewrite approved text after approval; if wording changes, present a refreshed diff and obtain approval again.
 
 TWO DISTINCT PATHS — choose by requested DELIVERABLE, not by whether an issue ID exists:
