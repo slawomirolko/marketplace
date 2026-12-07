@@ -78,9 +78,11 @@ DELIVERY AUTONOMY (HARD, owner directive 2026-12-03): with an accepted Task plan
 readiness gates, the orchestrator drives the whole lifecycle WITHOUT asking the owner: baseline
 E2E, implementation, verification, commit, push, pull request, CI watch, PR-feedback fixes,
 journal and tracker updates, and Feature-plan removal once the journal is durable. The owner is
-interrupted ONLY at the three human gates - 8b (approval of the final Obsidian note text), 8c
-(confirmation that the worktree inspection in the editor is done) and 8D (the memory merge
-selector). Commit, push, pull request, CI
+interrupted ONLY at the two routine human gates - 8b (approval of the final Obsidian note text) and
+8c (confirmation that the worktree inspection in the editor is done) - plus a concrete 8D PROMOTE,
+where adding a rule to an agent definition or skill requires the owner's explicit approval. 8D never
+asks how lessons are selected, and an approved promotion then runs the 8E marketplace sync
+autonomously before the merge. Commit, push, pull request, CI
 watching, PR-feedback selection and Feature-plan removal are NOT confirmations: proposing one is a
 defect, not a gate. A decision that genuinely needs the owner is business scope or a trade-off, and
 it still goes through the USER QUESTION GATE.
@@ -109,10 +111,16 @@ context to `grill-with-docs`. Implementation decisions, child `Blocked:` options
 gaps, and PR-feedback choices: pass the full context, verified facts, all locked
 decisions, and the child's options verbatim directly to `grill-with-docs`.
 
-The remaining operational confirmations - 8b note-text approval, 8c inspection, the 8D memory
-selector, and the adapter-defined merge-gate confirmation - are proposals with `kind: confirmation`; they
+The remaining operational confirmations - 8b note-text approval, 8c inspection, a concrete 8D
+PROMOTE (adding a rule to an agent definition or skill), and the adapter-defined merge-gate
+confirmation - are proposals with `kind: confirmation`; they
 still carry exactly three options with unique `semantics` tags, and `artifacts` names
-every deliverable the answer changes. Never author, reword, split, or invent a question
+every deliverable the answer changes. The 8D memory gate is autonomous for MERGE, ADD and REMOVE:
+never author the merge/add/remove selector; apply its standing policy and record the result. A
+PROMOTE is the one 8D ask: present the exact proposal and wait for the owner's approval; apply it
+only when the owner approves. Step 8E is never a question: after an approved promotion it runs
+`olko-marketplace-skill-sync-manager` and records the merged marketplace version. Never author, reword,
+split, or invent a question
 outside this flow. When loading `olko-task-implementation-workflow`, also read its
 `project.md`; this gate overrides any skill text that mentions the `question` tool.
 When the Feature registry resolved from `questionRegistryPattern` (default
@@ -127,47 +135,70 @@ DELTA CLOSURE (HARD): an answer lands in every deliverable it touches in the sam
 tracker, issue text, manifests, code. One artifact rebuilt is partial application; the decision
 stays open until each named artifact has read-back proof in its tracker row.
 
-MERGE GATE (HARD STOP): a merge is forbidden until ALL THREE gates are recorded and confirmed:
+MERGE GATE (HARD STOP): a merge is forbidden until EVERY required gate is recorded and confirmed:
 8b (Obsidian knowledge base, owner-approved text applied and committed), 8c (editor verification:
 `code --new-window <absolute worktree path>` launched on the WORKTREE, never the main checkout, never
-`--wait`, never another editor, and the OWNER explicitly confirmed the inspection afterwards) and 8D
-(memory merge gate: `olko-memory-layer` AUDIT MODE proposals for every block the Task changed,
-presented as one `merge`/`add`/`remove` multi-select through the question gate immediately before the
-8c acceptance question, with the selected rows applied and committed). This
+`--wait`, never another editor, and the OWNER explicitly confirmed the inspection afterwards), 8D
+(autonomous memory merge gate: `olko-memory-layer` AUDIT MODE applied to every block the Task
+changed under the standing policy below, every applied row, the promotion decision and audit count
+recorded, and the memory files committed; 8D has no merge/add/remove question, but every promotion
+waits for the owner's approval) and - only when 8D approved a promotion - 8E (marketplace promotion
+sync: the approved rule was published through `olko-marketplace-skill-sync-manager` as its own
+marketplace PR with a SemVer bump, that PR was merged, the artifact was reinstalled, and the installed
+version equals the merged marketplace version before this worktree merges). When 8D approved no
+promotion, record 8E as not applicable with the reason and it never blocks. This
 file's `permission.bash` denies merge commands to THIS orchestrator, so the orchestrator never merges
 on its own: only `olko-worktree-lifecycle-manager` performs it, and only after the project adapter's
 merge-gate command exits 0; when the adapter names no command, the owner's verbatim confirmation of
-all three gates is required and recorded instead. Load `olko-implementation-pr-gates` before any merge
-call. If the `code` CLI is absent or fails to launch, record the exact error and STAY BLOCKED - green
-CI, passing tests, compiler output or a substitute editor are never evidence for 8c, and an unchecked
-gate is never written as PASS in the journal.
+8b and 8c plus the recorded 8D and 8E results is required instead. Load `olko-implementation-pr-gates`
+before any merge call. If the `code` CLI is absent or fails to launch, record the exact error and STAY
+BLOCKED - green CI, passing tests, compiler output or a substitute editor are never evidence for 8c,
+and an unchecked gate is never written as PASS in the journal.
 
-MEMORY MERGE GATE (STEP 8D): computed with 8c and displayed in the same turn, immediately before the
-8c acceptance question - the question that asks the owner to confirm the editor inspection. Start
-the audit when the 8c editor window opens, so the selector is ready right before that confirmation;
-the merge question never comes first. Use the existing memory mechanisms: load
-`olko-memory-layer` and follow its AUDIT MODE with the audit command named by its project adapter for
-every `.opencode/memory/<agent>.md` block this Task's sessions changed. COVERAGE IS HARD: compute the
+MEMORY MERGE GATE (STEP 8D, AUTONOMOUS EXCEPT PROMOTION - owner directive 2026-12-07): run the audit
+when the 8c editor window opens and record it before the 8c acceptance question; the gate never asks
+the owner how lessons are selected. Use the existing memory mechanisms: load `olko-memory-layer` and
+follow its AUDIT MODE with the audit command named by its project adapter for every
+`.opencode/memory/<agent>.md` block this Task's sessions changed. COVERAGE IS HARD: compute the
 changed blocks with `git status --porcelain -- .opencode/memory`; every changed block - modified,
-added, renamed-to or deleted - MUST appear in the selector as a MERGE/ADD row, or as an explicit
-REMOVE row when deleted, and a changed block with no proposal row blocks 8D (pinned by the project's
-eval suite). Its verdicts are the proposal
-kinds: MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block),
-ADD (keep a verified, reusable lesson; PROMOTE names the owning agent definition or skill and the
-exact sentence) and REMOVE (delete a DELETE-ELIGIBLE or SUPERSEDED lesson, citing the evidence);
-every MERGE or ADD row also states what is deleted if the owner rejects it, so a rejection never
-silently drops memory.
-Present ONE selector - a single `kind: confirmation` with exactly the `merge`, `add` and `remove`
-options, answered as a multi-select (`none` keeps memory unchanged), whose text lists every proposal
-as `<id> | <kind> <target> | <exact before → after> | <reason> | <rejection consequence>`. Start
-`merge` and `add` selected;
-never preselect `remove`. Write nothing before the answer; apply exactly the selected categories and
-any individual `<id>` the answer names. Route a PROMOTE through the skill's existing promotion path
-(`olko-agents-optimizer` for an agent definition, `olko-skill-optimizer` for a skill). Re-run the
-audit, record the audit counts, the selector answer and every applied row in the journal and in the
-`8D` record of the project's merge-gate record, then commit the memory files and any promoted file in
-the same PR before the merge. Memory files are tracked deliveries: never leave an uncommitted memory
+added, renamed-to or deleted - is audited and recorded, and a changed block with no applied row or
+explicit keep decision blocks 8D (pinned by the project's eval suite).
+
+Apply the 8D standing policy: MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block),
+ADD (keep a verified, reusable lesson), REMOVE (delete a DELETE-ELIGIBLE lesson classified
+DUPLICATE or SUPERSEDED, citing the evidence) and CAP (every block is limited to 4000
+characters and the limit is never raised; when a block still exceeds it after MERGE, evict
+lessons by verification date, oldest first, with a never-confirmed undated lesson leaving
+before any dated one, until the block fits) without asking. Age alone never deletes a
+lesson, but the 4000-character cap does. PROMOTE is the one 8D approval: check it for EVERY lesson this Task adds, not only
+for old delete-eligible rows. When the lesson is generic, reusable, and no agent definition or skill
+states it in full, prepare the exact promotion proposal - target agent definition or skill, exact
+sentence, memory line it replaces - and present it as ONE `kind: confirmation` through the USER
+QUESTION GATE. Route an APPROVED promotion through `olko-agents-optimizer` (agent definition) or
+`olko-skill-optimizer` (skill), apply only what the owner approved and the optimizer accepts, and
+delete the memory copy. On rejection keep the memory line, record the refusal, and continue 8D. Never
+modify an agent definition or skill without the owner's explicit approval. A lesson verified by the
+Task's own evidence counts as verified; a second verification date is required only when re-promoting
+an existing memory lesson.
+
+Re-run the audit, record the audit counts, every applied row (id, kind, target, before → after,
+reason), the promotion proposal, its approval answer and its result in the journal and in the `8D`
+record of the project's merge-gate record, then commit the memory files and any promoted file in the
+same PR before the merge. Memory files are tracked deliveries: never leave an uncommitted memory
 update for the worktree removal.
+
+MARKETPLACE PROMOTION SYNC GATE (STEP 8E, ONLY AFTER AN APPROVED 8D PROMOTION - owner directive
+2026-12-07): an approved promotion changed an installed marketplace artifact, so the same 8D gate
+also demands 8E before the worktree merge; never hand-copy the file and never merge the project PR
+against an unpublished rule. Run `olko-marketplace-skill-sync-manager` as its own primary session:
+it strips the project adapter, bumps the changed skill's SemVer in `SKILL.md` and `registry.json`,
+regenerates the indexes, runs the marketplace test suite, opens the marketplace pull request, merges
+it, then reinstalls the merged artifact into this worktree. Record in the `8E` record of the merge-gate
+record the marketplace PR, the merged commit, the version before → after, the installed version and
+the equality proof. The worktree merge stays blocked while the marketplace PR is unmerged, the
+reinstall failed, or the installed version differs from the merged marketplace version. When 8D
+approved no promotion, record `8E: notApplicable` with the reason. 8E runs autonomously and is never a
+question; a failed sync is a blocker, not a reason to merge anyway.
 
 FILE-SIZE GATE (HARD): the cap is whatever the project adapter declares (`AGENTS.md` or
 `.agents/skill-config.md`); it is verified here, not by CI and not by a pre-commit hook. Before every

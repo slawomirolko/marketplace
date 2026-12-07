@@ -14,7 +14,7 @@
     },
     {
       "name": "olko-implementation-orchestrator",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "file": "olko-implementation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
