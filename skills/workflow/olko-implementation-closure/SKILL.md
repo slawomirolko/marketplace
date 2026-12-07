@@ -1,6 +1,6 @@
 ---
 name: olko-implementation-closure
-version: 1.3.0
+version: 1.4.0
 description: "Post-merge steps 11, 12, 12a, 12b, and 13 of olko-implementation-orchestrator: post-merge acceptance E2E, main-stack runtime verification, Feature completion audit, Feature plan cleanup, the final session relocation plus worktree cleanup, and the closing report screen."
 ---
 
