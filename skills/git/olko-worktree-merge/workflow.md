@@ -183,7 +183,7 @@ If leftovers remain, report them and ask before force-removing explicit resource
 
 ## Step 8 - Merge the PR
 
-MERGE GATE (HARD): before asking anything, run the project adapter's merge-gate command (see `project.md`). A non-zero exit, a missing gate record, an unconfirmed editor inspection, an unanswered memory selector, uncommitted memory rows, or an adapter that names no runnable command means NO merge: report the blocker and stop. When the adapter names no command, require the owner's verbatim confirmation that all three gates (8b Obsidian, 8c editor, 8D memory) were performed and record it instead. Green CI, passing tests and compiler output never replace gate 8b/8c/8D evidence. No substitute editor, no substitute check.
+MERGE GATE (HARD): before asking anything, run the project adapter's merge-gate command (see `project.md`). A non-zero exit, a missing gate record, an unconfirmed editor inspection, a missing 8D record, an unapproved promotion, a pending promotion, uncommitted memory rows, an unmerged marketplace PR, an approved promotion without a confirmed 8E record (marketplace PR merged, version bumped, reinstall equal) or an adapter that names no runnable command means NO merge: report the blocker and stop. When the adapter names no command, require the owner's verbatim confirmation that 8b and 8c were performed plus the recorded 8D and 8E results, and record it instead. Green CI, passing tests and compiler output never replace gate 8b/8c/8D/8E evidence. No substitute editor, no substitute check.
 
 Ask:
 
