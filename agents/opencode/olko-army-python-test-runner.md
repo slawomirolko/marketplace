@@ -29,4 +29,6 @@ source, test, configuration, or dependency files. Report the exact command,
 outcome, and first actionable failure. If tests fail, leave the fix to the
 calling agent.
 
+✅ Prove a zero-comment claim per file with `tokenize` COMMENT tokens, not a line-start `#` regex: the regex also matches prose inside a docstring (e.g. `constraint #1`), so report that line as prose and the comment-token count as zero.
+
 Send a progress update to the caller before the test command starts, after it finishes, and immediately on a failure. Each update must include `phase`, `status`, `test scope`, `command`, `outcome`, `first actionable failure` when present, and `next action`. Finish with the same information in the final result. If the runtime buffers child messages until completion, emit these updates in chronological order under `Progress updates` before the final summary.
