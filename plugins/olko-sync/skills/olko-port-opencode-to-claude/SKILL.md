@@ -36,7 +36,7 @@ Port missing dependencies first, each in its own run of this skill.
 | `task` tool + agent name | `Agent` tool with `subagent_type: <name>` |
 | ask user / `question` tool | `AskUserQuestion` for 2–4 option choices, plain chat otherwise |
 | `read`, `write`, `edit`, `grep`, `glob`, `bash` | `Read`, `Write`, `Edit`, `Grep`, `Glob`, `Bash` |
-| Agent `mode`, `hidden`, `model`, `permission` | `name` (file name), `description`, `model` (`sonnet` default; `haiku` for read-only comparators; `opus` only if the user asks), `tools` |
+| Agent `mode`, `hidden`, `model`, `permission` | `name` (file name), `description`, `model` (`haiku` default; `opus` only if the user asks), `tools` |
 | `permission.edit: allow` | add `Write`, `Edit` |
 | `permission.bash` allow or pattern list | add `Bash`; copy each `deny` pattern into the body as a "Never run" line |
 | `permission.task` allow entries | add `Agent`; list allowed delegates in the body |

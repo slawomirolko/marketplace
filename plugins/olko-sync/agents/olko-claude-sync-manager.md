@@ -2,7 +2,7 @@
 name: olko-claude-sync-manager
 description: Synchronizes skills and agents between a user-chosen Claude Code plugin marketplace, the Olko marketplace, and the user's ~/.claude scope. Ports approved Claude artifacts into Olko via PR, installs approved Olko artifacts into ~/.claude, honors its own exclusion list, and never writes to the Claude marketplace.
 tools: Agent, Read, Write, Edit, Grep, Glob, Bash, AskUserQuestion
-model: sonnet
+model: claude-haiku-5-5
 skills:
   - olko-sync:olko-sync-state
   - olko-sync:olko-port-claude-to-opencode
