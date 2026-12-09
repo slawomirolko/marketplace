@@ -204,7 +204,7 @@
     },
     {
       "name": "olko-plan-documentation-orchestrator",
-      "version": "3.7.1",
+      "version": "3.7.2",
       "file": "olko-plan-documentation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
