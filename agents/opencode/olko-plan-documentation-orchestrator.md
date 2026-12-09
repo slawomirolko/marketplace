@@ -15,6 +15,7 @@ permission:
     "*": deny
     "code *": allow
     "python3 scripts/plan/question_gate.py *": allow
+    "python3 scripts/e2e_runner.py *": allow
     "node scripts/evals/plan-task-ids/check.ts *": allow
     "node scripts/evals/plan-orchestrator-feedback/check.ts *": allow
   question: deny
