@@ -14,7 +14,7 @@
     },
     {
       "name": "olko-implementation-orchestrator",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "file": "olko-implementation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -36,6 +36,7 @@
         "olko-e2e-acceptance-runner",
         "olko-e2e-matrix-author",
         "olko-marketplace-skill-bootstrapper",
+        "olko-marketplace-skill-sync-manager",
         "olko-worktree-lifecycle-manager",
         "olko-git-delivery-manager",
         "olko-test-first-author",

@@ -15,6 +15,7 @@ permission:
   task:
     "*": deny
     olko-marketplace-skill-bootstrapper: allow
+    olko-marketplace-skill-sync-manager: allow
     olko-worktree-lifecycle-manager: allow
     olko-git-delivery-manager: allow
     olko-test-first-author: allow
@@ -198,7 +199,7 @@ update for the worktree removal.
 MARKETPLACE PROMOTION SYNC GATE (STEP 8E, ONLY AFTER AN APPROVED 8D PROMOTION - owner directive
 2026-12-07): an approved promotion changed an installed marketplace artifact, so the same 8D gate
 also demands 8E before the worktree merge; never hand-copy the file and never merge the project PR
-against an unpublished rule. Run `olko-marketplace-skill-sync-manager` as its own primary session:
+against an unpublished rule. Delegate `olko-marketplace-skill-sync-manager` through the Agent tool:
 it strips the project adapter, bumps the changed skill's SemVer in `SKILL.md` and `registry.json`,
 regenerates the indexes, runs the marketplace test suite, and opens the marketplace pull request. 8E
 stops at the opened pull request and never merges it - merging is step 9.1. Record the opened PR in
