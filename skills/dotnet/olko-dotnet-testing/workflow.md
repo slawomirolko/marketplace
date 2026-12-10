@@ -48,6 +48,8 @@ If `dotnetTestCommand` is configured or documented, run it for related test proj
 
 Replace `<test-project>.csproj` with the discovered test project path. Do not run restore unless docs/config require it.
 
+A test file that does not compile blocks the whole test project, so a red run can name zero failures: prove the production change green in an isolated copy (fix only the compile line there), keep the delivered bytes by sha256, and report the fix and the copy path.
+
 ### Step 5 - Report result
 If violations exist:
 
