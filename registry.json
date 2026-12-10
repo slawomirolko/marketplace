@@ -2000,7 +2000,7 @@
     {
       "name": "olko-implementation-closure",
       "category": "workflow",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Post-merge steps 11, 12, 12a, 12b, and 13 of olko-implementation-orchestrator: post-merge acceptance E2E, main-stack runtime verification, Feature completion audit, Feature plan cleanup, the final session relocation plus worktree cleanup, and the closing report screen.",
       "tags": [
         "workflow",
@@ -2018,7 +2018,7 @@
     {
       "name": "olko-implementation-journal",
       "category": "workflow",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "description": "Implementation journal template and resume procedure for olko-implementation-orchestrator; load when creating the journal or resuming a Task.",
       "tags": [
         "workflow",
@@ -2036,8 +2036,8 @@
     {
       "name": "olko-implementation-pr-gates",
       "category": "workflow",
-      "version": "1.3.0",
-      "description": "Steps 8b (Obsidian knowledge-base gate), 8c (editor verification gate), 8D (memory merge gate) and 8E (marketplace promotion sync after an approved 8D promotion) of olko-implementation-orchestrator; every required gate must pass before the merge.",
+      "version": "1.4.0",
+      "description": "Steps 8b (Obsidian knowledge-base gate), 8c (editor verification gate), 8D (memory merge gate), 8E (marketplace promotion publication after an approved 8D promotion) and 9.1 (optional marketplace merge with a man-in-the-middle owner decision) of olko-implementation-orchestrator; every required gate must pass before the 9.2 worktree merge.",
       "tags": [
         "workflow",
         "implementation"
@@ -2259,8 +2259,8 @@
     {
       "name": "olko-task-implementation-workflow",
       "category": "workflow",
-      "version": "1.3.0",
-      "description": "Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator; includes the 8D memory merge gate and the conditional 8E marketplace promotion sync.",
+      "version": "1.4.0",
+      "description": "Ordered single-Task implementation, verification, PR, merge, post-merge E2E, and closure contract for the implementation orchestrator; includes the 8D memory merge gate, the conditional 8E marketplace publication, and the optional 9.1 marketplace merge with a man-in-the-middle owner decision.",
       "tags": [
         "workflow",
         "implementation",

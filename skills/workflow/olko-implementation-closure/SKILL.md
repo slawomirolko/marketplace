@@ -1,12 +1,12 @@
 ---
 name: olko-implementation-closure
-version: 1.4.0
+version: 1.5.0
 description: "Post-merge steps 11, 12, 12a, 12b, and 13 of olko-implementation-orchestrator: post-merge acceptance E2E, main-stack runtime verification, Feature completion audit, Feature plan cleanup, the final session relocation plus worktree cleanup, and the closing report screen."
 ---
 
 # olko-implementation-closure
 
-Load in step 11 of `olko-implementation-orchestrator`, after the merge. Run step 11 (acceptance E2E), then step 12 (main-stack runtime). Steps 12a and 12b run only after the last Task of a Feature and always before step 13. Step 13 (cleanup) runs last: its worktree removal is the final filesystem action of the Task lifecycle, and it may run only after the session has been relocated out of the Task worktree.
+Load in step 11 of `olko-implementation-orchestrator`, after the 9.2 worktree merge. Run step 11 (acceptance E2E), then step 12 (main-stack runtime). Steps 12a and 12b run only after the last Task of a Feature and always before step 13. Step 13 (cleanup) runs last: its worktree removal is the final filesystem action of the Task lifecycle, and it may run only after the session has been relocated out of the Task worktree.
 
 ## Adaptation
 1. Read `.agents/skill-config.md` when present.
