@@ -232,7 +232,7 @@ test("installs the visible marketplace skill sync manager, its comparator and it
     path.join(project, ".opencode", "agents", "olko-marketplace-skill-sync-manager.md"),
     "utf8",
   );
-  assert.match(manager, /mode: primary/);
+  assert.match(manager, /mode: subagent/);
   assert.doesNotMatch(manager, /hidden: true/);
   assert.match(manager, /task:\s+"\*": deny/);
   assert.match(manager, /external_directory: allow/);
@@ -242,7 +242,7 @@ test("installs the visible marketplace skill sync manager, its comparator and it
     JSON.parse(fs.readFileSync(path.join(marketplaceRoot, "agents", "opencode", "index.json"), "utf8")).agents.find(
       (agent) => agent.name === "olko-marketplace-skill-sync-manager",
     ).version,
-    "2.9.0",
+    "2.9.1",
   );
   assert.match(manager, /bash: allow/);
   assert.match(manager, /Never pass `--force` to `olko-commit`/);

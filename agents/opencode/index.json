@@ -84,7 +84,7 @@
     },
     {
       "name": "olko-marketplace-skill-sync-manager",
-      "version": "2.9.0",
+      "version": "2.9.1",
       "file": "olko-marketplace-skill-sync-manager.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -335,7 +335,7 @@
     },
     {
       "name": "olko-dotnet-implementer",
-      "version": "1.12.0",
+      "version": "1.13.0",
       "file": "olko-dotnet-implementer.md",
       "stack": "dotnet",
       "role": "implementer",

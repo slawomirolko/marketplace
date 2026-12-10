@@ -1,6 +1,6 @@
 ---
 description: Synchronizes approved project-local skills and OpenCode agents to the marketplace, publishes them, reinstalls the selected remote artifacts, and delivers the project-side changes through a second pull request in the local repository.
-mode: primary
+mode: subagent
 model: ollama-cloud/deepseek-v4.1-flash
 permission:
   edit: allow
