@@ -1,6 +1,6 @@
 ---
 name: olko-implementation-journal
-version: 1.3.0
+version: 1.4.0
 description: "Implementation journal template and resume procedure for olko-implementation-orchestrator; load when creating the journal or resuming a Task."
 ---
 
@@ -49,8 +49,9 @@ Journal template:
 - [ ] 8b — Obsidian reconciliation + final commit
 - [ ] 8c — Editor syntax/structure verification (VS Code on worktree)
 - [ ] 8D — Memory merge gate (autonomous MERGE/ADD/REMOVE; promotion proposal needs owner approval; rows committed)
-- [ ] 8E — Marketplace promotion sync (only after an approved 8D promotion; marketplace PR merged, version bumped, reinstall equals the merged version)
-- [ ] 9 — Merge worktree (phase `merge-retain`, Task worktree retained)
+- [ ] 8E — Marketplace promotion publication (only after an approved 8D promotion; marketplace PR opened with a SemVer bump, never merged here)
+- [ ] 9.1 — Marketplace change merge (OPTIONAL: only when 8E opened a marketplace PR; merge it, reinstall, prove installed equals merged; otherwise record `notApplicable`; an owner-required version decision stops here)
+- [ ] 9.2 — Merge worktree (MANDATORY, phase `merge-retain`, Task worktree retained)
 - [ ] 10 — Retain Task plan through post-merge verification
 - [ ] 11 — Post-merge acceptance E2E (screenshots, evidence upload, cleanup proof)
 - [ ] 12 — Rebuild from main and verify runtime
