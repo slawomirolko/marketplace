@@ -3869,7 +3869,7 @@
     {
       "name": "olko-design-rules",
       "category": "workflow",
-      "text": "olko-design-rules workflow Read-only rule catalogue for design and code review across stacks. Design rules (DRY, YAGNI, KISS) apply at plan time and code time. Code rules (nesting, cryptic identifiers, visibility, magic values, nested try/catch, collection-population blocks, linear scans, repeated mapping) apply at code time. .NET-only rules cover explicit enum values, sealed leaf types, and static field order. Never edits code; callers report findings with the rule id. Use when a stack style skill, plan review, or code review applies design rules. Triggers: 'design rules', 'DRY YAGNI KISS', 'check duplication', 'speculative abstraction', 'overengineering', 'olko-design-rules'. workflow design review dry yagni kiss workflow workflow.design.rules",
+      "text": "olko-design-rules workflow Read-only rule catalogue for design and code review across stacks. Design rules (DRY, YAGNI, KISS) apply at plan time and code time. Code rules (nesting, cryptic identifiers, visibility, magic values, nested try/catch, collection-population blocks, linear scans, repeated mapping, mapper purity, thin request boundaries) apply at code time. .NET-only rules cover explicit enum values, sealed leaf types, and static field order. Never edits code; callers report findings with the rule id. Use when a stack style skill, plan review, or code review applies design rules. Triggers: 'design rules', 'DRY YAGNI KISS', 'check duplication', 'speculative abstraction', 'overengineering', 'olko-design-rules'. workflow design review dry yagni kiss workflow workflow.design.rules",
       "tokens": [
         "olko",
         "design",
@@ -3909,6 +3909,11 @@
         "scans",
         "repeated",
         "mapping",
+        "mapper",
+        "purity",
+        "thin",
+        "request",
+        "boundaries",
         ".net",
         "cover",
         "explicit",

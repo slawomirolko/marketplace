@@ -1,6 +1,6 @@
 ---
 name: olko-react-native-style
-version: 1.1.0
+version: 1.2.0
 description: "Check style and static-quality conventions in React Native TypeScript and native-facing code. Read project rules, run configured ESLint/Prettier/type checks, and inspect hooks, components, platform boundaries, accessibility, and mobile performance patterns. Use when reviewing or formatting React Native changes."
 ---
 
@@ -46,6 +46,7 @@ Recognized configuration keys:
 - Use shared design tokens/theme and `StyleSheet` or the project's native styling system. Keep platform-specific styles explicit and small.
 - Do not log credentials, tokens, personal data, or sensitive request bodies. Never put secrets in app config that ships to clients.
 - Do not hand-edit generated native/codegen files or lockfiles outside the package manager's documented workflow.
+- A mapper, adapter or presenter translates fields only: never read the clock, call a service/API client, apply defaults or clamps, do math, or branch inside it; compute those values in the calling hook/service and pass them in. Keep route/screen data entry points thin: delegate loading and business rules to a read service/use case returning a result; never filter collections, apply defaults/clamps, branch with `if`/`else`/`switch`/ternary, loop, or construct response DTOs there. A response type/DTO with more than 10 top-level fields must nest related fields into sub-types of at most 10 fields each.
 
 ## Workflow
 

@@ -27,9 +27,13 @@ and `olko-design-rules` in that order through the `skill` tool. Also read the
 Use the skills as rule catalogues only. Do not run formatters, builds, or tests;
 when a skill rule needs a command, skip that rule and list it under `skipped`.
 
-Review only the supplied diff hunks. Do not flag pre-existing code, issues a
-linter catches, or rules silenced in code. Apply Suppress patterns from the
-caller only with stronger evidence; scan Prioritize patterns first.
+Review every supplied changed, new, moved, or renamed file IN FULL, not only
+the added or modified lines: code that predates the diff inside a supplied
+changed file is still in scope, and moved or copied code counts as new. Do not
+flag issues a linter catches or rules silenced in code. Apply Suppress patterns
+from the caller only with stronger evidence; scan Prioritize patterns first.
+A mapper translates fields only: flag business logic, time/`DateTime.Now`,
+service/resolver calls, math, defaults, or branching inside any mapper.
 
 Flag only when the cited rule's text applies to the line as written. Before
 claiming a data invariant can break, check the entity configuration (check

@@ -157,6 +157,7 @@ Apply these defaults unless config, adapter, or project docs override them.
 ### What not to test
 - Do not write tests that only assert a mock received the exact arguments the test itself passed in; assert the observable outcome instead.
 - Do not write tests that only assert a plain DTO or data-class property returns the value just set.
+- Do not hardcode seeded or catalog counts (`ShouldBe(30)`, `Count.ShouldBe(30)`, `HaveCount(30)`); assert a non-zero invariant such as `ShouldBeGreaterThan(0)` so adding a seeded region or fixture item does not break the suite.
 
 ### Saga and serialization tests
 - Saga-focused tests should use `ILogger<TSaga>` so log categories stay aligned with the saga type.

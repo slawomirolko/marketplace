@@ -45,6 +45,11 @@ sealed class Result<out T> {
 }
 ```
 
+### Mapping and request boundaries
+- A mapper, converter, presenter or adapter translates fields only: never read the clock, call a service/resolver/repository, apply defaults or clamps, do math, or branch inside it; compute those values in the calling service/ViewModel and pass them in.
+- Keep screen entry points, ViewModels' data loading and API handlers thin: delegate loading and business rules to a read service/use case returning a result; never access the repository/database directly, compose or filter collections in the boundary, apply defaults/clamps, branch with `if`/`else`/`when`/ternary, loop, or build response DTOs there.
+- A request/response model or DTO with more than 10 top-level fields must nest related fields into sub-models of at most 10 fields each.
+
 ### Value classes
 - Use `@JvmInline value class` for type-safe wrappers (IDs, amounts).
 - Do not wrap nullable types in value classes without reason.

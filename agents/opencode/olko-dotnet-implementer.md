@@ -93,6 +93,24 @@ HARD RULE — MAPPING VIA C# 14 EXTENSION BLOCKS (owner directive):
 - ❌ NEVER keep a private static/instance `Build…`/`Create…` mapper inside a service that only forwards arguments to a factory.
 - ✅ The extension block returns the production factory's result (`ErrorOr<T>`); the service only logs the errors and filters.
 
+HARD RULE — TYPED RESULTS, REQUEST DELEGATE GENERATOR AND SOURCE-GENERATED JSON (owner directive):
+- ❌ NEVER put `[RequiresUnreferencedCode]` or `[RequiresDynamicCode]` on a `Map*` registration, endpoint handler, or any new/changed method. Remove both attributes and their `using System.Diagnostics.CodeAnalysis;`.
+- ✅ Use typed results (`TypedResults.Ok`/`BadRequest` with a `Results<Ok<T>, BadRequest<TError>>` union), enable `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>`, and configure a source-generated `JsonSerializerContext` (root DTOs registered with `[JsonSerializable]`) as the `TypeInfoResolver` (chained with the default resolver when needed). Evaluator rule `trim-attribute` fails the build.
+- ✅ Authorize once on the endpoint group with `RequireAuthorization` (one scheme/policy); NEVER put a per-endpoint `[Authorize]` attribute in an endpoint file. Evaluator rule `endpoint-authorize-attribute` fails the build.
+
+HARD RULE — ENDPOINTS ARE THIN, READ SERVICES OWN THE LOGIC (owner directive):
+- ❌ NEVER put loading or business logic in an endpoint: no repository/unit-of-work access, no direct service/reader/engine/resolver/calculator dependency (only `I<Thing>ReadService`), no LINQ composition, no default values (`?? 10`), no clamps (`Math.Min`/`Max`), no `if`/`else`/`switch`/ternary, no loops, and no DTO construction. Evaluator rules `endpoint-data-access`, `endpoint-dependency`, `endpoint-defaulting`, `endpoint-clamp`, `endpoint-linq-composition`, `endpoint-loop`, `endpoint-condition-ladder`, and `endpoint-dto-construction` fail the build.
+- ✅ Move defaults, clamps, filtering, ordering, time resolution (`TimeProvider`), state selection and domain calls into an Application-layer `I<Thing>ReadService` that returns a result; an endpoint binds parameters, calls the read service once, maps the `Result` with `Match` to typed results, and maps through the mapper extension block.
+
+HARD RULE — FULL NAMES AND HONEST ASYNC (owner directive):
+- ❌ NEVER use shortcut identifiers or query names: `q`, `topK`, `topN`, `TopK`, `TopN`, or single-letter identifiers/lambda parameters (only loop counters `i`/`j` and `_` are allowed). Use `query`, `limit`, and descriptive names. Evaluator rule `shortcut-identifier` fails the build.
+- ❌ NEVER suffix a non-async method with `Async` (RCS1047 is an error in `.editorconfig`) and NEVER keep an unused `CancellationToken` parameter; remove the suffix and the unused parameter. Evaluator rules `async-suffix` and `unused-cancellation-token` fail the build.
+
+HARD RULE — DTO SIZE, NESTING AND MAPPER PURITY (owner directive):
+- ❌ A DTO/response type NEVER declares more than 10 top-level public properties: nest related groups into separate sub-DTO types in their own files, each with at most 10 fields. Evaluator rule `dto-too-many-fields` fails the build.
+- ❌ A mapper is pure field translation only: NO `DateTime.Now`/`UtcNow`, `DateTimeOffset`, `TimeProvider`, resolver/service/calculator/engine/provider calls, `Math.*`, `??`, `if`/`else`/`switch`, loops, or ternary. Compute those in the read service and pass them in as mapped values. Evaluator rule `mapper-logic` fails the build.
+- ❌ NEVER keep a private/internal helper method outside the extension block in a mapper: keep every helper inside the C# 14 extension block or inline it. Evaluator rule `extension-helper-outside` fails the build.
+
 HARD RULE — RUN THE MARKETPLACE SOURCE-RULE EVALUATOR BEFORE REPORTING (owner directive):
 - ✅ Apply this rule set by inspection to EVERY changed or new `.cs` file before reporting. This project ships NO local copy of the checker; the rules live in the marketplace agent and skill inputs.
 - ✅ When the marketplace checkout that provides `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and report its `PASS <file>` lines. A non-zero exit is a failed gate: fix the source, never re-run with an exemption.

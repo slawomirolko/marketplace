@@ -42,6 +42,11 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 - Avoiding circular imports.
 - One public class or cohesive function group per file.
 
+### Mapping and request boundaries
+- A mapper, converter, serializer or presenter translates fields only: never read the clock, call a service/resolver/repository, apply defaults or clamps, do math, or branch inside it; compute those values in the calling service and pass them in.
+- Keep endpoints, route handlers and gRPC methods thin: bind parameters, call an `I*ReadService`-style read service/use case once, and map its result. Never load directly (repository/unit of work/ORM), compose or filter collections, apply defaults/clamps, branch with `if`/`else`/`switch`/ternary, loop, or construct response DTOs in the handler.
+- A request/response model or DTO with more than 10 top-level fields must nest related fields into sub-models of at most 10 fields each.
+
 ### Single responsibility
 - Class: one reason to change.
 - Function: do one thing at one abstraction level.

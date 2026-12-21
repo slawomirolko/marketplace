@@ -12,7 +12,8 @@ Do not flag: when the change would alter behavior (for example, both branches ha
 Flag two kinds of names:
 - Short names that do not tell what they hold (`a`, `tmp`, `x2`, `rel`). Do not flag short names that are clear (`sum`, `count`, `key`). If it is borderline, do not flag it.
 - Abbreviated word segments (`Emp`, `Org`, `Ref`, `Src`, `Dst`, `Msg`, `Req`, `Res`, `Mgr`, `Cfg`, `Ctx`, `Svc`, `Evt`, `Attr`). Flag each segment, also when the meaning is easy to guess.
-Fix: use the full words.
+Also flag shortcut names (`q`, `topK`, `topN`, `TopK`, `TopN`) and single-letter local/lambda identifiers except loop counters `i` and `j` and `_`.
+Fix: use the full words (`query`, `limit`, descriptive names).
 Do not flag: abbreviations in `designRulesAllowedAbbreviations`, loop counters `i` and `j` in a conventional index loop, or the name of a caught exception. Do not judge `CancellationToken` parameter names (see "Not adopted" in `overview.md`).
 
 ### C3 - Accessor visibility
@@ -40,3 +41,14 @@ Fix: build a map or set one time, then look up by key.
 ### C8 - Repeated mapping block
 Flag a block or local function that maps one type to another (for example, row to domain model, or entity to DTO) when it occurs in two or more functions, or when a mapper for the same types already exists.
 Fix: extract one mapper and reuse it. Follow the existing mapper convention of the project when there is one.
+
+### C9 - Mapper with logic (all stacks)
+Flag any mapper, converter, serializer, presenter or adapter function that does more than translate fields: it reads the clock (`DateTime.Now`/`UtcNow`), calls a service/resolver/calculator/provider/repository, applies defaults or clamps, performs math or branching (`if`/`else`/`switch`/ternary/loops), or holds helper logic outside its translation block.
+Fix: compute those values in the calling service/domain and pass them into the mapper as fields; the mapper only copies and renames fields.
+Do not flag: pure field-to-field translation, nested value construction, or collection projection that calls a pure mapper.
+
+### C10 - Request handler or endpoint with business logic (all stacks)
+Flag any endpoint, controller, route handler or loader that loads data directly (repository, unit of work, ORM), composes or filters collections, applies defaults or clamps, branches with `if`/`else`/`switch`/ternary, loops, constructs response DTOs, or depends on an application service instead of an `I*ReadService`-style read boundary. Also flag a request/response DTO type with more than 10 top-level fields instead of nested groups.
+Fix: move the logic into an Application-layer read service/use case that returns a result; the endpoint binds parameters, delegates once, and maps the result to the transport response. Nest related DTO fields into sub-DTOs of at most 10 fields each.
+Do not flag: pure routing, authorization declaration, parameter binding, result-to-HTTP mapping, or delegation to the read service.
+
