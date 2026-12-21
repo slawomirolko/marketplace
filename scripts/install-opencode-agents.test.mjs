@@ -198,12 +198,23 @@ test("installs the plan documentation orchestrator with review-only stack delega
   assert.match(agent, /grill-with-docs: allow/);
   assert.match(agent, /FULL FEATURE\/Epic PLAN PROCEDURE/);
   assert.match(agent, /FEEDBACK CLOSURE GATE \(HARD\)/);
+  const gateStart = agent.indexOf("SELF-CONTINUATION GATE (HARD):");
+  const gateEnd = agent.indexOf("DOCUMENT WORDING GATE:");
+  assert.ok(gateStart >= 0 && gateEnd > gateStart, "SELF-CONTINUATION GATE section bounds");
+  const selfContinuation = agent.slice(gateStart, gateEnd);
+  assert.match(selfContinuation, /must not end; it repeats the pass/);
+  assert.match(selfContinuation, /owner approval[^\n]*`ask-owner` `grill-with-docs` turn, never a report/);
+  assert.match(selfContinuation, /`turnEndErrors` turns an idle end into a hard error/);
+  assert.match(selfContinuation, /exits non-zero on a `continue-loop` message/);
+  assert.match(selfContinuation, /`MAX_STABILIZATION_PASSES` bounds it/);
+  assert.doesNotMatch(agent, /\/home\//);
+  assert.doesNotMatch(agent, /[A-Za-z]:\\Users\\/);
   assert.ok(fs.existsSync(path.join(project, ".agents", "skills", "olko-plan-editor", "SKILL.md")));
   assert.equal(
     JSON.parse(fs.readFileSync(path.join(marketplaceRoot, "agents", "opencode", "index.json"), "utf8")).agents.find(
       (entry) => entry.name === "olko-plan-documentation-orchestrator",
     ).version,
-    "3.7.2",
+    "3.8.0",
   );
   assert.ok(fs.existsSync(path.join(project, ".agents", "skills", "olko-investigate-existing", "SKILL.md")));
   assert.ok(fs.existsSync(path.join(project, ".agents", "skills", "grill-with-docs", "SKILL.md")));
