@@ -1,5 +1,6 @@
-import { MeasurementTable } from "./MeasurementTable.tsx";
+import { formatDateTime } from "../format.ts";
 import type { SessionMeasurementsView, SessionTool } from "../types.ts";
+import { MeasurementTable } from "./MeasurementTable.tsx";
 
 export interface SessionActivityProps {
   tool: SessionTool;
@@ -41,7 +42,7 @@ export function SessionActivity({ tool, sessionId, title, projectPath, model, st
         <>
           <p className="muted">
             {measurements.summary.requests} {measurements.summary.requests === 1 ? "request" : "requests"} measured
-            {measurements.summary.lastRequestAt ? `, last at ${new Date(measurements.summary.lastRequestAt).toLocaleString()}` : ""}
+            {measurements.summary.lastRequestAt ? `, last at ${formatDateTime(measurements.summary.lastRequestAt)}` : ""}
           </p>
           {measurements.records.length ? <MeasurementTable records={measurements.records} /> : <p className="muted">No measurement is available for this session yet.</p>}
         </>

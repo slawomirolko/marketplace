@@ -1,4 +1,4 @@
-import { formatCost, formatCount } from "../format.ts";
+import { formatCost, formatCount, formatDateTime } from "../format.ts";
 import type { SessionMeasurement } from "../types.ts";
 
 function requestKey(record: SessionMeasurement): string {
@@ -13,9 +13,9 @@ function sourcesOf(record: SessionMeasurement): string {
   return record.contextSources.map((source) => `${source.name}: ${formatCount(source.tokens)} (${source.provenance})`).join(", ");
 }
 
-/** The harness's timestamp in local time, or `unknown` when it states none: a missing time is not 1/1/1970. */
+/** The harness's timestamp in English local time, or `unknown` when it states none: a missing time is not 1/1/1970. */
 function timeOf(at: string | null): string {
-  return at === null ? "unknown" : new Date(at).toLocaleString();
+  return at === null ? "unknown" : formatDateTime(at);
 }
 
 /**

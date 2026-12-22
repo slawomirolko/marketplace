@@ -145,6 +145,9 @@ vite.config.ts.timestamp-*
 # skill factory viewer data
 factory/.viewer-data/
 
+# browser E2E screenshots (published to the e2e-screenshots branch, never committed here)
+factory/app/e2e/out/
+
 # local feature plans stay out of the repository; the factory feature workflow writes them here
 plans/features/
 

@@ -1,6 +1,6 @@
 name: olko-skill-sync-publish
 version: 0.8.0
-description: "Phase 5 and the order of phase 6: the sync manager validates the marketplace (advisor test files included), olko-commit publishes after approval (the question is composed by grill-with-docs, the user question gate), the workflows whose source the publish changed are relocked and pushed on the same branch, then leave, wait for CI or squash merge, installs after the merge, and only then starts the separate local project pull request; verified flow memory is saved last. A run with only local reverts skips the marketplace pull request and goes straight to the local delivery. A stop makes no marketplace pull request and ends the run without a local delivery, so nothing is reported complete while only one of the two deliveries exists."
+description: "Phase 5 and the order of phase 6: the sync manager validates the marketplace (advisor test files included) and, whenever the marketplace changed, runs the full catalog evaluation `node --test scripts/*.test.mjs`, which blocks the publish question and the pull request on failure; olko-commit publishes after approval (the question is composed by grill-with-docs, the user question gate), the workflows whose source the publish changed are relocked and pushed on the same branch, then leave, wait for CI or squash merge, installs after the merge, and only then starts the separate local project pull request; verified flow memory is saved last. A run with only local reverts skips the marketplace pull request and goes straight to the local delivery. A stop makes no marketplace pull request and ends the run without a local delivery, so nothing is reported complete while only one of the two deliveries exists."
 source: "agents/opencode/olko-marketplace-skill-sync-manager.md (phase 4 validation, phase 5, two-pull-request contract, phase 6 order, user question gate, response language); scripts/relock-workflows.mjs (publish lock step)"
 roles:
   sync: medium
@@ -11,7 +11,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: validate
-    description: "The sync manager runs registry --fix, the agent installer check and the affected marketplace node tests, and reads the marketplace diff. Commits nothing."
+    description: "The sync manager runs registry --fix, the agent installer check and the affected marketplace node tests, plus the full catalog evaluation `node --test scripts/*.test.mjs` whenever the marketplace changed; a non-zero exit blocks the publish question and the pull request. It reads the marketplace diff and commits nothing."
     kind: llm
     role: sync
     agent: olko-marketplace-skill-sync-manager
@@ -30,7 +30,7 @@ nodes:
       {{value}}
       {{/each.state.tests-apply}}
 
-      When a skill changed: `node scripts/registry.mjs --fix`. For every changed agent: `node scripts/install-opencode-agents.mjs --project <temporary empty directory> --agent <name>`, then delete that directory. When anything changed: the affected Node tests. Then `git status --porcelain --untracked-files=all` and `git diff --stat`.
+      When a skill changed: `node scripts/registry.mjs --fix`. For every changed agent: `node scripts/install-opencode-agents.mjs --project <temporary empty directory> --agent <name>`, then delete that directory. When any marketplace file changed: the affected Node tests, then in addition the full catalog evaluation `node --test scripts/*.test.mjs` from the marketplace root. A non-zero exit of the full catalog evaluation is a failed check: it blocks the publish question and the pull request, so count it in `failed` and name it in `summary` as FAIL with the last error lines. Then `git status --porcelain --untracked-files=all` and `git diff --stat`.
 
       End with one ```json block:
       {"changed": <number of changed marketplace files in git status, 0 when none>, "status": "<git status output>", "diffStat": "<git diff --stat output>", "versions": "<one line per non-revert decision: type name decision -> version>", "summary": "<one result per check: pass or FAIL with the last error lines, or nothing to validate>", "failed": <number of failed checks>}

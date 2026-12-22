@@ -25,6 +25,11 @@ import {
 import type { SessionAttachmentFixture, SessionCandidateFixture } from "./test-utils/index.ts";
 
 const DIAGNOSE_RUN = "r-0000diag";
+const ENGLISH_DATE_TIME = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" });
+
+function englishDateTime(iso: string): string {
+  return ENGLISH_DATE_TIME.format(new Date(iso));
+}
 
 function openSessions(): void {
   window.history.replaceState(null, "", "/?mode=sessions");
@@ -87,7 +92,7 @@ describe("Sessions", () => {
     expect(within(row).getByText(OPENCODE_SESSION.projectPath)).toBeInTheDocument();
     expect(within(row).getByText(OPENCODE_SESSION.title)).toBeInTheDocument();
     expect(within(row).getByText(OPENCODE_SESSION.model)).toBeInTheDocument();
-    expect(within(row).getByText(new Date(OPENCODE_SESSION.lastActivity).toLocaleString())).toBeInTheDocument();
+    expect(within(row).getByText(englishDateTime(OPENCODE_SESSION.lastActivity))).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: /attach/i })).toBeInTheDocument();
   });
 
@@ -102,7 +107,7 @@ describe("Sessions", () => {
     expect(within(row).getByText(CODEX_SESSION.projectPath)).toBeInTheDocument();
     expect(within(row).getByText(CODEX_SESSION.title)).toBeInTheDocument();
     expect(within(row).getByText(CODEX_SESSION.model)).toBeInTheDocument();
-    expect(within(row).getByText(new Date(CODEX_SESSION.lastActivity).toLocaleString())).toBeInTheDocument();
+    expect(within(row).getByText(englishDateTime(CODEX_SESSION.lastActivity))).toBeInTheDocument();
     expect(within(row).getByText("unknown")).toBeInTheDocument();
   });
 

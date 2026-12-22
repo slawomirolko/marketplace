@@ -1,3 +1,4 @@
+import { formatDateTime } from "../format.ts";
 import type { SessionCandidate, SessionTool } from "../types.ts";
 
 export interface SessionTableProps {
@@ -11,9 +12,9 @@ function keyOf(candidate: SessionCandidate): string {
   return `${candidate.tool}:${candidate.sessionId}`;
 }
 
-/** The source's timestamp in local time, or `unknown` when it states none: a missing time is not 1/1/1970. */
+/** The source's timestamp in English local time, or `unknown` when it states none: a missing time is not 1/1/1970. */
 function activityOf(lastActivity: string | null): string {
-  return lastActivity === null ? "unknown" : new Date(lastActivity).toLocaleString();
+  return lastActivity === null ? "unknown" : formatDateTime(lastActivity);
 }
 
 /** What a cell says when the source states no value of that kind. */

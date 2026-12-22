@@ -200,6 +200,8 @@ pnpm --dir factory test:viewer
 
 They live in `app/tests`, mirror `app/src`, and render through `tests/test-utils` (`renderFlow` draws a workflow through the viewer's own layout into React Flow; `renderWithViewer` wraps one component in the viewer context).
 
+Visual changes also have a browser end-to-end gate: `cd factory && pnpm --dir app test:e2e` starts the built viewer on a free port with a temporary factory home and drives the Sessions view in headless Chromium (Chromium from `CHROME_PATH` or a standard install; a missing browser exits 2 with that reason instead of skipping). It attaches a session that reports measurements, checks that the interface stays English and that rendered dates use the English format, runs the diagnostic workflow and writes PNG evidence to `app/e2e/out/` (git-ignored, Node built-ins only, no model call). `cd factory && pnpm --dir app e2e:publish --pr <number>` pushes those shots to the `e2e-screenshots` branch with git plumbing, so the main branch is untouched, and posts one pull request comment with a `raw.githubusercontent.com` link per screenshot. The comment needs an installed and authenticated `gh`; without it the publish step exits 1 with the exact error and never fakes a comment.
+
 ## Verified so far
 
 | Client | Result |

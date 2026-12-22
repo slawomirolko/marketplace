@@ -6,6 +6,7 @@ const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_HOUR = SECONDS_PER_MINUTE * MINUTES_PER_HOUR;
 /** Costs are shown to the micro-dollar, the precision the backend rounds them to. */
 const COST_DIGITS = 6;
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" });
 
 /** A dollar amount to the micro-dollar; `unknownText` (default "unknown") when the amount is not known. */
 export function formatCost(costUsd: number | null | undefined, unknownText = "unknown"): string {
@@ -13,6 +14,12 @@ export function formatCost(costUsd: number | null | undefined, unknownText = "un
     return unknownText;
   }
   return `$${costUsd.toFixed(COST_DIGITS)}`;
+}
+
+/** An ISO timestamp in English with a fixed format whatever the machine locale, e.g. `Dec 22, 2026, 3:28:27 PM`, or `unknown` when it cannot be parsed. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "unknown" : DATE_TIME_FORMAT.format(date);
 }
 
 /** A count with thousands separators, or a dash when there is none. */
