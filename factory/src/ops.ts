@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Mustache from "mustache";
 import { homeDataDir } from "./paths.ts";
+import { aggregateMeasurements, isSessionId, isSessionTool, readMeasurements } from "./sessions.ts";
 import { evaluateWhen, withEach } from "./when.ts";
 import type { Operation } from "./types.ts";
 
@@ -184,9 +185,23 @@ const streak: Operation = async ({ state, args, nodeId }) => {
   return { state: { count, reached }, metrics: { count }, output: reached ? `Streak ${count} reached the limit ${args.limit}.` : `Streak ${count}.` };
 };
 
+/** The aggregation step of the session diagnostic: reads one session's measurements from the store and never zero-fills. */
+const sessionReport: Operation = async ({ input, dataDir }) => {
+  const session = input.session;
+  const tool = input.sessionTool;
+  if (!isSessionId(session)) throw new Error("input.session must be a session id of eight to sixty-four letters, digits, underscores or hyphens");
+  if (!isSessionTool(tool)) throw new Error("input.sessionTool must be codex or opencode");
+  if (!dataDir) throw new Error("this factory process has no data folder for session measurements");
+  const aggregate = aggregateMeasurements(readMeasurements(dataDir, tool, session));
+  const value = (counter: number | null) => (counter === null ? "unknown" : String(counter));
+  const output = `${aggregate.requests} request(s) in ${tool} session ${session}: input ${value(aggregate.inputTokens)}, output ${value(aggregate.outputTokens)}, reasoning ${value(aggregate.reasoningTokens)}, cache read ${value(aggregate.cacheReadTokens)}, cache write ${value(aggregate.cacheWriteTokens)}, cost ${value(aggregate.costUsd)}.`;
+  return { state: aggregate, metrics: { requests: aggregate.requests }, output };
+};
+
 export const OPERATIONS: Record<string, Operation> = {
   "builtin.exec": builtinExec,
   "builtin.pass": pass,
+  "builtin.sessionReport": sessionReport,
   "builtin.count": async ({ state, nodeId }) => {
     const count = ((nodeId ? (state[nodeId] as { count?: number } | undefined)?.count : 0) ?? 0) + 1;
     return { state: { count }, metrics: { count }, output: `Round ${count}.` };

@@ -12,8 +12,7 @@ export const LIVE_STATUSES = ["running", "waiting_for_user", "waiting_for_client
 const NODE_ENDS = new Set(["node_completed", "node_skipped", "node_failed"]);
 const AGENT_ENDS = new Set(["agent_completed", "agent_failed"]);
 
-/** The step running now (or waiting for an answer) and the team agents still working, from the events of a live run. */
-export function liveState(run: RunData | null): LiveState {
+export const liveState = (run: RunData | null): LiveState => {
   const idle: LiveState = { node: null, agents: [], waiting: null };
   if (!run || !LIVE_STATUSES.includes(run.status)) {
     return idle;
@@ -47,17 +46,17 @@ export function liveState(run: RunData | null): LiveState {
   }
   const waiting = run.status === "waiting_for_user" ? (run.pendingQuestion?.node ?? nodes.at(-1) ?? null) : null;
   return { node: waiting ?? nodes.at(-1) ?? null, agents: [...agents], waiting };
-}
+};
 
-export function isLive(item: Item, live: LiveState): boolean {
+export const isLive = (item: Item, live: LiveState): boolean => {
   if (!live.node && live.agents.length === 0) {
     return false;
   }
   const keys = item.kind === "agent" ? [item.key] : [item.key, ...descendantKeys(item)];
   return keys.some((key) => (live.node !== null && isWithin(live.node, key)) || live.agents.some((agent) => isWithin(agent, key)));
-}
+};
 
-export function liveAncestors(level: Level, live: LiveState): string[] {
+export const liveAncestors = (level: Level, live: LiveState): string[] => {
   const found: string[] = [];
   const walk = (items: Item[]) => {
     for (const item of items) {
@@ -72,4 +71,4 @@ export function liveAncestors(level: Level, live: LiveState): string[] {
   };
   walk(level.items);
   return found;
-}
+};

@@ -44,6 +44,16 @@ TEST-FIRST CONTRACT (HARD RULE):
 - ✅ An existing test outside the passed set fails because of the intended change → report it under `Test dispute:`; do not edit it.
 - ✅ You notice an edge case that the passed tests do not cover → describe it in words under `Edge cases:`; do not write a test for it.
 
+CODE CONVENTIONS (HARD RULE):
+- ✅ Every React component declares an exported `<Name>Props` interface for its props; never an inline prop type.
+- ❌ Never write a comment above a function or inside a component: the name, the signature and the tests carry the meaning.
+- ✅ Use `const` arrow functions; never a `function` declaration.
+- ✅ Format dates with `Intl.DateTimeFormat` and an explicit locale; never hand-roll date formatting and never add a date library.
+
+VISUAL CHANGES (HARD RULE):
+- ✅ Any change that alters what the viewer renders, styles or measures is proven with the Cypress browser E2E: `pnpm --dir app test:e2e` from the `factory` directory (or `pnpm test:e2e` inside `factory/app`). The Cypress spec lives under `factory/app/cypress/` and asserts the changed UI.
+- ✅ Attach the Cypress screenshots the run produced as evidence in your report; a visual change without a passing Cypress E2E and its screenshots is not done. Never replace the Cypress gate with a unit test, a snapshot or a hand-rolled browser script.
+
 PROJECT DECISION STORE: take `adrDirectory` and `rulesDirectory` from `.agents/skill-config.md`; when the file or a key is missing, use the defaults `docs/adr` and `docs/rules`. The store exists when either directory exists, with or without the config file. When it exists, open only the `Accepted` ADRs from the `<adrDirectory>/README.md` log and the rule files from the `<rulesDirectory>/README.md` table whose scope globs match the scoped paths. Neither directory exists → skip this step.
 
 STORE DIGEST FIRST: when the prompt has a `Project store digest`, it is the binding store for this work. Follow its lines and do not read the ADR log, the rules table, or a full ADR again. Open a full ADR only to resolve a conflict with the digest, or before you return `Blocked:` about a decision. A topic the user decided in the prompt (`Binding ADR per overlapping topic`) follows that decision. No digest in the prompt → apply PROJECT DECISION STORE as written.

@@ -145,6 +145,16 @@ vite.config.ts.timestamp-*
 # skill factory viewer data
 factory/.viewer-data/
 
+# Cypress run artifacts
+factory/app/cypress/screenshots/
+factory/app/cypress/videos/
+
+# browser E2E screenshots (published to the e2e-screenshots branch, never committed here)
+factory/app/e2e/out/
+
+# local feature plans stay out of the repository; the factory feature workflow writes them here
+plans/features/
+
 # locally installed marketplace artifacts (OpenCode agents, skills, project config)
 .opencode/
 opencode.json

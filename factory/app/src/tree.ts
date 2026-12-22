@@ -3,29 +3,19 @@ import type { AgentInfo, GroupItem, Item, Level, LevelEdge, RunReport, Workflow,
 export const START_KEY = "__start";
 export const END_KEY = "__end";
 
-export function isGroup(item: Item): item is GroupItem {
-  return item.kind === "subgraph" || item.kind === "team";
-}
+export const isGroup = (item: Item): item is GroupItem => item.kind === "subgraph" || item.kind === "team";
 
-/**
- * True when a graph key or node path is the ancestor itself or lies inside it: a nested node (`ancestor/...`)
- * or a team member (`ancestor#agent`). Node paths of the engine never hold a `#`, so for them only the
- * `/` form can match.
- */
-export function isWithin(key: string, ancestor: string): boolean {
-  return key === ancestor || key.startsWith(`${ancestor}/`) || key.startsWith(`${ancestor}#`);
-}
+export const isWithin = (key: string, ancestor: string): boolean => key === ancestor || key.startsWith(`${ancestor}/`) || key.startsWith(`${ancestor}#`);
 
-function edgeLabel(edge: WorkflowEdge, branching: boolean): { label: string | null; condition: string | null } {
+const edgeLabel = (edge: WorkflowEdge, branching: boolean): { label: string | null; condition: string | null } => {
   const condition = edge.when ?? (branching ? "otherwise" : null);
   if (!edge.description) {
     return { label: condition, condition };
   }
   return { label: condition ? `${edge.description} (${condition})` : edge.description, condition };
-}
+};
 
-/** Where an edge points in the drawn graph: END at the root ends the graph, FINISH inside a subgraph ends the run. */
-function edgeTarget(edge: WorkflowEdge, isRoot: boolean, prefix: string, finishKey: string): string {
+const edgeTarget = (edge: WorkflowEdge, isRoot: boolean, prefix: string, finishKey: string): string => {
   if (edge.to === "END" || (edge.to === "FINISH" && isRoot)) {
     return END_KEY;
   }
@@ -33,9 +23,9 @@ function edgeTarget(edge: WorkflowEdge, isRoot: boolean, prefix: string, finishK
     return finishKey;
   }
   return `${prefix}/${edge.to}`;
-}
+};
 
-export function buildLevel(workflows: Workflow[], name: string, prefix = name, stack = [name], report: RunReport | null = null): Level {
+export const buildLevel = (workflows: Workflow[], name: string, prefix = name, stack = [name], report: RunReport | null = null): Level => {
   const workflow = workflows.find((candidate) => candidate.name === name);
   if (!workflow) {
     throw new Error(`workflow '${name}' not found`);
@@ -77,10 +67,9 @@ export function buildLevel(workflows: Workflow[], name: string, prefix = name, s
     edges.unshift({ from: START_KEY, to: `${prefix}/${workflow.entry}`, label: null, optional: false });
   }
   return { items, edges, entry: `${prefix}/${workflow.entry}`, exits };
-}
+};
 
-/** The keys a graph node stands for: its own key, or for a group (which draws no node of its own) every key inside it. */
-export function descendantKeys(item: Item): string[] {
+export const descendantKeys = (item: Item): string[] => {
   if (!isGroup(item) || item.kind === "team") {
     return [item.key];
   }
@@ -88,9 +77,9 @@ export function descendantKeys(item: Item): string[] {
     return [item.key];
   }
   return item.inner.items.flatMap((inner) => (inner.kind === "terminal" ? [] : descendantKeys(inner)));
-}
+};
 
-export function containedWorkflows(workflows: Workflow[], root: string): Set<string> {
+export const containedWorkflows = (workflows: Workflow[], root: string): Set<string> => {
   const found = new Set<string>();
   const visit = (name: string) => {
     if (found.has(name)) {
@@ -105,15 +94,11 @@ export function containedWorkflows(workflows: Workflow[], root: string): Set<str
   };
   visit(root);
   return found;
-}
+};
 
-/** A script step: an engine operation that belongs to no agent, drawn as its own step. */
-export function isEngineScript(item: Item): boolean {
-  return item.kind === "step" && item.node.kind === "script";
-}
+export const isEngineScript = (item: Item): boolean => item.kind === "step" && item.node.kind === "script";
 
-/** The marketplace agent or skill that runs this step or team member, if it names one. */
-export function agentNameOf(item: Item): string | null {
+export const agentNameOf = (item: Item): string | null => {
   if (item.kind === "agent") {
     return item.agent.agentName ?? item.node.agent ?? null;
   }
@@ -121,39 +106,27 @@ export function agentNameOf(item: Item): string | null {
     return item.node.agent ?? item.node.skill ?? null;
   }
   return null;
-}
+};
 
-/** The skill scripts an agent may run: part of the agent, so drawn inside its box. */
-export function agentScripts(item: Item, agents: Record<string, AgentInfo>): AgentInfo["scripts"] {
+export const agentScripts = (item: Item, agents: Record<string, AgentInfo>): AgentInfo["scripts"] => {
   const name = agentNameOf(item);
   return name ? (agents[name]?.scripts ?? []) : [];
-}
+};
 
-/** True when the agent behind this step or team member declares the configured memory-layer skill. */
-export function hasMemoryLayer(item: Item, agents: Record<string, AgentInfo>): boolean {
+export const hasMemoryLayer = (item: Item, agents: Record<string, AgentInfo>): boolean => {
   const name = agentNameOf(item);
   return name ? agents[name]?.memoryLayer === true : false;
-}
+};
 
-/** The step name in a graph key: the node id, or the agent id of a team member. */
-export function stepName(key: string): string {
-  return key.slice(Math.max(key.lastIndexOf("/"), key.lastIndexOf("#")) + 1);
-}
+export const stepName = (key: string): string => key.slice(Math.max(key.lastIndexOf("/"), key.lastIndexOf("#")) + 1);
 
-/** A node path without its root workflow name, or the path itself when it has no parent. */
-export function shortPath(path: string): string {
-  return path.split("/").slice(1).join("/") || path;
-}
+export const shortPath = (path: string): string => path.split("/").slice(1).join("/") || path;
 
-export function allItems(level: Level): Item[] {
-  return level.items.flatMap((item) => [item, ...(isGroup(item) ? allItems(item.inner) : [])]);
-}
+export const allItems = (level: Level): Item[] => level.items.flatMap((item) => [item, ...(isGroup(item) ? allItems(item.inner) : [])]);
 
-export function findItem(level: Level, key: string): Item | null {
-  return allItems(level).find((item) => item.key === key) ?? null;
-}
+export const findItem = (level: Level, key: string): Item | null => allItems(level).find((item) => item.key === key) ?? null;
 
-export function ancestorKeys(level: Level, key: string): string[] {
+export const ancestorKeys = (level: Level, key: string): string[] => {
   const found: string[] = [];
   const walk = (items: Item[], above: string[]): boolean => {
     for (const item of items) {
@@ -169,13 +142,12 @@ export function ancestorKeys(level: Level, key: string): string[] {
   };
   walk(level.items, []);
   return found;
-}
+};
 
 export type WorkflowNodeAt = Workflow["nodes"][number] & { at: string };
 
-/** Every node of a workflow with its path, groups, subgraphs and calls expanded; a workflow already on the path is not entered again. */
-export function allNodes(workflow: Workflow, workflows: Workflow[], prefix = "", seen: string[] = []): WorkflowNodeAt[] {
-  return workflow.nodes.flatMap((node) => {
+export const allNodes = (workflow: Workflow, workflows: Workflow[], prefix = "", seen: string[] = []): WorkflowNodeAt[] =>
+  workflow.nodes.flatMap((node) => {
     const here = { ...node, at: `${prefix}${node.id}` };
     const inner = node.workflow ? workflows.find((candidate) => candidate.name === node.workflow) : undefined;
     if (!inner || seen.includes(inner.name)) {
@@ -183,4 +155,3 @@ export function allNodes(workflow: Workflow, workflows: Workflow[], prefix = "",
     }
     return [here, ...allNodes(inner, workflows, node.kind === "group" ? prefix : `${prefix}${node.id}/`, [...seen, workflow.name])];
   });
-}

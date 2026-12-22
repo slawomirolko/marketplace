@@ -1,4 +1,4 @@
-import { S as mustache, _ as marketplaceDir, a as listProjects, at as defaultDataDir, ct as viewerOptions, f as hostExec, it as VIEWER_HEALTH, lt as writeFileAtomic, n as failRequest, p as Factory, r as viewerHandler, t as allowedHostsFor, tt as homeEnvNote, u as cliExecutor, y as loadFactoryConfig } from "./viewer-routes.mjs";
+import { a as defaultSessionAdapters, dt as writeFileAtomic, f as cliExecutor, h as Factory, m as hostExec, n as failRequest, o as startSessionIngest, ot as VIEWER_HEALTH, r as viewerHandler, rt as homeEnvNote, s as listProjects, st as defaultDataDir, t as allowedHostsFor, ut as viewerOptions, w as mustache, x as loadFactoryConfig, y as marketplaceDir } from "./viewer-routes.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
@@ -165,10 +165,12 @@ var factory = new Factory(DATA_DIR, {
 		...executors
 	}
 });
+var sessionAdapters = defaultSessionAdapters();
 var viewer = viewerHandler({
 	...viewerOptions(DATA_DIR),
 	allowedHosts: allowedHostsFor(PUBLIC_URL, PORT),
-	factory
+	factory,
+	sessionAdapters
 });
 http.createServer((req, res) => {
 	try {
@@ -192,6 +194,11 @@ http.createServer((req, res) => {
 		dataDir: DATA_DIR,
 		marketplace: marketplaceDir(),
 		exec: hostExec,
+		log: (message) => console.error(message)
+	});
+	startSessionIngest({
+		dataDir: DATA_DIR,
+		adapters: sessionAdapters,
 		log: (message) => console.error(message)
 	});
 });

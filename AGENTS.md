@@ -14,6 +14,12 @@
 - Root scripts may share `scripts/lib/`. Skill scripts stay self-contained (Node built-ins and files of the same skill only); they never import root code.
 - A skill script that needs the marketplace checkout or the factory takes `--marketplace` / `--factory` (or `FACTORY_MARKETPLACE_DIR`) when it is not inside a checkout, and fails with a clear message otherwise.
 
+## Code conventions
+
+- Every React component declares and exports a `<Name>Props` interface for its props; never an inline prop type.
+- Write no comment above a function or inside a component: the name, the signature and the tests carry the meaning.
+- Use `const` arrow functions, never a `function` declaration; format dates with `Intl.DateTimeFormat` and an explicit locale, and never add a date library.
+
 ## Registry format
 
 `registry.json` adds a `category` field (matching `skills/<category>/`). Only list skills with valid `SKILL.md` frontmatter (`name` + `description`); exclude empty stubs. Vendored skills add `origin: vendored` (frontmatter + registry entry) and are exempt from the `olko-` prefix.

@@ -524,3 +524,83 @@ export interface PendingDecision {
   /** Free-text questions: the value the answer field starts with, accepted as it is or edited. */
   default?: string | null;
 }
+
+/** The session source the viewer can attach: a Codex rollout or an OpenCode session. */
+export type SessionTool = "codex" | "opencode";
+
+/** How a measurement value was obtained: read from the harness, estimated, or not available at all. */
+export type SessionProvenance = "measured" | "estimated" | "unknown";
+
+/** One token category a harness attributes to the request; empty unless the harness reports categories. */
+export interface SessionContextSource {
+  name: string;
+  tokens: number | null;
+  provenance: SessionProvenance;
+}
+
+/**
+ * A session detected on this machine, as the source reports it: `state` is null when the source states none, and a
+ * project, a title or a last activity the source does not state is null too, never an empty string or an epoch.
+ */
+export interface SessionCandidate {
+  tool: SessionTool;
+  sessionId: string;
+  projectPath: string | null;
+  title: string | null;
+  model: string | null;
+  state: string | null;
+  lastActivity: string | null;
+}
+
+/** The session the viewer attached, persisted on the server so it survives a reload and a restart. */
+export interface SessionAttachment {
+  tool: SessionTool;
+  sessionId: string;
+}
+
+/** The answer of `GET /api/sessions`: the detected sessions, the attachment, and why none was detected. */
+export interface SessionsView {
+  candidates: SessionCandidate[];
+  attachment: SessionAttachment | null;
+  reason: string | null;
+}
+
+/** One model request of an attached session; a counter the harness does not report stays null, never 0. */
+export interface SessionMeasurement {
+  tool: SessionTool;
+  projectPath: string | null;
+  sessionId: string;
+  requestId: string;
+  model: string | null;
+  /** When the harness states no time for the request; a missing time is not the epoch. */
+  at: string | null;
+  state: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  costUsd: number | null;
+  contextSources: SessionContextSource[];
+  provenance: SessionProvenance;
+  source: string;
+}
+
+/** The aggregate of one attached session, with the number of requests it measured. */
+export interface SessionSummary extends SessionCandidate {
+  requests: number;
+  lastRequestAt: string | null;
+}
+
+/** The answer of `GET /api/sessions/measurements`: the session summary and its newest records. */
+export interface SessionMeasurementsView {
+  summary: SessionSummary;
+  records: SessionMeasurement[];
+}
+
+/** The diagnostic run the viewer started for an attached session. */
+export interface SessionDiagnoseRun {
+  runId: string;
+  status: string;
+  reused: boolean;
+}

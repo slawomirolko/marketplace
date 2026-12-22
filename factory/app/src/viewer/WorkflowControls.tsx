@@ -21,8 +21,7 @@ export interface WorkflowControlsProps {
   onOpenRun: (runId: string) => void;
 }
 
-/** The header controls of the workflows view: the workflow to draw, its static check and a run started from the page. */
-export function WorkflowControls({ workflows, stale, workflowName, onWorkflowName, projects, checking, checkNote, onCheck, starting, startNote, startedRun, onStart, onOpenRun }: WorkflowControlsProps) {
+export const WorkflowControls = ({ workflows, stale, workflowName, onWorkflowName, projects, checking, checkNote, onCheck, starting, startNote, startedRun, onStart, onOpenRun }: WorkflowControlsProps) => {
   const [runOpen, setRunOpen] = useState(false);
   const workflow = workflows.find((candidate) => candidate.name === workflowName) ?? null;
   return (
@@ -47,4 +46,4 @@ export function WorkflowControls({ workflows, stale, workflowName, onWorkflowNam
       {workflow && <WorkflowRunForm key={workflow.name} workflow={workflow} projects={projects} starting={starting} hidden={!runOpen} note={startNote} startedRun={startedRun} onStart={onStart} onOpenRun={onOpenRun} onCancel={() => setRunOpen(false)} />}
     </>
   );
-}
+};

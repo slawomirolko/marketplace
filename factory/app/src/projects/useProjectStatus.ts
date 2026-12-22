@@ -10,11 +10,7 @@ export interface ProjectStatus {
   setStateFilter: (state: string) => void;
 }
 
-/**
- * The last status check of the selected project, reloaded when the selection or `statusVersion` changes; the state
- * filter resets with it. `onError` must be stable (a state setter), or every render reloads the status.
- */
-export function useProjectStatus(selectedId: string | null, statusVersion: number, onError: (message: string) => void): ProjectStatus {
+export const useProjectStatus = (selectedId: string | null, statusVersion: number, onError: (message: string) => void): ProjectStatus => {
   const [status, setStatus] = useState<ProjectStatusView | null>(null);
   const [statusMissing, setStatusMissing] = useState(false);
   const [stateFilter, setStateFilter] = useState("");
@@ -50,4 +46,4 @@ export function useProjectStatus(selectedId: string | null, statusVersion: numbe
     };
   }, [selectedId, statusVersion, onError]);
   return { status, statusMissing, stateFilter, setStateFilter };
-}
+};

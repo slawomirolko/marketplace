@@ -144,7 +144,7 @@ var homeEnv = {
 function homeEnvNote() {
 	return homeEnv.loaded.length ? `factory settings from ${homeEnv.file}: ${homeEnv.loaded.join(", ")}` : null;
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
 	const numericValues = Object.values(entries).filter((v) => typeof v === "number");
 	return Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
@@ -678,7 +678,7 @@ function constantCatch(value) {
 	fn[CONSTANT_CATCH] = true;
 	return fn;
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
 var _a$1;
 var _zodDesc = {
 	value: void 0,
@@ -784,7 +784,7 @@ function config(newConfig) {
 	if (newConfig) Object.assign(globalConfig, newConfig);
 	return globalConfig;
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
 function _getMessage() {
 	const internals = this._zod;
 	internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -899,7 +899,7 @@ function formatError(error, mapper = (issue) => issue.message) {
 	processError(error);
 	return fieldErrors;
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
 	return {
 		callee: params?.callee ?? callee,
@@ -1105,7 +1105,7 @@ var _safeEncodeAsync = (_Err) => async (schema, value, _ctx) => {
 var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 	return _safeParseAsync(_Err)(schema, value, _ctx);
 };
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
 /**
 * @deprecated CUID v1 is deprecated by its authors due to information leakage
 * (timestamps embedded in the id). Use {@link cuid2} instead.
@@ -1177,7 +1177,7 @@ var boolean$1 = /^(?:true|false)$/i;
 var _null$2 = /^null$/i;
 var lowercase = /^[^A-Z]*$/;
 var uppercase = /^[^a-z]*$/;
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /*@__PURE__*/ $constructor("$ZodCheck", (inst, def) => {
 	var _a;
 	inst._zod ?? (inst._zod = {});
@@ -1472,7 +1472,7 @@ var $ZodCheckOverwrite = /*@__PURE__*/ $constructor("$ZodCheckOverwrite", (inst,
 		payload.value = def.tx(payload.value);
 	};
 });
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
 var Doc = class {
 	constructor(args = [], closed = {}) {
 		this.content = [];
@@ -1505,13 +1505,13 @@ var Doc = class {
 		return new F(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {\n${content.join("\n")}\n};`)(...Object.values(this.closed));
 	}
 };
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
 var version = {
 	major: 4,
 	minor: 6,
 	patch: 7
 };
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
 var $ZodType = /*@__PURE__*/ $constructor("$ZodType", (inst, def) => {
 	var _a;
 	inst ?? (inst = {});
@@ -2988,7 +2988,7 @@ function handleRefineResult(result, payload, input, inst) {
 		payload.issues.push(issue(_iss));
 	}
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
 	constructor() {
 		super(`Cannot parse a reference cycle that closes through a transform`);
@@ -3240,7 +3240,7 @@ function isBackEdge(ctx, value) {
 	const backEdges = ctx[STATE]?.backEdges;
 	return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
 var error = () => {
 	const Sizable = {
 		string: {
@@ -3347,7 +3347,7 @@ var error = () => {
 function en_default() {
 	return { localeError: error() };
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
 var _a;
 var $ZodRegistry = class {
 	constructor() {
@@ -3393,7 +3393,7 @@ function registry() {
 }
 (_a = globalThis).__zod_globalRegistry ?? (_a.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
 	if (def.checks) def.checks = [...def.checks];
 	return def;
@@ -3923,7 +3923,7 @@ function _check(fn, params) {
 	ch._zod.check = fn;
 	return ch;
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
 	for (const source of sources) for (const key of Reflect.ownKeys(source)) if (Object.prototype.propertyIsEnumerable.call(source, key)) assignProp(target, key, source[key]);
 	return target;
@@ -4366,7 +4366,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
 	extractDefs(ctx, schema);
 	return finalize(ctx, schema);
 };
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
 	if (agg[key] === void 0 || value > agg[key]) agg[key] = value;
 };
@@ -5011,7 +5011,7 @@ function toJSONSchema(input, params) {
 	extractDefs(ctx, input);
 	return finalize(ctx, input);
 }
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
 	Object.defineProperty(proto, key, {
@@ -5060,7 +5060,7 @@ var initializer = (inst, issues) => {
 	});
 };
 var ZodRealError = /*@__PURE__*/ $constructor("ZodError", initializer, void 0, { Parent: Error });
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
 var parse = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -5073,7 +5073,7 @@ var safeEncode = /* @__PURE__ */ _safeEncode(ZodRealError);
 var safeDecode = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
-// ../../marketplace/factory/node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
+// node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
 	if (!globalConfig.localeError) config(en_default());
 }
@@ -5990,7 +5990,7 @@ function preprocess(fn, schema) {
 		out: schema
 	});
 }
-// ../../marketplace/factory/node_modules/.pnpm/mustache@4.2.0/node_modules/mustache/mustache.mjs
+// node_modules/.pnpm/mustache@4.2.0/node_modules/mustache/mustache.mjs
 /*!
 * mustache.js - Logic-less {{mustache}} templates with JavaScript
 * http://github.com/janl/mustache.js
@@ -6575,7 +6575,7 @@ mustache.escape = escapeHtml;
 mustache.Scanner = Scanner;
 mustache.Context = Context;
 mustache.Writer = Writer;
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/identity.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/identity.js
 var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var ALIAS = Symbol.for("yaml.alias");
 	var DOC = Symbol.for("yaml.document");
@@ -6624,7 +6624,7 @@ var require_identity = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.isScalar = isScalar;
 	exports.isSeq = isSeq;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/visit.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/visit.js
 var require_visit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var BREAK = Symbol("break visit");
@@ -6814,7 +6814,7 @@ var require_visit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.visit = visit;
 	exports.visitAsync = visitAsync;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/directives.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/directives.js
 var require_directives = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var visit = require_visit();
@@ -6977,7 +6977,7 @@ var require_directives = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Directives.defaultTags = { "!!": "tag:yaml.org,2002:" };
 	exports.Directives = Directives;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/anchors.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/anchors.js
 var require_anchors = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var visit = require_visit();
@@ -7043,7 +7043,7 @@ var require_anchors = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.createNodeAnchors = createNodeAnchors;
 	exports.findNewAnchor = findNewAnchor;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/applyReviver.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/applyReviver.js
 var require_applyReviver = /* @__PURE__ */ __commonJSMin(((exports) => {
 	/**
 	* Applies the JSON.parse reviver algorithm as defined in the ECMA-262 spec,
@@ -7084,7 +7084,7 @@ var require_applyReviver = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.applyReviver = applyReviver;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/toJS.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/toJS.js
 var require_toJS = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	/**
@@ -7120,7 +7120,7 @@ var require_toJS = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.toJS = toJS;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Node.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Node.js
 var require_Node = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var applyReviver = require_applyReviver();
 	var identity = require_identity();
@@ -7153,7 +7153,7 @@ var require_Node = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.NodeBase = NodeBase;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Alias.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Alias.js
 var require_Alias = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var anchors = require_anchors();
 	var visit = require_visit();
@@ -7248,7 +7248,7 @@ var require_Alias = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.Alias = Alias;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Scalar.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Scalar.js
 var require_Scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Node = require_Node();
@@ -7274,7 +7274,7 @@ var require_Scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.Scalar = Scalar;
 	exports.isScalarValue = isScalarValue;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/createNode.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/createNode.js
 var require_createNode = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Alias = require_Alias();
 	var identity = require_identity();
@@ -7336,7 +7336,7 @@ var require_createNode = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.createNode = createNode;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Collection.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Collection.js
 var require_Collection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var createNode = require_createNode();
 	var identity = require_identity();
@@ -7456,7 +7456,7 @@ var require_Collection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.collectionFromPath = collectionFromPath;
 	exports.isEmptyPath = isEmptyPath;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyComment.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyComment.js
 var require_stringifyComment = /* @__PURE__ */ __commonJSMin(((exports) => {
 	/**
 	* Stringifies a comment.
@@ -7475,7 +7475,7 @@ var require_stringifyComment = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.lineComment = lineComment;
 	exports.stringifyComment = stringifyComment;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/foldFlowLines.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/foldFlowLines.js
 var require_foldFlowLines = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var FOLD_FLOW = "flow";
 	var FOLD_BLOCK = "block";
@@ -7594,7 +7594,7 @@ var require_foldFlowLines = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.FOLD_QUOTED = FOLD_QUOTED;
 	exports.foldFlowLines = foldFlowLines;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyString.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyString.js
 var require_stringifyString = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var foldFlowLines = require_foldFlowLines();
@@ -7817,7 +7817,7 @@ var require_stringifyString = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringifyString = stringifyString;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringify.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringify.js
 var require_stringify = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var anchors = require_anchors();
 	var identity = require_identity();
@@ -7924,7 +7924,7 @@ var require_stringify = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.createStringifyContext = createStringifyContext;
 	exports.stringify = stringify;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyPair.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyPair.js
 var require_stringifyPair = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Scalar = require_Scalar();
@@ -8020,7 +8020,7 @@ var require_stringifyPair = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringifyPair = stringifyPair;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/log.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/log.js
 var require_log = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var node_process = __require("process");
 	function debug(logLevel, ...messages) {
@@ -8035,7 +8035,7 @@ var require_log = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.debug = debug;
 	exports.warn = warn;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/merge.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/merge.js
 var require_merge = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Scalar = require_Scalar();
@@ -8077,7 +8077,7 @@ var require_merge = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.isMergeKey = isMergeKey;
 	exports.merge = merge;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/addPairToJSMap.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/addPairToJSMap.js
 var require_addPairToJSMap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var log = require_log();
 	var merge = require_merge();
@@ -8127,7 +8127,7 @@ var require_addPairToJSMap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.addPairToJSMap = addPairToJSMap;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Pair.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/Pair.js
 var require_Pair = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var createNode = require_createNode();
 	var stringifyPair = require_stringifyPair();
@@ -8159,7 +8159,7 @@ var require_Pair = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.Pair = Pair;
 	exports.createPair = createPair;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyCollection.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyCollection.js
 var require_stringifyCollection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var stringify = require_stringify();
@@ -8276,7 +8276,7 @@ var require_stringifyCollection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringifyCollection = stringifyCollection;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/YAMLMap.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/YAMLMap.js
 var require_YAMLMap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var stringifyCollection = require_stringifyCollection();
 	var addPairToJSMap = require_addPairToJSMap();
@@ -8384,7 +8384,7 @@ var require_YAMLMap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.YAMLMap = YAMLMap;
 	exports.findPair = findPair;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/map.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/map.js
 var require_map = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var YAMLMap = require_YAMLMap();
@@ -8400,7 +8400,7 @@ var require_map = /* @__PURE__ */ __commonJSMin(((exports) => {
 		createNode: (schema, obj, ctx) => YAMLMap.YAMLMap.from(schema, obj, ctx)
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/YAMLSeq.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/YAMLSeq.js
 var require_YAMLSeq = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var createNode = require_createNode();
 	var stringifyCollection = require_stringifyCollection();
@@ -8505,7 +8505,7 @@ var require_YAMLSeq = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.YAMLSeq = YAMLSeq;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/seq.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/seq.js
 var require_seq = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var YAMLSeq = require_YAMLSeq();
@@ -8521,7 +8521,7 @@ var require_seq = /* @__PURE__ */ __commonJSMin(((exports) => {
 		createNode: (schema, obj, ctx) => YAMLSeq.YAMLSeq.from(schema, obj, ctx)
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/string.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/string.js
 var require_string = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var stringifyString = require_stringifyString();
 	exports.string = {
@@ -8535,7 +8535,7 @@ var require_string = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/null.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/common/null.js
 var require_null = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var nullTag = {
@@ -8549,7 +8549,7 @@ var require_null = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.nullTag = nullTag;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/bool.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/bool.js
 var require_bool$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var boolTag = {
@@ -8567,7 +8567,7 @@ var require_bool$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.boolTag = boolTag;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyNumber.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyNumber.js
 var require_stringifyNumber = /* @__PURE__ */ __commonJSMin(((exports) => {
 	function stringifyNumber({ format, minFractionDigits, tag, value }) {
 		if (typeof value === "bigint") return String(value);
@@ -8587,7 +8587,7 @@ var require_stringifyNumber = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringifyNumber = stringifyNumber;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/float.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/float.js
 var require_float$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var stringifyNumber = require_stringifyNumber();
@@ -8627,7 +8627,7 @@ var require_float$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.floatExp = floatExp;
 	exports.floatNaN = floatNaN;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/int.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/int.js
 var require_int$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var stringifyNumber = require_stringifyNumber();
 	var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -8667,7 +8667,7 @@ var require_int$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.intHex = intHex;
 	exports.intOct = intOct;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/schema.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/core/schema.js
 var require_schema$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var map = require_map();
 	var _null = require_null();
@@ -8690,7 +8690,7 @@ var require_schema$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		float.float
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/json/schema.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/json/schema.js
 var require_schema$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var map = require_map();
@@ -8751,7 +8751,7 @@ var require_schema$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	});
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/binary.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/binary.js
 var require_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var node_buffer = __require("buffer");
 	var Scalar = require_Scalar();
@@ -8806,7 +8806,7 @@ var require_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/pairs.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/pairs.js
 var require_pairs = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Pair = require_Pair();
@@ -8866,7 +8866,7 @@ var require_pairs = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.pairs = pairs;
 	exports.resolvePairs = resolvePairs;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/omap.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/omap.js
 var require_omap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var toJS = require_toJS();
@@ -8930,7 +8930,7 @@ var require_omap = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.YAMLOMap = YAMLOMap;
 	exports.omap = omap;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/bool.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/bool.js
 var require_bool = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	function boolStringify({ value, source }, ctx) {
@@ -8956,7 +8956,7 @@ var require_bool = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.falseTag = falseTag;
 	exports.trueTag = trueTag;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/float.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/float.js
 var require_float = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var stringifyNumber = require_stringifyNumber();
@@ -8999,7 +8999,7 @@ var require_float = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.floatExp = floatExp;
 	exports.floatNaN = floatNaN;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/int.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/int.js
 var require_int = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var stringifyNumber = require_stringifyNumber();
 	var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -9071,7 +9071,7 @@ var require_int = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.intHex = intHex;
 	exports.intOct = intOct;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/set.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/set.js
 var require_set = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Pair = require_Pair();
@@ -9139,7 +9139,7 @@ var require_set = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.YAMLSet = YAMLSet;
 	exports.set = set;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
 var require_timestamp = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var stringifyNumber = require_stringifyNumber();
 	/** Internal types handle bigint as number, because TS can't figure it out. */
@@ -9221,7 +9221,7 @@ var require_timestamp = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.intTime = intTime;
 	exports.timestamp = timestamp;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/schema.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/yaml-1.1/schema.js
 var require_schema = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var map = require_map();
 	var _null = require_null();
@@ -9260,7 +9260,7 @@ var require_schema = /* @__PURE__ */ __commonJSMin(((exports) => {
 		timestamp.timestamp
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/tags.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/tags.js
 var require_tags = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var map = require_map();
 	var _null = require_null();
@@ -9345,7 +9345,7 @@ var require_tags = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.coreKnownTags = coreKnownTags;
 	exports.getTags = getTags;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/Schema.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/schema/Schema.js
 var require_Schema = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var map = require_map();
@@ -9372,7 +9372,7 @@ var require_Schema = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyDocument.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/stringify/stringifyDocument.js
 var require_stringifyDocument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var stringify = require_stringify();
@@ -9433,7 +9433,7 @@ var require_stringifyDocument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringifyDocument = stringifyDocument;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/Document.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/doc/Document.js
 var require_Document = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Alias = require_Alias();
 	var Collection = require_Collection();
@@ -9713,7 +9713,7 @@ var require_Document = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.Document = Document;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/errors.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/errors.js
 var require_errors$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var YAMLError = class extends Error {
 		constructor(name, pos, code, message) {
@@ -9765,7 +9765,7 @@ var require_errors$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.YAMLWarning = YAMLWarning;
 	exports.prettifyError = prettifyError;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-props.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-props.js
 var require_resolve_props = /* @__PURE__ */ __commonJSMin(((exports) => {
 	function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
 		let spaceBefore = false;
@@ -9871,7 +9871,7 @@ var require_resolve_props = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveProps = resolveProps;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-contains-newline.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-contains-newline.js
 var require_util_contains_newline = /* @__PURE__ */ __commonJSMin(((exports) => {
 	function containsNewline(key) {
 		if (!key) return null;
@@ -9899,7 +9899,7 @@ var require_util_contains_newline = /* @__PURE__ */ __commonJSMin(((exports) => 
 	}
 	exports.containsNewline = containsNewline;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-flow-indent-check.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-flow-indent-check.js
 var require_util_flow_indent_check = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var utilContainsNewline = require_util_contains_newline();
 	function flowIndentCheck(indent, fc, onError) {
@@ -9910,7 +9910,7 @@ var require_util_flow_indent_check = /* @__PURE__ */ __commonJSMin(((exports) =>
 	}
 	exports.flowIndentCheck = flowIndentCheck;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-map-includes.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-map-includes.js
 var require_util_map_includes = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	function mapIncludes(ctx, items, search) {
@@ -9921,7 +9921,7 @@ var require_util_map_includes = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.mapIncludes = mapIncludes;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-map.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-map.js
 var require_resolve_block_map = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Pair = require_Pair();
 	var YAMLMap = require_YAMLMap();
@@ -10008,7 +10008,7 @@ var require_resolve_block_map = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveBlockMap = resolveBlockMap;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-seq.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-seq.js
 var require_resolve_block_seq = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var YAMLSeq = require_YAMLSeq();
 	var resolveProps = require_resolve_props();
@@ -10052,7 +10052,7 @@ var require_resolve_block_seq = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveBlockSeq = resolveBlockSeq;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-end.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-end.js
 var require_resolve_end = /* @__PURE__ */ __commonJSMin(((exports) => {
 	function resolveEnd(end, offset, reqSpace, onError) {
 		let comment = "";
@@ -10089,7 +10089,7 @@ var require_resolve_end = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveEnd = resolveEnd;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-flow-collection.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-flow-collection.js
 var require_resolve_flow_collection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Pair = require_Pair();
@@ -10251,7 +10251,7 @@ var require_resolve_flow_collection = /* @__PURE__ */ __commonJSMin(((exports) =
 	}
 	exports.resolveFlowCollection = resolveFlowCollection;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-collection.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-collection.js
 var require_compose_collection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Scalar = require_Scalar();
@@ -10302,7 +10302,7 @@ var require_compose_collection = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.composeCollection = composeCollection;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-scalar.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-block-scalar.js
 var require_resolve_block_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	function resolveBlockScalar(ctx, scalar, onError) {
@@ -10478,7 +10478,7 @@ var require_resolve_block_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveBlockScalar = resolveBlockScalar;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-flow-scalar.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/resolve-flow-scalar.js
 var require_resolve_flow_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Scalar = require_Scalar();
 	var resolveEnd = require_resolve_end();
@@ -10682,7 +10682,7 @@ var require_resolve_flow_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.resolveFlowScalar = resolveFlowScalar;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-scalar.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-scalar.js
 var require_compose_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var identity = require_identity();
 	var Scalar = require_Scalar();
@@ -10742,7 +10742,7 @@ var require_compose_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.composeScalar = composeScalar;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-empty-scalar-position.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/util-empty-scalar-position.js
 var require_util_empty_scalar_position = /* @__PURE__ */ __commonJSMin(((exports) => {
 	function emptyScalarPosition(offset, before, pos) {
 		if (before) {
@@ -10768,7 +10768,7 @@ var require_util_empty_scalar_position = /* @__PURE__ */ __commonJSMin(((exports
 	}
 	exports.emptyScalarPosition = emptyScalarPosition;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-node.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-node.js
 var require_compose_node = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Alias = require_Alias();
 	var identity = require_identity();
@@ -10858,7 +10858,7 @@ var require_compose_node = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.composeEmptyNode = composeEmptyNode;
 	exports.composeNode = composeNode;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-doc.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/compose-doc.js
 var require_compose_doc = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var Document = require_Document();
 	var composeNode = require_compose_node();
@@ -10899,7 +10899,7 @@ var require_compose_doc = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.composeDoc = composeDoc;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/composer.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/compose/composer.js
 var require_composer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var node_process = __require("process");
 	var directives = require_directives();
@@ -11096,7 +11096,7 @@ var require_composer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Composer = Composer;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-scalar.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-scalar.js
 var require_cst_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var resolveBlockScalar = require_resolve_block_scalar();
 	var resolveFlowScalar = require_resolve_flow_scalar();
@@ -11362,7 +11362,7 @@ var require_cst_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.resolveAsScalar = resolveAsScalar;
 	exports.setScalarValue = setScalarValue;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-stringify.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-stringify.js
 var require_cst_stringify = /* @__PURE__ */ __commonJSMin(((exports) => {
 	/**
 	* Stringify a CST document, token, or collection item
@@ -11412,7 +11412,7 @@ var require_cst_stringify = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.stringify = stringify;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-visit.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst-visit.js
 var require_cst_visit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var BREAK = Symbol("break visit");
 	var SKIP = Symbol("skip children");
@@ -11502,7 +11502,7 @@ var require_cst_visit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.visit = visit;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/cst.js
 var require_cst = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var cstScalar = require_cst_scalar();
 	var cstStringify = require_cst_stringify();
@@ -11580,7 +11580,7 @@ var require_cst = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.prettyToken = prettyToken;
 	exports.tokenType = tokenType;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/lexer.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/lexer.js
 var require_lexer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var cst = require_cst();
 	function isEmpty(ch) {
@@ -12112,7 +12112,7 @@ var require_lexer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Lexer = Lexer;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/line-counter.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/line-counter.js
 var require_line_counter = /* @__PURE__ */ __commonJSMin(((exports) => {
 	/**
 	* Tracks newlines during parsing in order to provide an efficient API for
@@ -12158,7 +12158,7 @@ var require_line_counter = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.LineCounter = LineCounter;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/parser.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/parse/parser.js
 var require_parser = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var node_process = __require("process");
 	var cst = require_cst();
@@ -13023,7 +13023,7 @@ var require_parser = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Parser = Parser;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/public-api.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/public-api.js
 var require_public_api = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var composer = require_composer();
 	var Document = require_Document();
@@ -13111,7 +13111,7 @@ var require_public_api = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.parseDocument = parseDocument;
 	exports.stringify = stringify;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/index.js
+// node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/index.js
 var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	var composer = require_composer();
 	var Document = require_Document();
@@ -13158,7 +13158,7 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.visit = visit.visit;
 	exports.visitAsync = visit.visitAsync;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/code.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/code.js
 var require_code$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = void 0;
@@ -13292,7 +13292,7 @@ var require_code$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.regexpCode = regexpCode;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/scope.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/scope.js
 var require_scope = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ValueScope = exports.ValueScopeName = exports.Scope = exports.varKinds = exports.UsedValueState = void 0;
@@ -13428,7 +13428,7 @@ var require_scope = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.ValueScope = ValueScope;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/codegen/index.js
 var require_codegen = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.or = exports.and = exports.not = exports.CodeGen = exports.operators = exports.varKinds = exports.ValueScopeName = exports.ValueScope = exports.Scope = exports.Name = exports.regexpCode = exports.stringify = exports.getProperty = exports.nil = exports.strConcat = exports.str = exports._ = void 0;
@@ -14096,7 +14096,7 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return x instanceof code_1.Name ? x : (0, code_1._)`(${x})`;
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/util.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/util.js
 var require_util = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.checkStrictMode = exports.getErrorPath = exports.Type = exports.useFunc = exports.setEvaluated = exports.evaluatedPropsToName = exports.mergeEvaluated = exports.eachItem = exports.unescapeJsonPointer = exports.escapeJsonPointer = exports.escapeFragment = exports.unescapeFragment = exports.schemaRefOrVal = exports.schemaHasRulesButRef = exports.schemaHasRules = exports.checkUnknownRules = exports.alwaysValidSchema = exports.toHash = void 0;
@@ -14236,7 +14236,7 @@ var require_util = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.checkStrictMode = checkStrictMode;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/names.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/names.js
 var require_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -14259,7 +14259,7 @@ var require_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 		jsonPart: new codegen_1.Name("jsonPart")
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/errors.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/errors.js
 var require_errors = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.extendErrors = exports.resetErrorsCount = exports.reportExtraError = exports.reportError = exports.keyword$DataError = exports.keywordError = void 0;
@@ -14354,7 +14354,7 @@ var require_errors = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (propertyName) keyValues.push([E.propertyName, propertyName]);
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/boolSchema.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/boolSchema.js
 var require_boolSchema = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.boolOrEmptySchema = exports.topBoolOrEmptySchema = void 0;
@@ -14395,7 +14395,7 @@ var require_boolSchema = /* @__PURE__ */ __commonJSMin(((exports) => {
 		(0, errors_1.reportError)(cxt, boolError, void 0, overrideAllErrors);
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/rules.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/rules.js
 var require_rules = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.getRules = exports.isJSONType = void 0;
@@ -14452,7 +14452,7 @@ var require_rules = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.getRules = getRules;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/applicability.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/applicability.js
 var require_applicability = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.shouldUseRule = exports.shouldUseGroup = exports.schemaHasRulesForType = void 0;
@@ -14471,7 +14471,7 @@ var require_applicability = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.shouldUseRule = shouldUseRule;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/dataType.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/dataType.js
 var require_dataType = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.reportTypeError = exports.checkDataTypes = exports.checkDataType = exports.coerceAndCheckDataType = exports.getJSONTypes = exports.getSchemaTypes = exports.DataType = void 0;
@@ -14634,7 +14634,7 @@ var require_dataType = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/defaults.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/defaults.js
 var require_defaults = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.assignDefaults = void 0;
@@ -14659,7 +14659,7 @@ var require_defaults = /* @__PURE__ */ __commonJSMin(((exports) => {
 		gen.if(condition, (0, codegen_1._)`${childData} = ${(0, codegen_1.stringify)(defaultValue)}`);
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/code.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/code.js
 var require_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateUnion = exports.validateArray = exports.usePattern = exports.callValidateCode = exports.schemaProperties = exports.allSchemaProperties = exports.noPropertyInData = exports.propertyInData = exports.isOwnProperty = exports.hasPropFunc = exports.reportMissingProp = exports.checkMissingProp = exports.checkReportMissingProp = void 0;
@@ -14782,7 +14782,7 @@ var require_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.validateUnion = validateUnion;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/keyword.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/keyword.js
 var require_keyword = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateKeywordUsage = exports.validSchemaType = exports.funcKeywordCode = exports.macroKeywordCode = void 0;
@@ -14887,7 +14887,7 @@ var require_keyword = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.validateKeywordUsage = validateKeywordUsage;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/subschema.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/subschema.js
 var require_subschema = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.extendSubschemaMode = exports.extendSubschemaData = exports.getSubschema = void 0;
@@ -14953,7 +14953,7 @@ var require_subschema = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.extendSubschemaMode = extendSubschemaMode;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/fast-deep-equal@3.1.3/node_modules/fast-deep-equal/index.js
+// node_modules/.pnpm/fast-deep-equal@3.1.3/node_modules/fast-deep-equal/index.js
 var require_fast_deep_equal = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = function equal(a, b) {
 		if (a === b) return true;
@@ -14982,7 +14982,7 @@ var require_fast_deep_equal = /* @__PURE__ */ __commonJSMin(((exports, module) =
 		return a !== a && b !== b;
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/json-schema-traverse@1.0.0/node_modules/json-schema-traverse/index.js
+// node_modules/.pnpm/json-schema-traverse@1.0.0/node_modules/json-schema-traverse/index.js
 var require_json_schema_traverse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var traverse = module.exports = function(schema, opts, cb) {
 		if (typeof opts == "function") {
@@ -15056,7 +15056,7 @@ var require_json_schema_traverse = /* @__PURE__ */ __commonJSMin(((exports, modu
 		return str.replace(/~/g, "~0").replace(/\//g, "~1");
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/resolve.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/resolve.js
 var require_resolve = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.getSchemaRefs = exports.resolveUrl = exports.normalizeId = exports._getFullPath = exports.getFullPath = exports.inlineRef = void 0;
@@ -15184,7 +15184,7 @@ var require_resolve = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.getSchemaRefs = getSchemaRefs;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/validate/index.js
 var require_validate = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.getData = exports.KeywordCxt = exports.validateFunctionCode = void 0;
@@ -15602,7 +15602,7 @@ var require_validate = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.getData = getData;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/validation_error.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/validation_error.js
 var require_validation_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var ValidationError = class extends Error {
@@ -15614,7 +15614,7 @@ var require_validation_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.default = ValidationError;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/ref_error.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/ref_error.js
 var require_ref_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var resolve_1 = require_resolve();
@@ -15627,7 +15627,7 @@ var require_ref_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.default = MissingRefError;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/compile/index.js
 var require_compile = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.resolveSchema = exports.getCompilingSchema = exports.resolveRef = exports.compileSchema = exports.SchemaEnv = void 0;
@@ -15840,7 +15840,7 @@ var require_compile = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (env.schema !== env.root.schema) return env;
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/data.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/data.json
 var data_exports = /* @__PURE__ */ __exportAll({
 	$id: () => $id$9,
 	additionalProperties: () => false,
@@ -15868,7 +15868,7 @@ var init_data = __esmMin((() => {
 		additionalProperties: false
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/utils.js
+// node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/utils.js
 var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** @type {(value: string) => boolean} */
 	var isUUID = RegExp.prototype.test.bind(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu);
@@ -16504,7 +16504,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		stringArrayToHexStripped
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/schemes.js
+// node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/schemes.js
 var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { isUUID } = require_utils();
 	var URN_REG = /^([\da-z][\d\-a-z]{0,31}):((?:[\w!$'()*+,\-./:;=@]|%[\da-f]{2})+)$/iu;
@@ -16687,7 +16687,7 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		getSchemeHandler
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/index.js
+// node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/index.js
 var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
 	var { SCHEMES, getSchemeHandler } = require_schemes();
@@ -17137,14 +17137,14 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports.default = fastUri;
 	module.exports.fastUri = fastUri;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/uri.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/uri.js
 var require_uri = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var uri = require_fast_uri();
 	uri.code = "require(\"ajv/dist/runtime/uri\").default";
 	exports.default = uri;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/core.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/core.js
 var require_core$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = void 0;
@@ -17712,7 +17712,7 @@ var require_core$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return { anyOf: [schema, $dataRef] };
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/id.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/id.js
 var require_id = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.default = {
@@ -17722,7 +17722,7 @@ var require_id = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/ref.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/ref.js
 var require_ref = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.callRef = exports.getValidate = void 0;
@@ -17828,7 +17828,7 @@ var require_ref = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.callRef = callRef;
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/core/index.js
 var require_core = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var id_1 = require_id();
@@ -17844,7 +17844,7 @@ var require_core = /* @__PURE__ */ __commonJSMin(((exports) => {
 		ref_1.default
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitNumber.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitNumber.js
 var require_limitNumber = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -17886,7 +17886,7 @@ var require_limitNumber = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/multipleOf.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/multipleOf.js
 var require_multipleOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -17908,7 +17908,7 @@ var require_multipleOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/ucs2length.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/ucs2length.js
 var require_ucs2length = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	function ucs2length(str) {
@@ -17929,7 +17929,7 @@ var require_ucs2length = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.default = ucs2length;
 	ucs2length.code = "require(\"ajv/dist/runtime/ucs2length\").default";
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitLength.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitLength.js
 var require_limitLength = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -17955,7 +17955,7 @@ var require_limitLength = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/pattern.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/pattern.js
 var require_pattern = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var code_1 = require_code();
@@ -17986,7 +17986,7 @@ var require_pattern = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitProperties.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitProperties.js
 var require_limitProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18009,7 +18009,7 @@ var require_limitProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/required.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/required.js
 var require_required = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var code_1 = require_code();
@@ -18074,7 +18074,7 @@ var require_required = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitItems.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitItems.js
 var require_limitItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18097,14 +18097,14 @@ var require_limitItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/equal.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/runtime/equal.js
 var require_equal = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var equal = require_fast_deep_equal();
 	equal.code = "require(\"ajv/dist/runtime/equal\").default";
 	exports.default = equal;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/uniqueItems.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/uniqueItems.js
 var require_uniqueItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dataType_1 = require_dataType();
@@ -18166,7 +18166,7 @@ var require_uniqueItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/const.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/const.js
 var require_const = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18186,7 +18186,7 @@ var require_const = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/enum.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/enum.js
 var require_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18228,7 +18228,7 @@ var require_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/index.js
 var require_validation = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var limitNumber_1 = require_limitNumber();
@@ -18262,7 +18262,7 @@ var require_validation = /* @__PURE__ */ __commonJSMin(((exports) => {
 		enum_1.default
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/additionalItems.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/additionalItems.js
 var require_additionalItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateAdditionalItems = void 0;
@@ -18313,7 +18313,7 @@ var require_additionalItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.validateAdditionalItems = validateAdditionalItems;
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/items.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/items.js
 var require_items = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateTuple = void 0;
@@ -18365,7 +18365,7 @@ var require_items = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.validateTuple = validateTuple;
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/prefixItems.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/prefixItems.js
 var require_prefixItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var items_1 = require_items();
@@ -18377,7 +18377,7 @@ var require_prefixItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 		code: (cxt) => (0, items_1.validateTuple)(cxt, "items")
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/items2020.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/items2020.js
 var require_items2020 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18403,7 +18403,7 @@ var require_items2020 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/contains.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/contains.js
 var require_contains = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18486,7 +18486,7 @@ var require_contains = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/dependencies.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/dependencies.js
 var require_dependencies = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateSchemaDeps = exports.validatePropertyDeps = exports.error = void 0;
@@ -18566,7 +18566,7 @@ var require_dependencies = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.validateSchemaDeps = validateSchemaDeps;
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/propertyNames.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/propertyNames.js
 var require_propertyNames = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18601,7 +18601,7 @@ var require_propertyNames = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/additionalProperties.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/additionalProperties.js
 var require_additionalProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var code_1 = require_code();
@@ -18689,7 +18689,7 @@ var require_additionalProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/properties.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/properties.js
 var require_properties = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var validate_1 = require_validate();
@@ -18733,7 +18733,7 @@ var require_properties = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/patternProperties.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/patternProperties.js
 var require_patternProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var code_1 = require_code();
@@ -18787,7 +18787,7 @@ var require_patternProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/not.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/not.js
 var require_not = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var util_1 = require_util();
@@ -18813,7 +18813,7 @@ var require_not = /* @__PURE__ */ __commonJSMin(((exports) => {
 		error: { message: "must NOT be valid" }
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/anyOf.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/anyOf.js
 var require_anyOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.default = {
@@ -18824,7 +18824,7 @@ var require_anyOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 		error: { message: "must match a schema in anyOf" }
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/oneOf.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/oneOf.js
 var require_oneOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18869,7 +18869,7 @@ var require_oneOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/allOf.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/allOf.js
 var require_allOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var util_1 = require_util();
@@ -18893,7 +18893,7 @@ var require_allOf = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/if.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/if.js
 var require_if = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -18949,7 +18949,7 @@ var require_if = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/thenElse.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/thenElse.js
 var require_thenElse = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var util_1 = require_util();
@@ -18961,7 +18961,7 @@ var require_thenElse = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/index.js
 var require_applicator = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var additionalItems_1 = require_additionalItems();
@@ -19001,7 +19001,7 @@ var require_applicator = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.default = getApplicator;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/dynamicAnchor.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/dynamicAnchor.js
 var require_dynamicAnchor = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.dynamicAnchor = void 0;
@@ -19039,7 +19039,7 @@ var require_dynamicAnchor = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/dynamicRef.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/dynamicRef.js
 var require_dynamicRef = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.dynamicRef = void 0;
@@ -19077,7 +19077,7 @@ var require_dynamicRef = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.dynamicRef = dynamicRef;
 	exports.default = def;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/recursiveAnchor.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/recursiveAnchor.js
 var require_recursiveAnchor = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dynamicAnchor_1 = require_dynamicAnchor();
@@ -19091,7 +19091,7 @@ var require_recursiveAnchor = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/recursiveRef.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/recursiveRef.js
 var require_recursiveRef = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dynamicRef_1 = require_dynamicRef();
@@ -19101,7 +19101,7 @@ var require_recursiveRef = /* @__PURE__ */ __commonJSMin(((exports) => {
 		code: (cxt) => (0, dynamicRef_1.dynamicRef)(cxt, cxt.schema)
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/dynamic/index.js
 var require_dynamic = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dynamicAnchor_1 = require_dynamicAnchor();
@@ -19115,7 +19115,7 @@ var require_dynamic = /* @__PURE__ */ __commonJSMin(((exports) => {
 		recursiveRef_1.default
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/dependentRequired.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/dependentRequired.js
 var require_dependentRequired = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dependencies_1 = require_dependencies();
@@ -19127,7 +19127,7 @@ var require_dependentRequired = /* @__PURE__ */ __commonJSMin(((exports) => {
 		code: (cxt) => (0, dependencies_1.validatePropertyDeps)(cxt)
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/dependentSchemas.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/applicator/dependentSchemas.js
 var require_dependentSchemas = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dependencies_1 = require_dependencies();
@@ -19138,7 +19138,7 @@ var require_dependentSchemas = /* @__PURE__ */ __commonJSMin(((exports) => {
 		code: (cxt) => (0, dependencies_1.validateSchemaDeps)(cxt)
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitContains.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/validation/limitContains.js
 var require_limitContains = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var util_1 = require_util();
@@ -19151,7 +19151,7 @@ var require_limitContains = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/next.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/next.js
 var require_next = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var dependentRequired_1 = require_dependentRequired();
@@ -19163,7 +19163,7 @@ var require_next = /* @__PURE__ */ __commonJSMin(((exports) => {
 		limitContains_1.default
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/unevaluatedProperties.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/unevaluatedProperties.js
 var require_unevaluatedProperties = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -19215,7 +19215,7 @@ var require_unevaluatedProperties = /* @__PURE__ */ __commonJSMin(((exports) => 
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/unevaluatedItems.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/unevaluatedItems.js
 var require_unevaluatedItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -19255,14 +19255,14 @@ var require_unevaluatedItems = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/unevaluated/index.js
 var require_unevaluated = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var unevaluatedProperties_1 = require_unevaluatedProperties();
 	var unevaluatedItems_1 = require_unevaluatedItems();
 	exports.default = [unevaluatedProperties_1.default, unevaluatedItems_1.default];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/format/format.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/format/format.js
 var require_format$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -19349,12 +19349,12 @@ var require_format$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/format/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/format/index.js
 var require_format = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.default = [require_format$1().default];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/metadata.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/metadata.js
 var require_metadata = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.contentVocabulary = exports.metadataVocabulary = void 0;
@@ -19373,7 +19373,7 @@ var require_metadata = /* @__PURE__ */ __commonJSMin(((exports) => {
 		"contentSchema"
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/draft2020.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/draft2020.js
 var require_draft2020 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var core_1 = require_core();
@@ -19396,7 +19396,7 @@ var require_draft2020 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		unevaluated_1.default
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/discriminator/types.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/discriminator/types.js
 var require_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.DiscrError = void 0;
@@ -19406,7 +19406,7 @@ var require_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 		DiscrError["Mapping"] = "mapping";
 	})(DiscrError || (exports.DiscrError = DiscrError = {}));
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/discriminator/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/discriminator/index.js
 var require_discriminator = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var codegen_1 = require_codegen();
@@ -19498,7 +19498,7 @@ var require_discriminator = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/schema.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/schema.json
 var schema_exports = /* @__PURE__ */ __exportAll({
 	$comment: () => $comment,
 	$dynamicAnchor: () => $dynamicAnchor$7,
@@ -19575,7 +19575,7 @@ var init_schema = __esmMin((() => {
 		properties: properties$8
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/applicator.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/applicator.json
 var applicator_exports = /* @__PURE__ */ __exportAll({
 	$defs: () => $defs$2,
 	$dynamicAnchor: () => $dynamicAnchor$6,
@@ -19641,7 +19641,7 @@ var init_applicator = __esmMin((() => {
 		$defs: $defs$2
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/unevaluated.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/unevaluated.json
 var unevaluated_exports = /* @__PURE__ */ __exportAll({
 	$dynamicAnchor: () => $dynamicAnchor$5,
 	$id: () => $id$6,
@@ -19674,7 +19674,7 @@ var init_unevaluated = __esmMin((() => {
 		properties: properties$6
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/content.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/content.json
 var content_exports = /* @__PURE__ */ __exportAll({
 	$dynamicAnchor: () => $dynamicAnchor$4,
 	$id: () => $id$5,
@@ -19708,7 +19708,7 @@ var init_content = __esmMin((() => {
 		properties: properties$5
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/core.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/core.json
 var core_exports = /* @__PURE__ */ __exportAll({
 	$defs: () => $defs$1,
 	$dynamicAnchor: () => $dynamicAnchor$3,
@@ -19775,7 +19775,7 @@ var init_core = __esmMin((() => {
 		$defs: $defs$1
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/format-annotation.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/format-annotation.json
 var format_annotation_exports = /* @__PURE__ */ __exportAll({
 	$dynamicAnchor: () => $dynamicAnchor$2,
 	$id: () => $id$3,
@@ -19805,7 +19805,7 @@ var init_format_annotation = __esmMin((() => {
 		properties: properties$3
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/meta-data.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/meta-data.json
 var meta_data_exports = /* @__PURE__ */ __exportAll({
 	$dynamicAnchor: () => $dynamicAnchor$1,
 	$id: () => $id$2,
@@ -19855,7 +19855,7 @@ var init_meta_data = __esmMin((() => {
 		properties: properties$2
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/validation.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/meta/validation.json
 var validation_exports = /* @__PURE__ */ __exportAll({
 	$defs: () => $defs,
 	$dynamicAnchor: () => $dynamicAnchor,
@@ -19956,7 +19956,7 @@ var init_validation = __esmMin((() => {
 		$defs
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/index.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-2020-12/index.js
 var require_json_schema_2020_12 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var metaSchema = (init_schema(), __toCommonJS(schema_exports).default);
@@ -19986,7 +19986,7 @@ var require_json_schema_2020_12 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	exports.default = addMetaSchema2020;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/2020.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/2020.js
 var require__2020 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.MissingRefError = exports.ValidationError = exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = exports.Ajv2020 = void 0;
@@ -20084,7 +20084,7 @@ var require__2020 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 	});
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/formats.js
+// node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/formats.js
 var require_formats = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.formatNames = exports.fastFormats = exports.fullFormats = void 0;
@@ -20271,7 +20271,7 @@ var require_formats = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/draft7.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/vocabularies/draft7.js
 var require_draft7 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var core_1 = require_core();
@@ -20288,7 +20288,7 @@ var require_draft7 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		metadata_1.contentVocabulary
 	];
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-draft-07.json
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/refs/json-schema-draft-07.json
 var json_schema_draft_07_exports = /* @__PURE__ */ __exportAll({
 	$id: () => $id,
 	$schema: () => $schema,
@@ -20441,7 +20441,7 @@ var init_json_schema_draft_07 = __esmMin((() => {
 		"default": true
 	};
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/ajv.js
+// node_modules/.pnpm/ajv@8.20.0/node_modules/ajv/dist/ajv.js
 var require_ajv = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.MissingRefError = exports.ValidationError = exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = exports.Ajv = void 0;
@@ -20532,7 +20532,7 @@ var require_ajv = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 	});
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/limit.js
+// node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/limit.js
 var require_limit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.formatLimitDefinition = void 0;
@@ -20609,7 +20609,7 @@ var require_limit = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.default = formatLimitPlugin;
 }));
-// ../../marketplace/factory/node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/index.js
+// node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.20.0/node_modules/ajv-formats/dist/index.js
 var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	var formats_1 = require_formats();
@@ -21470,6 +21470,137 @@ function startsVerdictLine(line, prefix) {
 	const head = line.trimStart().replace(/^`/, "");
 	return head.startsWith(prefix) && head.slice(prefix.length).trimStart().startsWith("|");
 }
+// src/sessions.ts
+var SESSION_TOOLS = ["codex", "opencode"];
+var SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
+var SESSIONS_FOLDER = "sessions";
+var ATTACHMENT_FILE = "attached.json";
+var COUNTERS = [
+	"inputTokens",
+	"outputTokens",
+	"reasoningTokens",
+	"cacheReadTokens",
+	"cacheWriteTokens",
+	"costUsd"
+];
+/** True only for the two harnesses, so a request value never becomes a folder name. */
+function isSessionTool(value) {
+	return typeof value === "string" && SESSION_TOOLS.includes(value);
+}
+/** True only for a path-safe session id: eight to sixty-four letters, digits, underscores or hyphens. */
+function isSessionId(value) {
+	return typeof value === "string" && SESSION_ID.test(value);
+}
+function checkedTool(tool) {
+	if (!isSessionTool(tool)) throw new Error(`session tool ${JSON.stringify(tool)} is not one of ${SESSION_TOOLS.join(", ")}`);
+	return tool;
+}
+function checkedSessionId(sessionId) {
+	if (!isSessionId(sessionId)) throw new Error(`session id ${JSON.stringify(sessionId)} is not eight to sixty-four letters, digits, underscores or hyphens`);
+	return sessionId;
+}
+function sessionsDir(dataDir) {
+	return path.join(dataDir, SESSIONS_FOLDER);
+}
+/** The append-only file of one session: `<dataDir>/sessions/<tool>/<sessionId>.jsonl`. */
+function measurementFile(dataDir, tool, sessionId) {
+	return path.join(sessionsDir(dataDir), checkedTool(tool), `${checkedSessionId(sessionId)}.jsonl`);
+}
+function requestIdsOf(file) {
+	const ids = /* @__PURE__ */ new Set();
+	if (!fs.existsSync(file)) return ids;
+	for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+		if (!line) continue;
+		try {
+			const record = JSON.parse(line);
+			if (typeof record.requestId === "string") ids.add(record.requestId);
+		} catch {}
+	}
+	return ids;
+}
+/** Appends the records of new requests only, one JSON line each, and returns how many were new. */
+function appendMeasurements(dataDir, measurements) {
+	const checked = measurements.map((measurement) => ({
+		measurement,
+		tool: checkedTool(measurement.tool),
+		sessionId: checkedSessionId(measurement.sessionId)
+	}));
+	const files = /* @__PURE__ */ new Map();
+	let appended = 0;
+	for (const { measurement, tool, sessionId } of checked) {
+		const file = measurementFile(dataDir, tool, sessionId);
+		let known = files.get(file);
+		if (!known) {
+			known = requestIdsOf(file);
+			files.set(file, known);
+		}
+		if (typeof measurement.requestId !== "string" || known.has(measurement.requestId)) continue;
+		known.add(measurement.requestId);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.appendFileSync(file, `${JSON.stringify(measurement)}\n`);
+		appended += 1;
+	}
+	return appended;
+}
+/** The stored records of one session in file order; malformed lines are skipped. */
+function readMeasurements(dataDir, tool, sessionId) {
+	const file = measurementFile(dataDir, tool, sessionId);
+	if (!fs.existsSync(file)) return [];
+	const records = [];
+	for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+		if (!line) continue;
+		try {
+			records.push(JSON.parse(line));
+		} catch {}
+	}
+	return records;
+}
+/** The persisted attachment, or null when nothing is attached or the file does not name an allowed session. */
+function readAttachment(dataDir) {
+	const file = path.join(sessionsDir(dataDir), ATTACHMENT_FILE);
+	try {
+		const value = JSON.parse(fs.readFileSync(file, "utf8"));
+		if (!isSessionTool(value.tool) || !isSessionId(value.sessionId)) return null;
+		return {
+			tool: value.tool,
+			sessionId: value.sessionId,
+			attachedAt: typeof value.attachedAt === "string" ? value.attachedAt : ""
+		};
+	} catch {
+		return null;
+	}
+}
+/** Records the attachment, so the view and the ingest loop see it again after a restart. */
+function writeAttachment(dataDir, attachment) {
+	const tool = checkedTool(attachment.tool);
+	const sessionId = checkedSessionId(attachment.sessionId);
+	writeFileAtomic(path.join(sessionsDir(dataDir), ATTACHMENT_FILE), `${JSON.stringify({
+		tool,
+		sessionId,
+		attachedAt: attachment.attachedAt
+	})}\n`);
+}
+/**
+* Adds up one session's measurements without zero-filling: a counter is summed only when every record reports it,
+* otherwise it is null. No record means no request and every counter unknown.
+*/
+function aggregateMeasurements(records) {
+	const aggregate = {
+		requests: records.length,
+		inputTokens: null,
+		outputTokens: null,
+		reasoningTokens: null,
+		cacheReadTokens: null,
+		cacheWriteTokens: null,
+		costUsd: null
+	};
+	if (records.length === 0) return aggregate;
+	for (const counter of COUNTERS) {
+		const values = records.map((record) => record[counter]);
+		if (values.every((value) => typeof value === "number" && Number.isFinite(value))) aggregate[counter] = values.reduce((total, value) => total + value, 0);
+	}
+	return aggregate;
+}
 // src/when.ts
 /** Prompts and conditions are plain text, never HTML: Mustache must not escape values. */
 mustache.escape = (text) => text;
@@ -21782,9 +21913,26 @@ var streak = async ({ state, args, nodeId }) => {
 		output: reached ? `Streak ${count} reached the limit ${args.limit}.` : `Streak ${count}.`
 	};
 };
+/** The aggregation step of the session diagnostic: reads one session's measurements from the store and never zero-fills. */
+var sessionReport = async ({ input, dataDir }) => {
+	const session = input.session;
+	const tool = input.sessionTool;
+	if (!isSessionId(session)) throw new Error("input.session must be a session id of eight to sixty-four letters, digits, underscores or hyphens");
+	if (!isSessionTool(tool)) throw new Error("input.sessionTool must be codex or opencode");
+	if (!dataDir) throw new Error("this factory process has no data folder for session measurements");
+	const aggregate = aggregateMeasurements(readMeasurements(dataDir, tool, session));
+	const value = (counter) => counter === null ? "unknown" : String(counter);
+	const output = `${aggregate.requests} request(s) in ${tool} session ${session}: input ${value(aggregate.inputTokens)}, output ${value(aggregate.outputTokens)}, reasoning ${value(aggregate.reasoningTokens)}, cache read ${value(aggregate.cacheReadTokens)}, cache write ${value(aggregate.cacheWriteTokens)}, cost ${value(aggregate.costUsd)}.`;
+	return {
+		state: aggregate,
+		metrics: { requests: aggregate.requests },
+		output
+	};
+};
 var OPERATIONS = {
 	"builtin.exec": builtinExec,
 	"builtin.pass": pass,
+	"builtin.sessionReport": sessionReport,
 	"builtin.count": async ({ state, nodeId }) => {
 		const count = ((nodeId ? state[nodeId]?.count : 0) ?? 0) + 1;
 		return {
@@ -23348,10 +23496,14 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			return;
 		}
 		const visit = run.visits?.[node.id] ?? 1;
-		if (run.nodeTurn === 0 && !run.events.some((event) => event.type === "node_started" && event.node === node.path && event.visit === visit)) this.event(run, "node_started", {
-			node: node.path,
-			visit
-		});
+		if (run.nodeTurn === 0 && !run.events.some((event) => event.type === "node_started" && event.node === node.path && event.visit === visit)) {
+			this.event(run, "node_started", {
+				node: node.path,
+				visit
+			});
+			/** Written before the node runs, so a long step is visible in the run file while it still runs. */
+			this.checkpoint(run);
+		}
 		switch (node.kind) {
 			case "interrupt": return this.stepInterrupt(run, node);
 			case "script": return this.stepScript(run, node);
@@ -23505,7 +23657,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
 			answers: view.answers,
 			cwd: workspace(run),
 			nodeId: view.key,
-			runId: run.runId
+			runId: run.runId,
+			dataDir: this.dataDir
 		});
 		this.storedState(run, node)[view.key] = result.state;
 		if (result.workspace) this.moveWorkspace(run, node, result.workspace);
@@ -24268,6 +24421,29 @@ async function runOpencode(model, prompt, { agent: named, definition, cwd, confi
 		}
 	} finally {
 		if (agentDir && !configDir) removeTempDir(agentDir);
+	}
+}
+/** Validates the id, reads `opencode session export <id>` and parses it: the one spawn path the session reader shares. */
+async function opencodeSessionExport(sessionId) {
+	if (!/^ses_[A-Za-z0-9]+$/.test(sessionId)) return {
+		ok: false,
+		error: "invalid session id"
+	};
+	const res = await spawnCli("opencode", [
+		"session",
+		"export",
+		sessionId
+	]);
+	try {
+		return {
+			ok: true,
+			session: JSON.parse(res.stdout)
+		};
+	} catch {
+		return {
+			ok: false,
+			error: `export failed: ${res.stderr.slice(-300)}`
+		};
 	}
 }
 function cliExecutor(cli) {
@@ -25304,10 +25480,456 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	console.log(result.ok ? `workflows ok: ${result.workflows} files in ${dir}` : `${result.errors.length} problems in ${dir}`);
 	process.exitCode = result.ok ? 0 : 1;
 }
+// src/session-codex.ts
+var ROLLOUT_SOURCE = "codex rollout";
+var NO_TOKENS_REASON$1 = "The rollout holds no token usage record.";
+var NO_META_REASON = "The rollout holds no session_meta line.";
+var DEFAULT_MAX_SESSIONS$1 = 25;
+var DEFAULT_CACHE_MS$1 = 3e4;
+var HEAD_BYTES = 65536;
+var TAIL_BYTES = 2097152;
+var ROLLOUT_SCAN_LIMIT = 200;
+var MAX_FOLDER_DEPTH = 7;
+function parseLine(line) {
+	try {
+		const value = JSON.parse(line);
+		if (!value || typeof value !== "object") return null;
+		const record = value;
+		const payload = record.payload && typeof record.payload === "object" ? record.payload : {};
+		return {
+			timestamp: typeof record.timestamp === "string" ? record.timestamp : null,
+			type: typeof record.type === "string" ? record.type : "",
+			payload
+		};
+	} catch {
+		return null;
+	}
+}
+function numberOrNull$1(value) {
+	return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function textOf$1(value) {
+	return typeof value === "string" ? value : null;
+}
+function counterOf(usage, key) {
+	return numberOrNull$1(usage[key]);
+}
+function usageOf(payload) {
+	return payload.usage && typeof payload.usage === "object" ? payload.usage : {};
+}
+function indexFieldsOf(indexRow) {
+	if (!indexRow || typeof indexRow !== "object") return {
+		id: null,
+		title: null,
+		updatedAt: null
+	};
+	const row = indexRow;
+	return {
+		id: textOf$1(row.id),
+		title: textOf$1(row.thread_name),
+		updatedAt: textOf$1(row.updated_at)
+	};
+}
+function measurementOf(record, session) {
+	return {
+		tool: "codex",
+		projectPath: session.projectPath,
+		sessionId: session.sessionId,
+		requestId: record.requestId,
+		model: record.model,
+		at: record.at,
+		state: null,
+		inputTokens: counterOf(record.usage, "input_tokens"),
+		outputTokens: counterOf(record.usage, "output_tokens"),
+		reasoningTokens: counterOf(record.usage, "reasoning_output_tokens"),
+		cacheReadTokens: counterOf(record.usage, "cached_input_tokens"),
+		cacheWriteTokens: counterOf(record.usage, "cache_write_input_tokens"),
+		costUsd: null,
+		contextSources: [],
+		provenance: "measured",
+		source: ROLLOUT_SOURCE
+	};
+}
+/**
+* Reads one Codex rollout: `session_meta` names the session and the project, `turn_context` names the model of the
+* records that follow it, and each `token_usage_record` is one request. Unknown and malformed lines are skipped.
+*/
+function parseCodexSession(lines, indexRow) {
+	let sessionId = "";
+	let projectPath = null;
+	let model = null;
+	let hasMeta = false;
+	const records = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const line of lines) {
+		const parsed = parseLine(line);
+		if (!parsed) continue;
+		if (parsed.type === "session_meta") {
+			hasMeta = true;
+			const id = textOf$1(parsed.payload.session_id);
+			if (id !== null) sessionId = id;
+			projectPath = textOf$1(parsed.payload.cwd);
+		} else if (parsed.type === "turn_context") model = textOf$1(parsed.payload.model) ?? model;
+		else if (parsed.type === "token_usage_record") {
+			const requestId = textOf$1(parsed.payload.response_id);
+			if (requestId === null || seen.has(requestId)) continue;
+			seen.add(requestId);
+			records.push({
+				requestId,
+				at: parsed.timestamp,
+				usage: usageOf(parsed.payload),
+				model
+			});
+		}
+	}
+	const measurements = records.map((record) => measurementOf(record, {
+		sessionId,
+		projectPath
+	}));
+	const index = indexFieldsOf(indexRow);
+	const joined = index.id === null || sessionId === "" || index.id === sessionId;
+	const reason = measurements.length > 0 ? null : hasMeta ? NO_TOKENS_REASON$1 : NO_META_REASON;
+	return {
+		candidate: {
+			tool: "codex",
+			sessionId,
+			projectPath,
+			title: joined ? index.title : null,
+			model,
+			state: null,
+			updatedAt: joined ? index.updatedAt : null,
+			reason
+		},
+		measurements,
+		reason
+	};
+}
+function readHead(file, bytes) {
+	const descriptor = fs.openSync(file, "r");
+	try {
+		const buffer = Buffer.alloc(bytes);
+		const read = fs.readSync(descriptor, buffer, 0, bytes, 0);
+		return buffer.subarray(0, read).toString("utf8");
+	} finally {
+		fs.closeSync(descriptor);
+	}
+}
+function readTail(file, bytes, size) {
+	const descriptor = fs.openSync(file, "r");
+	try {
+		const buffer = Buffer.alloc(bytes);
+		const read = fs.readSync(descriptor, buffer, 0, bytes, Math.max(0, size - bytes));
+		return buffer.subarray(0, read).toString("utf8");
+	} finally {
+		fs.closeSync(descriptor);
+	}
+}
+/** The rollout lines, bounded: the head keeps the session and turn lines, the tail the newest token records. */
+function readRolloutLines(file) {
+	const { size } = fs.statSync(file);
+	if (size <= 2162688) return fs.readFileSync(file, "utf8").split(/\r?\n/);
+	return [...readHead(file, HEAD_BYTES).split(/\r?\n/), ...readTail(file, TAIL_BYTES, size).split(/\r?\n/)];
+}
+/** The rollout files under a Codex home, newest first, at most the scan limit. */
+function rolloutFiles(codexHome) {
+	const root = path.join(codexHome, "sessions");
+	const found = [];
+	if (!fs.existsSync(root)) return found;
+	const walk = (dir, depth) => {
+		if (depth > MAX_FOLDER_DEPTH || found.length >= ROLLOUT_SCAN_LIMIT) return;
+		let entries;
+		try {
+			entries = fs.readdirSync(dir, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const entry of entries) {
+			if (found.length >= ROLLOUT_SCAN_LIMIT) return;
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) walk(full, depth + 1);
+			else if (entry.isFile() && /^rollout-.*\.jsonl$/.test(entry.name)) found.push(full);
+		}
+	};
+	walk(root, 0);
+	return found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+}
+function metaSessionId(file) {
+	for (const line of readHead(file, HEAD_BYTES).split(/\r?\n/)) {
+		const parsed = parseLine(line);
+		if (parsed?.type !== "session_meta") continue;
+		const id = textOf$1(parsed.payload.session_id);
+		if (id !== null) return id;
+	}
+	return null;
+}
+function readIndexRows(codexHome, limit) {
+	const file = path.join(codexHome, "session_index.jsonl");
+	if (!fs.existsSync(file)) return [];
+	const rows = [];
+	for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+		if (!line) continue;
+		try {
+			const fields = indexFieldsOf(JSON.parse(line));
+			if (fields.id !== null && isSessionId(fields.id)) rows.push({
+				...fields,
+				id: fields.id
+			});
+		} catch {}
+	}
+	return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, limit);
+}
+/** The Codex reader: session_index rows joined with each rollout, bounded reads, and one measurement per response id. */
+function codexSessionReader(options = {}) {
+	const codexHome = options.codexHome ?? process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
+	const now = options.now ?? Date.now;
+	const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS$1;
+	const cacheMs = options.cacheMs ?? DEFAULT_CACHE_MS$1;
+	let scan = null;
+	function rolloutsBySession() {
+		const at = now();
+		if (scan && at - scan.at < cacheMs) return scan.bySession;
+		const bySession = /* @__PURE__ */ new Map();
+		for (const file of rolloutFiles(codexHome)) {
+			const sessionId = metaSessionId(file);
+			if (sessionId !== null && !bySession.has(sessionId)) bySession.set(sessionId, file);
+		}
+		scan = {
+			at,
+			bySession
+		};
+		return bySession;
+	}
+	function rolloutOf(sessionId) {
+		if (options.readRollout) return options.readRollout(sessionId);
+		const file = rolloutsBySession().get(sessionId);
+		if (!file) return null;
+		try {
+			return readRolloutLines(file);
+		} catch {
+			return null;
+		}
+	}
+	function readSession(sessionId, indexRow) {
+		const lines = rolloutOf(sessionId);
+		if (!lines) return null;
+		const result = parseCodexSession(lines, indexRow);
+		return {
+			candidate: {
+				...result.candidate,
+				sessionId
+			},
+			measurements: result.measurements.map((measurement) => ({
+				...measurement,
+				sessionId
+			})),
+			reason: result.reason
+		};
+	}
+	return {
+		tool: "codex",
+		async list() {
+			const candidates = [];
+			for (const row of readIndexRows(codexHome, maxSessions)) {
+				const result = readSession(row.id, row);
+				if (result) candidates.push(result.candidate);
+			}
+			return candidates;
+		},
+		async measure(sessionId) {
+			return readSession(sessionId)?.measurements ?? [];
+		}
+	};
+}
+// src/session-opencode.ts
+var SESSION_EXPORT_SOURCE = "opencode session export";
+var NO_TOKENS_REASON = "The session export holds no assistant message with token counts.";
+var NO_EXPORT_REASON = "The session export could not be read.";
+var DEFAULT_MAX_SESSIONS = 25;
+var DEFAULT_CACHE_MS = 3e4;
+function textOf(value) {
+	return typeof value === "string" ? value : null;
+}
+function numberOrNull(value) {
+	return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function isoOf(milliseconds) {
+	const value = numberOrNull(milliseconds);
+	return value === null ? null : new Date(value).toISOString();
+}
+function isBusyAndNewer(busy, idle) {
+	return busy !== null && (idle === null || busy > idle);
+}
+/** Liveness from the export's own timestamps; `outcome` never takes part in it. */
+function liveness(time) {
+	const busy = numberOrNull(time.busy);
+	const idle = numberOrNull(time.idle);
+	if (isBusyAndNewer(busy, idle)) return "running";
+	return idle === null ? null : "idle";
+}
+function parseMessage(message, session) {
+	if (message.role === "user") return null;
+	if (typeof message.id !== "string") return null;
+	const tokens = message.tokens;
+	if (!tokens || typeof tokens !== "object") return null;
+	return {
+		tool: "opencode",
+		projectPath: session.projectPath,
+		sessionId: session.sessionId,
+		requestId: message.id,
+		model: textOf(message.model?.id),
+		at: isoOf(message.time?.created),
+		state: textOf(message.finish),
+		inputTokens: numberOrNull(tokens.input),
+		outputTokens: numberOrNull(tokens.output),
+		reasoningTokens: numberOrNull(tokens.reasoning),
+		cacheReadTokens: numberOrNull(tokens.cache?.read),
+		cacheWriteTokens: numberOrNull(tokens.cache?.write),
+		costUsd: numberOrNull(message.cost),
+		contextSources: [],
+		provenance: "measured",
+		source: SESSION_EXPORT_SOURCE
+	};
+}
+/** Turns one `opencode session export` payload into its listed session and the measurements of its assistant messages. */
+function parseOpencodeExport(raw) {
+	const view = raw && typeof raw === "object" ? raw : {};
+	const info = view.info && typeof view.info === "object" ? view.info : {};
+	const time = info.time && typeof info.time === "object" ? info.time : {};
+	const sessionId = textOf(info.id) ?? "";
+	const projectPath = textOf(info.location?.directory);
+	const candidate = {
+		tool: "opencode",
+		sessionId,
+		projectPath,
+		title: textOf(info.title),
+		model: textOf(info.model?.id),
+		state: liveness(time),
+		updatedAt: isoOf(time.updated)
+	};
+	const measurements = (Array.isArray(view.messages) ? view.messages : []).map((message) => message && typeof message === "object" ? parseMessage(message, {
+		sessionId,
+		projectPath
+	}) : null).filter((measurement) => measurement !== null);
+	const reason = measurements.length > 0 ? null : NO_TOKENS_REASON;
+	return {
+		candidate: {
+			...candidate,
+			reason
+		},
+		measurements,
+		reason
+	};
+}
+/** A row when an export fails: the session is still listed, with the reader's reason instead of measurements. */
+function failedRead(sessionId, error) {
+	return {
+		candidate: {
+			tool: "opencode",
+			sessionId,
+			projectPath: null,
+			title: null,
+			model: null,
+			state: null,
+			updatedAt: null,
+			reason: error || NO_EXPORT_REASON
+		},
+		measurements: [],
+		reason: error || NO_EXPORT_REASON
+	};
+}
+/** Reads the session ids of `opencode session list`; the rows are enriched by one export each. */
+async function listOpencodeSessionIds() {
+	const result = await hostExec("opencode", ["session", "list"]);
+	if (result.code !== 0) return null;
+	return [...result.stdout.matchAll(/ses_[A-Za-z0-9]+/g)].map((match) => match[0] ?? "").filter(Boolean);
+}
+/** The OpenCode reader: bounded session list, one cached export per row, and the measurements of one session. */
+function opencodeSessionReader(options = {}) {
+	const listSessions = options.listSessions ?? listOpencodeSessionIds;
+	const exportSession = options.exportSession ?? ((sessionId) => opencodeSessionExport(sessionId));
+	const now = options.now ?? Date.now;
+	const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
+	const cacheMs = options.cacheMs ?? DEFAULT_CACHE_MS;
+	const cache = /* @__PURE__ */ new Map();
+	async function readOne(sessionId) {
+		const cached = cache.get(sessionId);
+		const at = now();
+		if (cached && at - cached.at < cacheMs) return cached.read;
+		const result = await exportSession(sessionId);
+		const read = result.ok ? parseOpencodeExport(result.session) : failedRead(sessionId, result.error);
+		cache.set(sessionId, {
+			at,
+			read
+		});
+		return read;
+	}
+	return {
+		tool: "opencode",
+		async list() {
+			const ids = await listSessions();
+			if (!ids) throw new Error("opencode session list could not be read");
+			const candidates = [];
+			for (const sessionId of [...new Set(ids)].slice(0, maxSessions)) {
+				const read = await readOne(sessionId);
+				candidates.push(read.candidate);
+			}
+			return candidates;
+		},
+		async measure(sessionId) {
+			return (await readOne(sessionId)).measurements;
+		}
+	};
+}
+// src/session-watch.ts
+/** How often the ingest loop reads the attachment when the environment does not set `FACTORY_SESSION_POLL_MS`. */
+var SESSION_POLL_MS = 3e3;
+/** The readers of this machine: the Codex home and the OpenCode CLI, each behind its injected layer. */
+function defaultSessionAdapters() {
+	return {
+		codex: codexSessionReader(),
+		opencode: opencodeSessionReader()
+	};
+}
+function pollMs() {
+	const configured = Number(process.env.FACTORY_SESSION_POLL_MS);
+	return Number.isFinite(configured) && configured > 0 ? configured : SESSION_POLL_MS;
+}
+/** Measures the attached session once and appends the requests the store does not hold yet. */
+async function ingestAttachedSession(dataDir, adapters) {
+	const attachment = readAttachment(dataDir);
+	if (!attachment) return 0;
+	const adapter = adapters[attachment.tool];
+	if (!adapter) return 0;
+	return appendMeasurements(dataDir, await adapter.measure(attachment.sessionId));
+}
+/**
+* Follows the persisted attachment: one read per tick, default 3 s, `FACTORY_SESSION_POLL_MS` overrides. The timer
+* is unref'd like the interval watches, so it never keeps a process alive on its own. Returns the stop function.
+*/
+function startSessionIngest({ dataDir, adapters, everyMs = pollMs(), log }) {
+	let running = false;
+	const tick = async () => {
+		if (running) return;
+		running = true;
+		try {
+			await ingestAttachedSession(dataDir, adapters);
+		} catch (error) {
+			log?.(`session ingest failed: ${error instanceof Error ? error.message : String(error)}`);
+		} finally {
+			running = false;
+		}
+	};
+	tick();
+	const timer = setInterval(() => void tick(), everyMs);
+	timer.unref();
+	return () => clearInterval(timer);
+}
 // src/viewer-data.ts
 var RUN_ID = /^r-[a-f0-9]{8}$/;
 /** The workflow the stale badge starts: it brings the factory workflows back in line with their changed sources. */
 var SYNC_WORKFLOW = "olko-workflow-sync";
+/** The workflow the session view starts for one attached session: it reports that session's measurements without a model call. */
+var SESSION_DIAGNOSE_WORKFLOW = "session-diagnose";
 /** The report of one run as the viewer shows it, with subgraph costs for the graph of the run's own workflow. */
 function viewerReport(run, specs) {
 	const report = runReport(run);
@@ -25352,6 +25974,27 @@ var IN_PROGRESS = /* @__PURE__ */ new Set([
 	"waiting_for_user",
 	"waiting_for_client"
 ]);
+var ENDED_STATUS = /* @__PURE__ */ new Set([
+	"done",
+	"stopped",
+	"cancelled",
+	"failed"
+]);
+/** The allowlist check every session route, attach and run input passes before a store or a path is touched. */
+function checkedSession(tool, sessionId) {
+	if (!isSessionTool(tool)) throw new Error("tool must be codex or opencode");
+	if (!isSessionId(sessionId)) throw new Error("sessionId must be eight to sixty-four letters, digits, underscores or hyphens");
+	return {
+		tool,
+		sessionId
+	};
+}
+/** `{ tool, sessionId }` of an attach or diagnose request, refused when either is outside the allowlists. */
+function parseSessionRequest(body) {
+	if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+	const b = body;
+	return checkedSession(b.tool, b.sessionId);
+}
 /** A project action from the viewer: only the known fields, only strings. */
 function parseProjectsAction(body) {
 	if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
@@ -25413,7 +26056,9 @@ var RUN_INPUT_KEYS = /* @__PURE__ */ new Set([
 	"base",
 	"taskId",
 	"adopt",
-	"workflowsDir"
+	"workflowsDir",
+	"session",
+	"sessionTool"
 ]);
 var RUN_INPUT_TEXT_KEYS = /* @__PURE__ */ new Set([
 	"repo",
@@ -25432,7 +26077,8 @@ var RUN_INPUT_TEXT_KEYS = /* @__PURE__ */ new Set([
 	"featureId",
 	"base",
 	"taskId",
-	"workflowsDir"
+	"workflowsDir",
+	"session"
 ]);
 var RUN_ROUTES = /* @__PURE__ */ new Set([
 	"discovery",
@@ -25463,6 +26109,8 @@ function inputFieldError(key, value) {
 		case "route": return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
 		case "fresh":
 		case "adopt": return typeof value === "boolean" ? null : `input.${key} must be true or false`;
+		case "session": return isSessionId(value) ? null : "input.session must be eight to sixty-four letters, digits, underscores or hyphens";
+		case "sessionTool": return isSessionTool(value) ? null : "input.sessionTool must be codex or opencode";
 		default: return RUN_INPUT_TEXT_KEYS.has(key) ? typeof value === "string" && value.length <= MAX_INPUT_TEXT ? null : `input.${key} must be a string of at most ${MAX_INPUT_TEXT} characters` : isScalarInputValue(value) ? null : `input.${key} must be a string, a number or a boolean`;
 	}
 }
@@ -25559,6 +26207,13 @@ function createDataApi(options) {
 	};
 	const runsDir = path.join(dataDir, "runs");
 	const listModels = options.listModels ?? availableModels;
+	let fallbackAdapters = null;
+	/** The injected readers of the tests and the viewer server, else the readers of this machine, built on first use. */
+	function sessionAdapters() {
+		if (options.sessionAdapters) return options.sessionAdapters;
+		fallbackAdapters ??= defaultSessionAdapters();
+		return fallbackAdapters;
+	}
 	function runFiles() {
 		if (!fs.existsSync(runsDir)) return [];
 		return fs.readdirSync(runsDir).filter((f) => RUN_ID.test(path.basename(f, ".json")));
@@ -25692,6 +26347,101 @@ function createDataApi(options) {
 			if (!factory || !run) throw new Error("this run does not wait for an answer from the viewer; answer it in the session that owns it");
 			factory.answer(runId, questionId, answer);
 			return this.pending();
+		},
+		async sessions(tool) {
+			if (!isSessionTool(tool)) throw new Error("tool must be codex or opencode");
+			const attachment = readAttachment(dataDir);
+			const adapter = sessionAdapters()[tool];
+			if (!adapter) return {
+				tool,
+				candidates: [],
+				attachment,
+				reason: `No ${tool} session reader is available in this process.`
+			};
+			try {
+				return {
+					tool,
+					candidates: (await adapter.list()).flatMap((row) => isSessionTool(row.tool) ? [{
+						...row,
+						tool: row.tool,
+						lastActivity: row.updatedAt
+					}] : []),
+					attachment,
+					reason: null
+				};
+			} catch (error) {
+				return {
+					tool,
+					candidates: [],
+					attachment,
+					reason: errorMessage(error)
+				};
+			}
+		},
+		async sessionMeasurements(tool, sessionId) {
+			const checked = checkedSession(tool, sessionId);
+			const records = readMeasurements(dataDir, checked.tool, checked.sessionId);
+			const adapter = sessionAdapters()[checked.tool];
+			const candidate = (adapter ? await adapter.list().catch(() => []) : []).find((row) => row.sessionId === checked.sessionId) ?? null;
+			const last = records.at(-1) ?? null;
+			const lastActivity = candidate?.updatedAt ?? last?.at ?? null;
+			return {
+				summary: {
+					tool: checked.tool,
+					sessionId: checked.sessionId,
+					projectPath: candidate?.projectPath ?? last?.projectPath ?? null,
+					title: candidate?.title ?? null,
+					model: candidate?.model ?? last?.model ?? null,
+					state: candidate?.state ?? null,
+					updatedAt: lastActivity,
+					lastActivity,
+					requests: records.length,
+					lastRequestAt: last?.at ?? null
+				},
+				records: records.slice(-200)
+			};
+		},
+		async attachSession(tool, sessionId) {
+			const checked = checkedSession(tool, sessionId);
+			const adapter = sessionAdapters()[checked.tool];
+			if (!adapter) throw new Error(`no ${checked.tool} session reader is available in this process`);
+			appendMeasurements(dataDir, await adapter.measure(checked.sessionId));
+			const attachment = {
+				tool: checked.tool,
+				sessionId: checked.sessionId,
+				attachedAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+			writeAttachment(dataDir, attachment);
+			return { attachment };
+		},
+		async diagnoseSession(tool, sessionId) {
+			const checked = checkedSession(tool, sessionId);
+			if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
+			if (!loadedWorkflows().has("session-diagnose")) throw new Error(`workflow ${SESSION_DIAGNOSE_WORKFLOW} is not installed`);
+			const input = {
+				session: checked.sessionId,
+				sessionTool: checked.tool
+			};
+			return startViewerRun(SESSION_DIAGNOSE_WORKFLOW, `Diagnose session ${checked.sessionId}`, input, () => activeSessionRun(factory, checked.sessionId));
+		},
+		runEvents(runId) {
+			if (!RUN_ID.test(runId)) return null;
+			const live = factory?.runs.get(runId);
+			if (live) return {
+				status: live.status,
+				events: live.events
+			};
+			const file = allRunFiles().find((candidate) => path.basename(candidate.file, ".json") === runId)?.file;
+			if (!file) return null;
+			try {
+				const run = readJson(file);
+				return {
+					status: run.status,
+					events: run.events
+				};
+			} catch {
+				return null;
+			}
 		},
 		async update() {
 			return {
@@ -25878,7 +26628,8 @@ function createDataApi(options) {
 			status: active.status,
 			reused: true
 		};
-		const pending = starting.get(workflow);
+		const flightKey = input.session ? `${workflow}\u0000${input.session}` : workflow;
+		const pending = starting.get(flightKey);
 		if (pending) return pending;
 		const start = (async () => {
 			const { statusBackend } = loadFactoryConfig().projects;
@@ -25906,11 +26657,11 @@ function createDataApi(options) {
 				throw error;
 			}
 		})();
-		starting.set(workflow, start);
+		starting.set(flightKey, start);
 		try {
 			return await start;
 		} finally {
-			starting.delete(workflow);
+			starting.delete(flightKey);
 		}
 	}
 	/**
@@ -25941,6 +26692,10 @@ function createDataApi(options) {
 }
 function activeStatus(runs, workflow) {
 	return runs.find((r) => r.run.workflow === workflow && IN_PROGRESS.has(r.run.status))?.run ?? null;
+}
+/** The live diagnostic run of one session: another session's run is never reused. */
+function activeSessionRun(factory, sessionId) {
+	return [...factory.runs.values()].find((run) => run.workflow === "session-diagnose" && run.input?.session === sessionId && IN_PROGRESS.has(run.status)) ?? null;
 }
 function latestStatus(runs, workflow) {
 	return runs.filter((r) => r.run.workflow === workflow && r.run.status === "done").sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] ?? null;
@@ -25997,11 +26752,87 @@ function isViewerAction(req, action, allowedHosts) {
 		return false;
 	}
 }
+/** How often the run stream reads the events; one SSE event per new run event, then close on a terminal status. */
+var STREAM_INTERVAL_MS = 250;
+function lastEventId(req) {
+	const header = req.headers?.["last-event-id"];
+	const value = Number(Array.isArray(header) ? header[0] : header);
+	return Number.isInteger(value) && value > 0 ? value : 0;
+}
+/** `GET /api/runs/<id>/stream`: reads the owned in-memory run, else its file, and never invents an event. */
+function streamRun(api, runId, req, res) {
+	if (typeof res.write !== "function") {
+		res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "this server cannot stream a run" }));
+		return;
+	}
+	res.writeHead(200, {
+		"content-type": "text/event-stream; charset=utf-8",
+		"cache-control": "no-cache",
+		connection: "keep-alive"
+	});
+	res.write("retry: 250\n\n");
+	const write = (chunk) => res.write?.(chunk);
+	let sent = lastEventId(req);
+	let closed = false;
+	let timer;
+	const finish = () => {
+		if (closed) return;
+		closed = true;
+		if (timer) clearInterval(timer);
+		res.end?.();
+	};
+	const tick = () => {
+		if (closed) return;
+		const snapshot = api.runEvents(runId);
+		if (!snapshot) {
+			write(`data: ${JSON.stringify({
+				type: "stream_error",
+				error: "run not found"
+			})}\n\n`);
+			finish();
+			return;
+		}
+		for (let index = sent; index < snapshot.events.length; index += 1) {
+			const event = snapshot.events[index];
+			if (!event) continue;
+			write(`id: ${index + 1}\ndata: ${JSON.stringify(event)}\n\n`);
+		}
+		sent = Math.max(sent, snapshot.events.length);
+		if (ENDED_STATUS.has(snapshot.status)) finish();
+	};
+	timer = setInterval(tick, STREAM_INTERVAL_MS);
+	timer.unref();
+	res.on?.("close", finish);
+	tick();
+}
 /** The viewer API; `allowedHosts` are the viewer's own `host:port` values, the only origins its actions accept. */
 function apiMiddleware(api, allowedHosts) {
 	return async (req, res, next) => {
 		const url = new URL(req.url ?? "/", "http://localhost");
 		const send = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+		if (req.method === "POST" && url.pathname === "/api/sessions/attach") {
+			if (!isViewerAction(req, "attach-session", allowedHosts)) return send(403, { error: "attaching a session needs the viewer's own request" });
+			try {
+				const { tool, sessionId } = parseSessionRequest(await readBody(req));
+				return send(200, await api.attachSession(tool, sessionId));
+			} catch (error) {
+				return send(400, { error: errorMessage(error) });
+			}
+		}
+		if (req.method === "POST" && url.pathname === "/api/sessions/diagnose") {
+			if (!isViewerAction(req, "run-session-diagnose", allowedHosts)) return send(403, { error: "starting a diagnostic needs the viewer's own request" });
+			let request;
+			try {
+				request = parseSessionRequest(await readBody(req));
+			} catch (error) {
+				return send(400, { error: errorMessage(error) });
+			}
+			try {
+				return send(200, await api.diagnoseSession(request.tool, request.sessionId));
+			} catch (error) {
+				return send(409, { error: errorMessage(error) });
+			}
+		}
 		if (req.method === "POST" && url.pathname === "/api/update") {
 			if (!isViewerAction(req, "update", allowedHosts)) return send(403, { error: "update needs the viewer's own request" });
 			try {
@@ -26059,6 +26890,19 @@ function apiMiddleware(api, allowedHosts) {
 		}
 		if (req.method !== "GET") return next();
 		try {
+			const streamMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/stream$/);
+			if (streamMatch?.[1] !== void 0) return streamRun(api, streamMatch[1], req, res);
+			if (url.pathname === "/api/sessions") {
+				const tool = url.searchParams.get("tool");
+				if (!isSessionTool(tool)) return send(400, { error: "tool must be codex or opencode" });
+				return send(200, await api.sessions(tool));
+			}
+			if (url.pathname === "/api/sessions/measurements") {
+				const tool = url.searchParams.get("tool");
+				const sessionId = url.searchParams.get("session");
+				if (!isSessionTool(tool) || !isSessionId(sessionId)) return send(400, { error: "tool must be codex or opencode and session a session id" });
+				return send(200, await api.sessionMeasurements(tool, sessionId));
+			}
 			if (url.pathname === "/api/stale") return send(200, api.stale());
 			if (url.pathname === "/api/pending") return send(200, api.pending());
 			if (url.pathname === "/api/workflows") return send(200, api.workflows());
@@ -26133,15 +26977,18 @@ var POST_PATHS = [
 	/^\/viewer\/api\/projects$/,
 	/^\/viewer\/api\/models$/,
 	/^\/viewer\/api\/workflows\/run$/,
-	/^\/viewer\/api\/runs\/[^/]+\/answer$/
+	/^\/viewer\/api\/runs\/[^/]+\/answer$/,
+	/^\/viewer\/api\/sessions\/attach$/,
+	/^\/viewer\/api\/sessions\/diagnose$/
 ];
-function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHosts, factory, demo = false, serveStatic = true }) {
+function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHosts, factory, demo = false, serveStatic = true, sessionAdapters }) {
 	const api = apiMiddleware(createDataApi({
 		factoryDir,
 		dataDir,
 		configFile,
 		demo,
-		...factory ? { factory } : {}
+		...factory ? { factory } : {},
+		...sessionAdapters ? { sessionAdapters } : {}
 	}), allowedHosts);
 	const csp = cspMiddleware();
 	return (req, res) => {
@@ -26193,4 +27040,4 @@ function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHost
 		return true;
 	};
 }
-export { normalizeParams as $, discriminatedUnion as A, union as B, ZodISODateTime as C, array as D, _null as E, object as F, $ZodType as G, toJSONSchema as H, optional as I, safeParse$1 as J, parse$1 as K, preprocess as L, literal$1 as M, looseObject as N, boolean as O, number as P, installLazyProp as Q, record as R, mustache as S, _enum as T, _isoDateTime as U, unknown as V, $ZodObject as W, $constructor as X, safeParseAsync$1 as Y, clone as Z, marketplaceDir as _, listProjects as a, defaultDataDir as at, require_dist as b, definedFields as c, viewerOptions as ct, cliModelId as d, own as et, hostExec as f, loadedWorkflows as g, parseCli as h, viewerUrlFor as i, VIEWER_HEALTH as it, intersection as j, custom as k, availableModels as l, writeFileAtomic as lt, parseBackend as m, failRequest as n, DEFAULT_VIEWER_PORT as nt, projectScopedInput as o, longPath as ot, Factory as p, parseAsync$1 as q, viewerHandler as r, FACTORY_DIR as rt, projectsAction as s, registerDataSource as st, allowedHostsFor as t, homeEnvNote as tt, cliExecutor as u, __toESM as ut, errorMessage as v, ZodOptional as w, require_ajv as x, loadFactoryConfig as y, string as z };
+export { clone as $, boolean as A, record as B, require_ajv as C, _enum as D, ZodOptional as E, looseObject as F, _isoDateTime as G, union as H, number as I, parse$1 as J, $ZodObject as K, object as L, discriminatedUnion as M, intersection as N, _null as O, literal$1 as P, $constructor as Q, optional as R, require_dist as S, ZodISODateTime as T, unknown as U, string as V, toJSONSchema as W, safeParse$1 as X, parseAsync$1 as Y, safeParseAsync$1 as Z, parseCli as _, defaultSessionAdapters as a, FACTORY_DIR as at, errorMessage as b, projectScopedInput as c, longPath as ct, availableModels as d, writeFileAtomic as dt, installLazyProp as et, cliExecutor as f, __toESM as ft, parseBackend as g, Factory as h, viewerUrlFor as i, DEFAULT_VIEWER_PORT as it, custom as j, array as k, projectsAction as l, registerDataSource as lt, hostExec as m, failRequest as n, own as nt, startSessionIngest as o, VIEWER_HEALTH as ot, cliModelId as p, $ZodType as q, viewerHandler as r, homeEnvNote as rt, listProjects as s, defaultDataDir as st, allowedHostsFor as t, normalizeParams as tt, definedFields as u, viewerOptions as ut, loadedWorkflows as v, mustache as w, loadFactoryConfig as x, marketplaceDir as y, preprocess as z };

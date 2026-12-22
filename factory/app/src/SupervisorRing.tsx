@@ -4,7 +4,12 @@ import "./supervisor.css";
 import { ringBounds, supervisorRing } from "./supervisor.ts";
 import type { Bounds, SupervisorData } from "./types.ts";
 
-export function SupervisorRing({ supervisor, bounds }: { supervisor: SupervisorData | null | undefined; bounds: Bounds | null }) {
+export interface SupervisorRingProps {
+  supervisor: SupervisorData | null | undefined;
+  bounds: Bounds | null;
+}
+
+export const SupervisorRing = ({ supervisor, bounds }: SupervisorRingProps) => {
   const view = supervisorRing(supervisor);
   const [open, setOpen] = useState(false);
   const ring = ringBounds(bounds);
@@ -40,4 +45,4 @@ export function SupervisorRing({ supervisor, bounds }: { supervisor: SupervisorD
       )}
     </>
   );
-}
+};

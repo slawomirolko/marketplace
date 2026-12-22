@@ -4,6 +4,8 @@ import path from "node:path";
 import test from "node:test";
 import { operationNamed } from "../src/ops.ts";
 import { homeDataDir } from "../src/paths.ts";
+import type { SessionMeasurement } from "../src/sessions.ts";
+import { tempDir } from "./helpers/temp.ts";
 
 const count = operationNamed("list.count")!;
 
@@ -173,4 +175,72 @@ test("builtin.exec runs only in an existing absolute folder", async () => {
   assert.equal(calls.length, 0);
   await exec({ state: { dir: os.tmpdir() }, input: {}, answers: {}, args: { command: ["git"], cwd: "{{state.dir}}" }, exec: run } as any);
   assert.equal(calls[0]?.cwd, os.tmpdir());
+});
+
+/**
+ * The diagnostic workflow's aggregation step: builtin.sessionReport reads the store at `context.dataDir` for
+ * `input.session`/`input.sessionTool` (never the current attachment) and writes `state` with
+ *   requests, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, costUsd.
+ * A counter every record reports is summed; a counter any record omits is null, never a partial sum or 0.
+ */
+const SESSION_A = "ses_aaaaaaaa";
+const SESSION_B = "ses_bbbbbbbb";
+
+function sessionMeasurement(overrides: Partial<SessionMeasurement> = {}): SessionMeasurement {
+  return {
+    tool: "opencode",
+    projectPath: "/work/sample",
+    sessionId: SESSION_A,
+    requestId: "msg_1",
+    model: "claude-sonnet-4",
+    at: "2026-12-22T10:00:00.000Z",
+    state: "stop",
+    inputTokens: 100,
+    outputTokens: 20,
+    reasoningTokens: null,
+    cacheReadTokens: 5,
+    cacheWriteTokens: null,
+    costUsd: 0.01,
+    contextSources: [],
+    provenance: "measured",
+    source: "opencode session export",
+    ...overrides,
+  };
+}
+
+test("builtin.sessionReport aggregates one session without zero-filling", async () => {
+  const report = operationNamed("builtin.sessionReport");
+  assert.ok(report, "builtin.sessionReport is registered");
+  const { appendMeasurements } = await import("../src/sessions.ts");
+  const dataDir = tempDir("factory-ops-sessions-");
+  appendMeasurements(dataDir, [
+    sessionMeasurement(),
+    sessionMeasurement({ requestId: "msg_2", inputTokens: 50, outputTokens: null, cacheReadTokens: 7, costUsd: null }),
+  ]);
+
+  const result = await report({ state: {}, input: { session: SESSION_A, sessionTool: "opencode" }, answers: {}, args: {}, dataDir } as any);
+  const state = result.state as Record<string, unknown>;
+  assert.equal(state.requests, 2);
+  assert.equal(state.inputTokens, 150, "a counter every record reports is summed");
+  assert.equal(state.cacheReadTokens, 12);
+  assert.equal(state.outputTokens, null, "a counter one record omits stays null, not the partial sum");
+  assert.equal(state.reasoningTokens, null);
+  assert.equal(state.cacheWriteTokens, null);
+  assert.equal(state.costUsd, null);
+});
+
+test("keeps aggregating the run's session after another session is attached", async () => {
+  const report = operationNamed("builtin.sessionReport");
+  assert.ok(report, "builtin.sessionReport is registered");
+  const { appendMeasurements, writeAttachment } = await import("../src/sessions.ts");
+  const dataDir = tempDir("factory-ops-sessions-");
+  appendMeasurements(dataDir, [sessionMeasurement()]);
+  appendMeasurements(dataDir, [sessionMeasurement({ sessionId: SESSION_B, requestId: "msg_1", inputTokens: 999, outputTokens: 999, reasoningTokens: 999, cacheReadTokens: 999, cacheWriteTokens: 999, costUsd: 9.99 })]);
+  writeAttachment(dataDir, { tool: "opencode", sessionId: SESSION_B, attachedAt: "2026-12-22T10:05:00.000Z" });
+
+  const result = await report({ state: {}, input: { session: SESSION_A, sessionTool: "opencode" }, answers: {}, args: {}, dataDir } as any);
+  const state = result.state as Record<string, unknown>;
+  assert.equal(state.requests, 1, "the run input names the session, not the current attachment");
+  assert.equal(state.inputTokens, 100);
+  assert.equal(state.outputTokens, 20);
 });

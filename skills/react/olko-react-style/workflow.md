@@ -22,7 +22,8 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 ### Formatting
 - Use the project's configured Prettier settings (2-space indentation, semicolons, single or double quotes as configured) — do not hand-format against it.
 - Trailing commas in multi-line literals when Prettier/ESLint configures them.
-- Prefer arrow-function components with an explicit `Props` type/interface over `React.FC`.
+- Format dates with `Intl.DateTimeFormat` and an explicit locale; never hand-roll date formatting and never add a date library.
+- Prefer arrow-function components with an explicit `<Name>Props` interface over `React.FC`.
 
 ### Imports
 - Group imports: external packages first, then internal aliases (`@/...`), then relative imports, with the component's own `.module.css` import last.
@@ -31,7 +32,7 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 
 ### Component patterns
 - Function components only; no class components for new code.
-- Type props with an explicit `interface Props` or `type Props` — do not use `PropTypes`.
+- Declare an exported `<Name>Props` interface for the component's props — not `PropTypes`, not an inline prop type.
 - One component per file/directory; extract sub-components to their own directory when they grow reusable.
 - Prefer composition (children, render props, compound components) over deeply nested boolean props.
 
@@ -68,6 +69,7 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 - A request/response type or DTO with more than 10 top-level fields must nest related fields into sub-types of at most 10 fields each.
 
 ### Functions and types
+- Use `const` arrow functions; never a `function` declaration.
 - Keep functions short and focused on one responsibility.
 - Prefer explicit return types on exported functions/hooks; allow inference for short local helpers.
 - Keep log output structured and consistent with the surrounding codebase.
@@ -104,6 +106,7 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 - If required `import.meta.env` config is missing, fail fast with a clear error naming the expected key.
 
 ### Comments
+- Never write a comment above a function or inside a component: the name, the signature and the tests carry the meaning.
 - Do not write comments. Code should be self-documenting through clear naming.
 - A comment that explains what a method does signals a weak name: rename the method so the comment becomes redundant, then remove the comment.
 
@@ -157,6 +160,7 @@ Check rules found in docs/adapters/config plus marketplace defaults when docs do
 - API client logic scattered outside `reactApiDir`
 - silent failures and fail-fast behavior for missing config/resources
 - generated-code edit restrictions
+- a missing exported `<Name>Props` interface, a comment above a function or inside a component, a `function` declaration where a `const` arrow function belongs, and hand-rolled date formatting instead of `Intl.DateTimeFormat`
 - comments (code should be self-documenting)
 
 ### Step 6 - Handle violations

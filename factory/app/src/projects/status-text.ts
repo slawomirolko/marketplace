@@ -23,31 +23,22 @@ const SOURCE_BEHIND = ["outdated", "missing", "removed"];
 /** States of a source checkout row that the merge offers as a draft PR. */
 const SOURCE_CHANGED = ["modified", "local-only", "unknown-base"];
 
-/** True for an installed copy the merge can bring up to date, align to HEAD, or push to the marketplace. */
-function isMergeableCopy(artifact: ProjectArtifact): boolean {
-  return artifact.harness !== SOURCE_HARNESS && (artifact.state === "outdated" || artifact.state === "missing" || artifact.state === "modified");
-}
+const isMergeableCopy = (artifact: ProjectArtifact): boolean =>
+  artifact.harness !== SOURCE_HARNESS && (artifact.state === "outdated" || artifact.state === "missing" || artifact.state === "modified");
 
-/** True for a skill or agent of a source checkout changed locally: the merge offers it as a draft PR. */
-function isChangedSource(artifact: ProjectArtifact): boolean {
-  return artifact.harness === SOURCE_HARNESS && SOURCE_CHANGED.includes(artifact.state);
-}
+const isChangedSource = (artifact: ProjectArtifact): boolean => artifact.harness === SOURCE_HARNESS && SOURCE_CHANGED.includes(artifact.state);
 
-function commits(count: number): string {
-  return `${count} commit${count === 1 ? "" : "s"}`;
-}
+const commits = (count: number): string => `${count} commit${count === 1 ? "" : "s"}`;
 
-/** Why Merge updates is off for a source checkout with commit counts, or null when it is behind or changed locally. */
-function sourceBlocker(data: ProjectStatusData, behind: number): string | null {
+const sourceBlocker = (data: ProjectStatusData, behind: number): string | null => {
   const changed = data.artifacts.some(isChangedSource) || (data.localWorkflows?.length ?? 0) > 0;
   if (behind > 0 || changed) {
     return null;
   }
   return `Nothing to merge: this marketplace source checkout is ${commits(behind)} behind and ${commits(data.ahead ?? 0)} ahead of ${data.upstreamRef ?? "its remote"}, with no modified or local-only skill, agent or workflow to open a draft PR for.`;
-}
+};
 
-/** Why Merge updates is off for this status, or null when an installed copy can be merged or a source checkout pulled or published. */
-export function mergeBlocker(data: ProjectStatusData | null | undefined): string | null {
+export const mergeBlocker = (data: ProjectStatusData | null | undefined): string | null => {
   if (!data) {
     return "Check the status first: the merge needs to know which skills and agents differ from the marketplace.";
   }
@@ -64,45 +55,36 @@ export function mergeBlocker(data: ProjectStatusData | null | undefined): string
   return source
     ? "Nothing to merge: this marketplace source checkout is in sync with its remote, with no modified or local-only skill or agent to open a draft PR for."
     : "Nothing to merge: no installed skill or agent is outdated, missing, or modified.";
-}
+};
 
-export function mergeNote(projectId: string, text: string): string {
-  return `Merge of ${projectId} ${text}`;
-}
+export const mergeNote = (projectId: string, text: string): string => `Merge of ${projectId} ${text}`;
 
-export function checkNote(projectId: string, text: string): string {
-  return `Status check of ${projectId} ${text}`;
-}
+export const checkNote = (projectId: string, text: string): string => `Status check of ${projectId} ${text}`;
 
-/** The remote a status was compared with; null for a checkout without a remote, where the ref is plain `HEAD`. */
-export function remoteNameOf(ref: string | null | undefined): string | null {
-  return ref && ref !== LOCAL_REF ? ref : null;
-}
+export const remoteNameOf = (ref: string | null | undefined): string | null => (ref && ref !== LOCAL_REF ? ref : null);
 
-/** The suffix of the "compared with" line: a failed fetch, or a comparison with what the last fetch left. */
-export function fetchNoteOf(data: Pick<ProjectStatusData, "ref" | "fetched" | "fetchError">): string {
+export const fetchNoteOf = (data: Pick<ProjectStatusData, "ref" | "fetched" | "fetchError">): string => {
   if (data.fetchError) {
     return ` (fetch failed: ${data.fetchError})`;
   }
   return data.fetched === false && remoteNameOf(data.ref) ? " (last fetch)" : "";
-}
+};
 
-function sideText(version: string | null | undefined, commit: string | undefined, withCommit: boolean): string {
+const sideText = (version: string | null | undefined, commit: string | undefined, withCommit: boolean): string => {
   if (!version) {
     return commit ? `commit ${commit}` : "–";
   }
   return withCommit && commit ? `${version} (${commit})` : version;
-}
+};
 
-function installedIsCurrent(artifact: ProjectArtifact): boolean {
+const installedIsCurrent = (artifact: ProjectArtifact): boolean => {
   if (artifact.installedCommit && artifact.currentCommit) {
     return artifact.installedCommit === artifact.currentCommit;
   }
   return artifact.installed === artifact.current;
-}
+};
 
-/** The version text of one artifact row: versions; a commit only where versions cannot tell two sides apart. */
-export function versionText(artifact: ProjectArtifact): string {
+export const versionText = (artifact: ProjectArtifact): string => {
   if (artifact.state === "unknown-base") {
     return `nearest ${sideText(artifact.nearestVersion, artifact.nearestCommit, false)}`;
   }
@@ -117,15 +99,14 @@ export function versionText(artifact: ProjectArtifact): string {
   }
   const versionsAmbiguous = !artifact.installed || !artifact.current || artifact.installed === artifact.current;
   return `${sideText(artifact.installed, artifact.installedCommit, versionsAmbiguous)} → ${sideText(artifact.current, artifact.currentCommit, versionsAmbiguous)}`;
-}
+};
 
-/** Counts as one line, in state order, without zeros; local-only is marked as an exception, not a difference. */
-export function countsText(counts: Record<string, number> | null | undefined): string {
+export const countsText = (counts: Record<string, number> | null | undefined): string => {
   if (!counts) {
     return "";
   }
   return STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}${state === "local-only" ? " (not a difference)" : ""}`).join(" · ");
-}
+};
 
 const TO_CHANGE = ["outdated", "modified", "unknown-base", "missing", "removed"] as const;
 
@@ -137,8 +118,7 @@ export interface Verdict {
   note?: string;
 }
 
-/** The answer of one status: in sync with the remote, how much to change, or nothing installed. */
-export function verdictOf(counts: Record<string, number> | null | undefined, ref?: string | null): Verdict {
+export const verdictOf = (counts: Record<string, number> | null | undefined, ref?: string | null): Verdict => {
   const total = STATES.reduce((sum, state) => sum + (counts?.[state] ?? 0), 0);
   const localOnly = counts?.["local-only"] ?? 0;
   const compared = total - localOnly;
@@ -154,10 +134,9 @@ export function verdictOf(counts: Record<string, number> | null | undefined, ref
   }
   const toChange = change.reduce((sum, state) => sum + (counts?.[state] ?? 0), 0);
   return { level: "change", title: `${toChange} of ${compared} differ from ${remote}: ${change.map((state) => `${counts?.[state]} ${state}`).join(" · ")}.`, badge: `${toChange} to change`, ...(note ? { note } : {}) };
-}
+};
 
-/** What to do with a skill or agent of a marketplace source checkout, compared with its remote. */
-function sourceActionOf(artifact: ProjectArtifact): string {
+const sourceActionOf = (artifact: ProjectArtifact): string => {
   switch (artifact.state) {
     case "outdated":
     case "missing":
@@ -171,16 +150,13 @@ function sourceActionOf(artifact: ProjectArtifact): string {
     default:
       return "Nothing to do.";
   }
-}
+};
 
 const SYNC_SKILL = "olko-marketplace-skill-sync";
 
-function neededBy(artifact: ProjectArtifact): string {
-  return artifact.requiredBy?.length ? `; needed by ${artifact.requiredBy.join(", ")}` : "";
-}
+const neededBy = (artifact: ProjectArtifact): string => (artifact.requiredBy?.length ? `; needed by ${artifact.requiredBy.join(", ")}` : "");
 
-/** What to do with one skill or agent, by its state. */
-export function actionOf(artifact: ProjectArtifact): string {
+export const actionOf = (artifact: ProjectArtifact): string => {
   if (artifact.harness === SOURCE_HARNESS) {
     return sourceActionOf(artifact);
   }
@@ -206,10 +182,9 @@ export function actionOf(artifact: ProjectArtifact): string {
     default:
       return "Nothing to do.";
   }
-}
+};
 
-/** The details cell of one artifact row: who needs a missing one, else its changed files. */
-export function detailsText(artifact: ProjectArtifact): string {
+export const detailsText = (artifact: ProjectArtifact): string => {
   if (artifact.requiredBy?.length) {
     return `needed by ${artifact.requiredBy.join(", ")}`;
   }
@@ -217,4 +192,4 @@ export function detailsText(artifact: ProjectArtifact): string {
     return `${artifact.files.join(", ")}${artifact.upstreamMoved ? " · marketplace moved on" : ""}`;
   }
   return "";
-}
+};

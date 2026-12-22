@@ -3,11 +3,13 @@ import { questionsFor } from "./human.ts";
 import { stepName } from "./tree.ts";
 import type { Item } from "./types.ts";
 
-function when(at: string | null): string {
-  return at ? new Date(at).toLocaleString() : "";
+const when = (at: string | null): string => (at ? new Date(at).toLocaleString() : "");
+
+export interface QuestionsListProps {
+  item: Item | null;
 }
 
-export function QuestionsList({ item }: { item: Item | null }) {
+export const QuestionsList = ({ item }: QuestionsListProps) => {
   const { mode, run, questions, humans } = useViewer();
   if (!item || item.kind === "terminal") return <p className="muted">Click a human icon to see the questions of that step.</p>;
   const name = stepName(item.key);
@@ -47,4 +49,4 @@ export function QuestionsList({ item }: { item: Item | null }) {
       )}
     </section>
   );
-}
+};

@@ -14,7 +14,13 @@ import { useProjectStatus } from "./projects/useProjectStatus.ts";
 import type { UpdateControlProps } from "./viewer/UpdateControl.tsx";
 import type { ProjectCandidate, ProjectOverview, TierModelsView } from "./types.ts";
 
-export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { onShowRuns: (projectId: string) => void; pollMs?: number; updater?: UpdateControlProps }) {
+export interface ProjectsProps {
+  onShowRuns: (projectId: string) => void;
+  pollMs?: number;
+  updater?: UpdateControlProps;
+}
+
+export const Projects = ({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: ProjectsProps) => {
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<ProjectCandidate[] | null>(null);
@@ -46,7 +52,6 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
     try {
       setModels(await getJson<TierModelsView>("/models", { "x-factory-action": "models" }));
     } catch {
-      // An older viewer has no models route; the section stays hidden.
       setModels(null);
     }
   }, [adoptRunning]);
@@ -143,4 +148,4 @@ export function Projects({ onShowRuns, pollMs = ANALYZE_POLL_MS, updater }: { on
       </section>
     </div>
   );
-}
+};

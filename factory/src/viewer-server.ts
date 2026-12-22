@@ -9,6 +9,7 @@ import { cliExecutor, hostExec } from "./cli-backend.ts";
 import { marketplaceDir } from "./marketplace-agents.ts";
 import { loadWatches, startWatches } from "./watch.ts";
 import { loadFactoryConfig } from "./config.ts";
+import { defaultSessionAdapters, startSessionIngest } from "./session-watch.ts";
 
 const settingsNote = homeEnvNote();
 if (settingsNote) {
@@ -23,7 +24,8 @@ const WATCHES = process.env.FACTORY_WATCHES === "off" ? [] : loadWatches();
 const statusBackend = loadFactoryConfig().projects.statusBackend;
 const executors = Object.fromEntries([...WATCHES.map((watch) => watch.backend.cli), ...(statusBackend ? [statusBackend.cli] : [])].map((cli) => [cli, cliExecutor(cli)]));
 const factory = new Factory(DATA_DIR, { backend: "delegate", executors: { exec: hostExec, ...executors } });
-const viewer = viewerHandler({ ...viewerOptions(DATA_DIR), allowedHosts: allowedHostsFor(PUBLIC_URL, PORT), factory });
+const sessionAdapters = defaultSessionAdapters();
+const viewer = viewerHandler({ ...viewerOptions(DATA_DIR), allowedHosts: allowedHostsFor(PUBLIC_URL, PORT), factory, sessionAdapters });
 
 http
   .createServer((req, res) => {
@@ -44,4 +46,5 @@ http
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(path.join(DATA_DIR, "viewer.pid"), String(process.pid));
     startWatches(WATCHES, { factory, dataDir: DATA_DIR, marketplace: marketplaceDir(), exec: hostExec, log: (message) => console.error(message) });
+    startSessionIngest({ dataDir: DATA_DIR, adapters: sessionAdapters, log: (message) => console.error(message) });
   });

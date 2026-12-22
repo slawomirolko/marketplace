@@ -194,3 +194,105 @@ export function timedPass(node: string, visit: number, durationMs: number | null
 export function timedCall(node: string, agent: string | null, durationMs: number | null, extra: Partial<RunCall> = {}): RunCall {
   return { node, agent, agentName: null, visit: 1, status: "done", startedAt: T0, costUsd: 0, records: 0, durationMs, waitMs: 0, ...extra };
 }
+
+export type SessionToolFixture = "codex" | "opencode";
+
+export interface SessionCandidateFixture {
+  tool: SessionToolFixture;
+  sessionId: string;
+  projectPath: string;
+  title: string;
+  model: string | null;
+  state: string | null;
+  lastActivity: string | null;
+}
+
+export interface SessionAttachmentFixture {
+  tool: SessionToolFixture;
+  sessionId: string;
+}
+
+export interface SessionMeasurementFixture {
+  tool: SessionToolFixture;
+  projectPath: string;
+  sessionId: string;
+  requestId: string;
+  model: string | null;
+  at: string | null;
+  state: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  costUsd: number | null;
+  contextSources: { name: string; tokens: number | null; provenance: "measured" | "estimated" | "unknown" }[];
+  provenance: "measured" | "estimated" | "unknown";
+  source: string;
+}
+
+export interface SessionsFixture {
+  candidates: SessionCandidateFixture[];
+  attachment: SessionAttachmentFixture | null;
+  reason: string | null;
+}
+
+export interface SessionMeasurementsFixture {
+  summary: SessionCandidateFixture & { requests: number; lastRequestAt: string | null };
+  records: SessionMeasurementFixture[];
+}
+
+export const OPENCODE_SESSION = {
+  tool: "opencode",
+  sessionId: "ses_sample0001",
+  projectPath: "/work/sample-project",
+  title: "Sample project cleanup",
+  model: "claude-sonnet-4",
+  state: "idle",
+  lastActivity: "2026-12-22T10:00:00.000Z",
+} satisfies SessionCandidateFixture;
+
+export const CODEX_SESSION = {
+  tool: "codex",
+  sessionId: "codex-0123abcd",
+  projectPath: "/work/codex-project",
+  title: "Sample Codex thread",
+  model: "gpt-5-codex",
+  state: null,
+  lastActivity: "2026-12-22T11:30:00.000Z",
+} satisfies SessionCandidateFixture;
+
+export const OPENCODE_ATTACHMENT = { tool: "opencode", sessionId: "ses_sample0001" } satisfies SessionAttachmentFixture;
+
+export const OPENCODE_MEASUREMENT = {
+  tool: "opencode",
+  projectPath: "/work/sample-project",
+  sessionId: "ses_sample0001",
+  requestId: "msg_sample0001",
+  model: "claude-sonnet-4",
+  at: "2026-12-22T10:00:01.000Z",
+  state: "stop",
+  inputTokens: 120,
+  outputTokens: 30,
+  reasoningTokens: null,
+  cacheReadTokens: null,
+  cacheWriteTokens: null,
+  costUsd: 0.02,
+  contextSources: [],
+  provenance: "measured",
+  source: "opencode session export",
+} satisfies SessionMeasurementFixture;
+
+export const OPENCODE_MEASUREMENTS: SessionMeasurementsFixture = {
+  summary: { ...OPENCODE_SESSION, requests: 1, lastRequestAt: OPENCODE_MEASUREMENT.at },
+  records: [OPENCODE_MEASUREMENT],
+};
+
+export const OPENCODE_SESSION_WITHOUT_ACTIVITY = { ...OPENCODE_SESSION, lastActivity: null } satisfies SessionCandidateFixture;
+export const OPENCODE_MEASUREMENT_WITHOUT_TIME = { ...OPENCODE_MEASUREMENT, at: null } satisfies SessionMeasurementFixture;
+export const OPENCODE_MEASUREMENTS_WITHOUT_TIME: SessionMeasurementsFixture = {
+  summary: { ...OPENCODE_SESSION, lastActivity: null, requests: 1, lastRequestAt: null },
+  records: [OPENCODE_MEASUREMENT_WITHOUT_TIME],
+};
+
+export const NO_SESSION_REASON = "No OpenCode session was found on this machine.";

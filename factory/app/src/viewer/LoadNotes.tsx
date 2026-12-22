@@ -1,4 +1,8 @@
-export function LoadNotes({ notes }: { notes: Record<string, string> }) {
+export interface LoadNotesProps {
+  notes: Record<string, string>;
+}
+
+export const LoadNotes = ({ notes }: LoadNotesProps) => {
   if (Object.keys(notes).length === 0) {
     return null;
   }
@@ -11,4 +15,4 @@ export function LoadNotes({ notes }: { notes: Record<string, string> }) {
       ))}
     </div>
   );
-}
+};

@@ -4,8 +4,7 @@ import type { ProjectOverview } from "../types.ts";
 import type { NoteLoad } from "./useLoadNotes.ts";
 import type { ViewMode } from "./view-mode.ts";
 
-/** The ids of the registered projects for the project filter and the run form, reloaded each time the runs or workflows view opens. */
-export function useProjectIds(mode: ViewMode, noteLoad: NoteLoad): string[] {
+export const useProjectIds = (mode: ViewMode, noteLoad: NoteLoad): string[] => {
   const [projectIds, setProjectIds] = useState<string[]>([]);
   useEffect(() => {
     if (mode !== "runs" && mode !== "workflows") {
@@ -22,4 +21,4 @@ export function useProjectIds(mode: ViewMode, noteLoad: NoteLoad): string[] {
       });
   }, [mode, noteLoad]);
   return projectIds;
-}
+};

@@ -25,17 +25,20 @@ export interface RunControlsProps {
   onShowCurrent: () => void;
 }
 
-function RunTotal({ detail }: { detail: RunDetail }) {
+export interface RunTotalProps {
+  detail: RunDetail;
+}
+
+const RunTotal = ({ detail }: RunTotalProps) => {
   const total = detail.report.cost;
   return (
     <span className="total">
       Total <strong className={isUnknownCost(detail.report.coverage?.run) ? "cost-unknown" : ""}>{formatAmount(total.costUsd, detail.report.coverage?.run)}</strong> of ${total.budgetUsd.toFixed(2)} · {formatTokens(total.tokens, detail.report.cacheTokens)} · {total.steps} steps · {total.source}
     </span>
   );
-}
+};
 
-/** The header controls of the runs view: project and workflow filters, the run picker, its total, errors and live state. */
-export function RunControls({ workflows, stale, projectIds, filters, onProjectFilter, onRunFilter, onOnlyRan, runId, onRunId, shownRuns, runError, runDetail, live, onShowCurrent }: RunControlsProps) {
+export const RunControls = ({ workflows, stale, projectIds, filters, onProjectFilter, onRunFilter, onOnlyRan, runId, onRunId, shownRuns, runError, runDetail, live, onShowCurrent }: RunControlsProps) => {
   const { projectFilter, runFilter, onlyRan } = filters;
   const { detail, refreshedAt, refreshError } = runDetail;
   const projectOptions = [...new Set([...projectIds, ...(projectFilter ? [projectFilter] : [])])];
@@ -77,4 +80,4 @@ export function RunControls({ workflows, stale, projectIds, filters, onProjectFi
       {detail && LIVE_STATUSES.includes(detail.run.status) && <LiveBar live={live} refreshedAt={refreshedAt} refreshError={refreshError} onShowCurrent={onShowCurrent} />}
     </>
   );
-}
+};

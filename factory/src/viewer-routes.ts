@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { cspMiddleware } from "./csp.ts";
 import { apiMiddleware, createDataApi } from "./viewer-data.ts";
 import type { Factory } from "./engine.ts";
+import type { SessionAdapter, SessionTool } from "./sessions.ts";
 
 export interface ViewerOptions {
   viewerDir: string;
@@ -16,6 +17,8 @@ export interface ViewerOptions {
   demo?: boolean;
   /** False for the dev server: Vite serves the page and its modules, so only the API is answered here. */
   serveStatic?: boolean;
+  /** The harness readers; the viewer server passes its own and the tests inject stubs. */
+  sessionAdapters?: Partial<Record<SessionTool, SessionAdapter>>;
 }
 
 const PREFIX = "/viewer";
@@ -57,10 +60,10 @@ export function failRequest(res: ServerResponse, error: unknown): void {
   res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "internal error" }));
 }
 
-const POST_PATHS = [/^\/viewer\/api\/update$/, /^\/viewer\/api\/sync$/, /^\/viewer\/api\/projects$/, /^\/viewer\/api\/models$/, /^\/viewer\/api\/workflows\/run$/, /^\/viewer\/api\/runs\/[^/]+\/answer$/];
+const POST_PATHS = [/^\/viewer\/api\/update$/, /^\/viewer\/api\/sync$/, /^\/viewer\/api\/projects$/, /^\/viewer\/api\/models$/, /^\/viewer\/api\/workflows\/run$/, /^\/viewer\/api\/runs\/[^/]+\/answer$/, /^\/viewer\/api\/sessions\/attach$/, /^\/viewer\/api\/sessions\/diagnose$/];
 
-export function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHosts, factory, demo = false, serveStatic = true }: ViewerOptions): (req: IncomingMessage, res: ServerResponse) => boolean {
-  const api = apiMiddleware(createDataApi({ factoryDir, dataDir, configFile, demo, ...(factory ? { factory } : {}) }), allowedHosts);
+export function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHosts, factory, demo = false, serveStatic = true, sessionAdapters }: ViewerOptions): (req: IncomingMessage, res: ServerResponse) => boolean {
+  const api = apiMiddleware(createDataApi({ factoryDir, dataDir, configFile, demo, ...(factory ? { factory } : {}), ...(sessionAdapters ? { sessionAdapters } : {}) }), allowedHosts);
   const csp = cspMiddleware();
 
   return (req, res) => {

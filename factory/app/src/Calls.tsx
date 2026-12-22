@@ -4,7 +4,13 @@ import { formatCost, formatDuration } from "./format.ts";
 import { callKey, runCalls } from "./run-facts.ts";
 import { shortPath } from "./tree.ts";
 
-export function CallsList({ selectedKey, teamNodes, onSelect }: { selectedKey: string | null; teamNodes: Set<string>; onSelect: (key: string) => void }) {
+export interface CallsListProps {
+  selectedKey: string | null;
+  teamNodes: Set<string>;
+  onSelect: (key: string) => void;
+}
+
+export const CallsList = ({ selectedKey, teamNodes, onSelect }: CallsListProps) => {
   const { run, report, mode } = useViewer();
   const calls = useMemo(() => runCalls(report), [report]);
   if (mode !== "runs" || !run) return <p className="muted">Pick a run to see its calls.</p>;
@@ -59,4 +65,4 @@ export function CallsList({ selectedKey, teamNodes, onSelect }: { selectedKey: s
       </div>
     </section>
   );
-}
+};

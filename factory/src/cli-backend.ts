@@ -65,8 +65,9 @@ interface OpencodeEvent {
   part?: { type?: string; text?: string; cost?: number; tokens?: OpencodeTokens };
 }
 
-interface OpencodeSession {
+export interface OpencodeSession {
   info?: { parentID?: string; tokens?: OpencodeTokens; cost?: number };
+  [key: string]: unknown;
 }
 
 export interface SessionUsage {
@@ -313,24 +314,34 @@ async function runOpencode(model: string, prompt: string, { agent: named, defini
   }
 }
 
-export async function opencodeSessionUsage(sessionId: string): Promise<SessionUsage> {
+/** The result of `opencode session export`: the parsed export, or the reason the CLI did not answer with one. */
+export type OpencodeExportResult = { ok: true; session: OpencodeSession } | { ok: false; error: string };
+
+/** Validates the id, reads `opencode session export <id>` and parses it: the one spawn path the session reader shares. */
+export async function opencodeSessionExport(sessionId: string): Promise<OpencodeExportResult> {
   if (!/^ses_[A-Za-z0-9]+$/.test(sessionId)) {
     return { ok: false, error: "invalid session id" };
   }
   const res = await spawnCli("opencode", ["session", "export", sessionId]);
   try {
-    const session = JSON.parse(res.stdout) as OpencodeSession;
-    const sessionTokens = session.info?.tokens ?? {};
-    return {
-      ok: true,
-      parentId: session.info?.parentID ?? null,
-      tokens: { input: sessionTokens.input ?? 0, output: sessionTokens.output ?? 0, reasoning: sessionTokens.reasoning ?? 0, cacheRead: sessionTokens.cache?.read ?? 0, cacheWrite5m: sessionTokens.cache?.write ?? 0, cacheWrite1h: 0 },
-      cacheWriteTtlKnown: false,
-      harnessCostUsd: session.info?.cost ?? null,
-    };
+    return { ok: true, session: JSON.parse(res.stdout) as OpencodeSession };
   } catch {
     return { ok: false, error: `export failed: ${res.stderr.slice(-ERROR_TEXT_CHARS)}` };
   }
+}
+
+export async function opencodeSessionUsage(sessionId: string): Promise<SessionUsage> {
+  const result = await opencodeSessionExport(sessionId);
+  if (!result.ok) return { ok: false, error: result.error };
+  const session = result.session;
+  const sessionTokens = session.info?.tokens ?? {};
+  return {
+    ok: true,
+    parentId: session.info?.parentID ?? null,
+    tokens: { input: sessionTokens.input ?? 0, output: sessionTokens.output ?? 0, reasoning: sessionTokens.reasoning ?? 0, cacheRead: sessionTokens.cache?.read ?? 0, cacheWrite5m: sessionTokens.cache?.write ?? 0, cacheWrite1h: 0 },
+    cacheWriteTtlKnown: false,
+    harnessCostUsd: session.info?.cost ?? null,
+  };
 }
 
 export function cliExecutor(cli: CliName): CliExecutor {

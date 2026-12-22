@@ -12,6 +12,7 @@ import type { FlowNode } from "./layout.ts";
 import { nodeAriaLabel } from "./node-labels.ts";
 import { PendingDecisions } from "./Pending.tsx";
 import { Projects } from "./Projects.tsx";
+import { Sessions } from "./Sessions.tsx";
 import { configDisabledKeys, disabledKeys } from "./switches.ts";
 import { allItems, ancestorKeys, findItem } from "./tree.ts";
 import type { Item } from "./types.ts";
@@ -42,7 +43,7 @@ export interface AppProps {
   liveRefreshMs?: number;
 }
 
-function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
+const Viewer = ({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) => {
   const params = new URLSearchParams(window.location.search);
   const [mode, setMode] = useState<ViewMode>(parseMode(params));
   const [projectFilter, setProjectFilter] = useState(params.get("project") ?? "");
@@ -72,7 +73,6 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
     setMode("runs");
   }, []);
 
-  /** Opens a run from a pending decision: the filters are cleared so it stays shown. */
   const openRun = useCallback(
     (id: string) => {
       setProjectFilter("");
@@ -164,6 +164,8 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
         return <RunControls workflows={workflows} stale={stale} projectIds={projectIds} filters={filters} onProjectFilter={setProjectFilter} onRunFilter={setRunFilter} onOnlyRan={setOnlyRan} runId={runId} onRunId={setRunId} shownRuns={shownRuns} runError={runError} runDetail={runDetail} live={live} onShowCurrent={showCurrent} />;
       case "projects":
         return null;
+      case "sessions":
+        return null;
     }
   };
 
@@ -177,6 +179,8 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
         <PendingDecisions onOpenRun={openRun} />
         {mode === "projects" ? (
           <Projects onShowRuns={showProjectRuns} updater={{ marketplace, updating, updateNote, onUpdate: update }} />
+        ) : mode === "sessions" ? (
+          <Sessions refreshMs={liveRefreshMs} />
         ) : (
           <main>
             <div className="canvas">
@@ -188,12 +192,10 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
       </div>
     </ViewerContext.Provider>
   );
-}
+};
 
-export function App({ liveRefreshMs }: AppProps = {}) {
-  return (
-    <ReactFlowProvider>
-      <Viewer liveRefreshMs={liveRefreshMs} />
-    </ReactFlowProvider>
-  );
-}
+export const App = ({ liveRefreshMs }: AppProps = {}) => (
+  <ReactFlowProvider>
+    <Viewer liveRefreshMs={liveRefreshMs} />
+  </ReactFlowProvider>
+);

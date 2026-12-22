@@ -13,8 +13,7 @@ export interface LiveExpansion {
   showCurrent: () => void;
 }
 
-/** The expanded groups of the graph, and the live state of a running run with the groups that hold its current step. */
-export function useLiveExpansion(level: Level | null, run: RunData | null): LiveExpansion {
+export const useLiveExpansion = (level: Level | null, run: RunData | null): LiveExpansion => {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
@@ -44,11 +43,6 @@ export function useLiveExpansion(level: Level | null, run: RunData | null): Live
   }, [level, live, expand]);
 
   const liveKey = `${live.node ?? ""}|${live.agents.join(",")}`;
-  /**
-   * Expands the groups that hold the current step when the live step or agents change, or when the graph first
-   * exists. `showCurrent` is left out of the dependencies on purpose: it changes with every refreshed run and every
-   * new level, and running on each of those would expand again the groups the user has just collapsed.
-   */
   useEffect(() => {
     if (live.node || live.agents.length) {
       showCurrent();
@@ -57,4 +51,4 @@ export function useLiveExpansion(level: Level | null, run: RunData | null): Live
   }, [liveKey, level !== null]);
 
   return { expanded, focusKey, toggle, expand, live, showCurrent };
-}
+};

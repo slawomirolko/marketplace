@@ -15,20 +15,22 @@ import type { Item, RunIndexEntry } from "./types.ts";
 /** The longest failure text shown on a card; the details panel shows all of it. */
 const FAILURE_CHARS = 90;
 
-function useEntry(item: Item): RunIndexEntry {
-  return useViewer().index?.get(item.key) ?? EMPTY_ENTRY;
+const useEntry = (item: Item): RunIndexEntry => useViewer().index?.get(item.key) ?? EMPTY_ENTRY;
+
+export interface HandlesProps {}
+
+const Handles = ({}: HandlesProps) => (
+  <>
+    <Handle type="target" position={Position.Top} isConnectable={false} />
+    <Handle type="source" position={Position.Bottom} isConnectable={false} />
+  </>
+);
+
+export interface CostLineProps {
+  item: Item;
 }
 
-function Handles() {
-  return (
-    <>
-      <Handle type="target" position={Position.Top} isConnectable={false} />
-      <Handle type="source" position={Position.Bottom} isConnectable={false} />
-    </>
-  );
-}
-
-function CostLine({ item }: { item: Item }) {
+const CostLine = ({ item }: CostLineProps) => {
   const { report, run } = useViewer();
   const { cost, failure } = useEntry(item);
   if (!report) return null;
@@ -43,9 +45,14 @@ function CostLine({ item }: { item: Item }) {
       {cost && <span> · {formatTokens(cost.tokens, cost.cacheTokens)} · {cost.steps} steps · {cost.costSource}</span>}
     </div>
   );
+};
+
+export interface ToggleProps {
+  item: Item;
+  expanded: boolean;
 }
 
-function Toggle({ item, expanded }: { item: Item; expanded: boolean }) {
+const Toggle = ({ item, expanded }: ToggleProps) => {
   const { toggle, focusKey } = useViewer();
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -68,32 +75,34 @@ function Toggle({ item, expanded }: { item: Item; expanded: boolean }) {
       {expanded ? "▾ collapse" : `▸ expand (${count})`}
     </button>
   );
-}
+};
 
-function useOff(item: Item): boolean {
-  return isDisabled(item.key, useViewer().disabled);
-}
+const useOff = (item: Item): boolean => isDisabled(item.key, useViewer().disabled);
 
-function useNotRun(item: Item): boolean {
+const useNotRun = (item: Item): boolean => {
   const { run, mode } = useViewer();
   return mode === "runs" && run !== null && item.kind !== "terminal" && !ranIn(item, run);
-}
+};
 
-function useStale(item: Item): string | null {
+const useStale = (item: Item): string | null => {
   const { stale } = useViewer();
   if (item.kind === "terminal" || item.kind === "agent" || !item.node.workflow) return null;
   const entry = stale[item.node.workflow];
   return entry ? [...entry.changed, ...entry.missing.map((name) => `${name} (missing)`)].join(", ") : null;
-}
+};
 
-function useLive(item: Item): { className: string; label: string | null } {
+const useLive = (item: Item): { className: string; label: string | null } => {
   const { live } = useViewer();
   if (item.kind === "terminal" || !isLive(item, live)) return { className: "", label: null };
   const waiting = live.waiting !== null && (live.waiting === item.key || (item.kind !== "agent" && isLive(item, { node: live.waiting, agents: [], waiting: live.waiting })));
   return { className: waiting ? "live waiting" : "live", label: waiting ? "waiting for your answer" : "running now" };
+};
+
+export interface RunBadgeProps {
+  item: Item;
 }
 
-function RunBadge({ item }: { item: Item }) {
+const RunBadge = ({ item }: RunBadgeProps) => {
   const { showCounts, mode } = useViewer();
   const { runs, timeMs } = useEntry(item);
   if (!showCounts || mode !== "runs" || runs === null) return null;
@@ -106,9 +115,13 @@ function RunBadge({ item }: { item: Item }) {
       {time !== null && <span className="run-time">{time}</span>}
     </span>
   );
+};
+
+export interface HumanMarkProps {
+  item: Item;
 }
 
-function HumanMark({ item }: { item: Item }) {
+const HumanMark = ({ item }: HumanMarkProps) => {
   const { humans, openQuestions } = useViewer();
   const icon = humans.get(item.key);
   if (!icon) return null;
@@ -131,9 +144,13 @@ function HumanMark({ item }: { item: Item }) {
       </svg>
     </button>
   );
+};
+
+export interface AgentScriptsProps {
+  item: Item;
 }
 
-function AgentScripts({ item }: { item: Item }) {
+const AgentScripts = ({ item }: AgentScriptsProps) => {
   const { agents, onlyAgents } = useViewer();
   const scripts = agentScripts(item, agents);
   if (!scripts.length) return null;
@@ -148,9 +165,13 @@ function AgentScripts({ item }: { item: Item }) {
       ))}
     </ul>
   );
+};
+
+export interface MemoryMarkProps {
+  item: Item;
 }
 
-function MemoryMark({ item }: { item: Item }) {
+const MemoryMark = ({ item }: MemoryMarkProps) => {
   const { agents, config } = useViewer();
   if (!hasMemoryLayer(item, agents)) return null;
   const label = `memory layer attached: ${config?.memoryLayer ?? "olko-memory-layer"}`;
@@ -163,9 +184,11 @@ function MemoryMark({ item }: { item: Item }) {
       <rect x="3.5" y="8.5" width="9" height="5.5" rx="0.5" fill="#fff" />
     </svg>
   );
-}
+};
 
-export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
+export interface CardNodeProps extends NodeProps<CardFlowNode> {}
+
+export const CardNode = ({ data, selected }: CardNodeProps) => {
   const { item } = data;
   const { tier, model } = useEntry(item);
   const off = useOff(item);
@@ -195,9 +218,11 @@ export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
       <RunBadge item={item} />
     </>
   );
-}
+};
 
-export function GroupNode({ data, selected }: NodeProps<ClusterFlowNode>) {
+export interface GroupNodeProps extends NodeProps<ClusterFlowNode> {}
+
+export const GroupNode = ({ data, selected }: GroupNodeProps) => {
   const { item } = data;
   const off = useOff(item);
   const live = useLive(item);
@@ -225,15 +250,15 @@ export function GroupNode({ data, selected }: NodeProps<ClusterFlowNode>) {
       <RunBadge item={item} />
     </>
   );
-}
+};
 
-export function TerminalNode({ data }: NodeProps<TerminalFlowNode>) {
-  return (
-    <div className="terminal">
-      <Handles />
-      {data.item.kind === "terminal" ? data.item.label : null}
-    </div>
-  );
-}
+export interface TerminalNodeProps extends NodeProps<TerminalFlowNode> {}
+
+export const TerminalNode = ({ data }: TerminalNodeProps) => (
+  <div className="terminal">
+    <Handles />
+    {data.item.kind === "terminal" ? data.item.label : null}
+  </div>
+);
 
 export const nodeTypes = { card: CardNode, cluster: GroupNode, terminal: TerminalNode };

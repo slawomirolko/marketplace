@@ -2,8 +2,7 @@ import { useCallback, useState } from "react";
 
 export type NoteLoad = (topic: string, note: string | null) => void;
 
-/** One note per data source that failed to load; a null note clears the topic after a later load works. */
-export function useLoadNotes(): { loadNotes: Record<string, string>; noteLoad: NoteLoad } {
+export const useLoadNotes = (): { loadNotes: Record<string, string>; noteLoad: NoteLoad } => {
   const [loadNotes, setLoadNotes] = useState<Record<string, string>>({});
   const noteLoad = useCallback((topic: string, note: string | null) => {
     setLoadNotes((current) => {
@@ -17,4 +16,4 @@ export function useLoadNotes(): { loadNotes: Record<string, string>; noteLoad: N
     });
   }, []);
   return { loadNotes, noteLoad };
-}
+};

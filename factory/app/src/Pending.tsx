@@ -3,8 +3,13 @@ import { API, LIVE_REFRESH_MS, messageOf, postAction, requestJson } from "./api.
 import { ItemChoice } from "./ItemChoice.tsx";
 import type { PendingDecision } from "./types.ts";
 
-/** A free-text question: the answer field starts with the suggested value, which the person accepts or edits. */
-function FreeTextAnswer({ item, busy, onAnswer }: { item: PendingDecision; busy: boolean; onAnswer: (answer: string) => void }) {
+export interface FreeTextAnswerProps {
+  item: PendingDecision;
+  busy: boolean;
+  onAnswer: (answer: string) => void;
+}
+
+const FreeTextAnswer = ({ item, busy, onAnswer }: FreeTextAnswerProps) => {
   const [text, setText] = useState(item.default ?? "");
   return (
     <div className="pending-free-text">
@@ -19,10 +24,13 @@ function FreeTextAnswer({ item, busy, onAnswer }: { item: PendingDecision; busy:
       </div>
     </div>
   );
+};
+
+export interface PendingDecisionsProps {
+  onOpenRun: (runId: string) => void;
 }
 
-/** Questions of runs the viewer process owns (for example runs started by a watch), with one button per allowed answer. */
-export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => void }) {
+export const PendingDecisions = ({ onOpenRun }: PendingDecisionsProps) => {
   const [pending, setPending] = useState<PendingDecision[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,4 +107,4 @@ export function PendingDecisions({ onOpenRun }: { onOpenRun: (runId: string) => 
       </ul>
     </section>
   );
-}
+};

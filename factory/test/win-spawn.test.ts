@@ -10,6 +10,9 @@ import test from "node:test";
 import { tempDir } from "./helpers/temp.ts";
 import { escapeCmdArgument, escapeCmdCommand, escapeShimArgument, resolveExecutable, spawnPlan } from "../src/win-spawn.ts";
 
+const unescapedMetacharacters = (commandLine: string): string[] =>
+  [...commandLine].filter((character, index, characters) => '&|%"'.includes(character) && characters[index - 1] !== "^");
+
 const NASTY_ARGUMENTS = [
   "C:\\Program Files\\My Project",
   "a&b",
@@ -85,7 +88,7 @@ const NPM_SHIM = ["@ECHO off", "GOTO start", ":find_dp0", "SET dp0=%~dp0", "EXIT
 const LEGACY_NPM_SHIM = ["@IF EXIST \"%~dp0\\node.exe\" (", '  "%~dp0\\node.exe" "%~dp0\\print-args.js" %*', ") ELSE (", "  @SETLOCAL", '  "%NODE_EXE%" "%~dp0\\print-args.js" %*', ")", ""].join("\r\n");
 
 for (const [style, shim] of [["current", NPM_SHIM], ["legacy", LEGACY_NPM_SHIM]] as const) {
-  test(`on Windows a ${style} npm shim in a folder with a space receives every argument unchanged`, { skip: process.platform !== "win32" }, () => {
+  test(`on Windows a ${style} npm shim in a folder with a space receives every argument unchanged`, { skip: process.platform !== "win32" && "needs cmd.exe, which only Windows provides" }, () => {
     const dir = tempDir("factory win spawn ");
     try {
       fs.writeFileSync(path.join(dir, "print-args.js"), "process.stdout.write(JSON.stringify(process.argv.slice(2)));\n");
@@ -96,6 +99,28 @@ for (const [style, shim] of [["current", NPM_SHIM], ["legacy", LEGACY_NPM_SHIM]]
       const result = spawnSync(plan.file, plan.args, { env, encoding: "utf8", windowsVerbatimArguments: plan.windowsVerbatimArguments, shell: false });
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), NASTY_ARGUMENTS);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [style, shim] of [["current", NPM_SHIM], ["legacy", LEGACY_NPM_SHIM]] as const) {
+  test(`the Windows plan for a ${style} shim, written in a folder with a space, is the command line any host builds`, () => {
+    const dir = tempDir("factory win spawn plan ");
+    try {
+      fs.writeFileSync(path.join(dir, "print-args.cmd"), shim);
+      const env = { PATH: dir, PATHEXT: ".COM;.EXE;.BAT;.CMD", ComSpec: "C:\\Windows\\system32\\cmd.exe" };
+      const expectedLine = `"${[escapeCmdCommand(path.join(dir, "print-args.cmd")), ...NASTY_ARGUMENTS.map(escapeShimArgument)].join(" ")}"`;
+      const plan = spawnPlan("print-args", NASTY_ARGUMENTS, env, "win32");
+      assert.equal(plan.file, env.ComSpec, "the plan starts the ComSpec named in the environment");
+      assert.equal(plan.windowsVerbatimArguments, true);
+      assert.deepEqual(plan.args.slice(0, 3), ["/d", "/s", "/c"]);
+      assert.equal(plan.args.length, 4);
+      assert.equal(plan.args[3], expectedLine, "the explicit win32 platform alone decides the command line, so every host sees the Windows plan");
+      const body = (plan.args[3] ?? "").slice(1, -1);
+      assert.notEqual(body, "", "the wrapping quotes hold the command line");
+      assert.deepEqual(unescapedMetacharacters(body), [], "no metacharacter reaches cmd.exe without the caret that makes it text");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

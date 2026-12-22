@@ -27,8 +27,7 @@ export interface FlowCanvasProps {
   onOnlyAgents: (value: boolean) => void;
 }
 
-/** The graph: an error when it cannot be drawn, a note while no run is chosen or loaded, else the React Flow canvas. */
-export function FlowCanvas({ built, mode, runId, runError, nodes, edges, bounds, supervisor, onNodesChange, onSelect, onlyAgents, onOnlyAgents }: FlowCanvasProps) {
+export const FlowCanvas = ({ built, mode, runId, runError, nodes, edges, bounds, supervisor, onNodesChange, onSelect, onlyAgents, onOnlyAgents }: FlowCanvasProps) => {
   if (built?.error) {
     return <p className="error" role="alert">Could not draw this run: {built.error}</p>;
   }
@@ -59,4 +58,4 @@ export function FlowCanvas({ built, mode, runId, runError, nodes, edges, bounds,
       <SupervisorRing supervisor={supervisor} bounds={bounds} />
     </ReactFlow>
   );
-}
+};

@@ -21,5 +21,10 @@ export const API = {
   runs: "/api/runs",
   anyRun: "/api/runs/:runId",
   run: (runId: string) => `/api/runs/${encodeURIComponent(runId)}`,
+  runStream: (runId: string) => `/api/runs/${encodeURIComponent(runId)}/stream`,
   answer: (runId: string) => `/api/runs/${runId}/answer`,
+  sessions: "/api/sessions",
+  sessionMeasurements: "/api/sessions/measurements",
+  attachSession: "/api/sessions/attach",
+  diagnoseSession: "/api/sessions/diagnose",
 };

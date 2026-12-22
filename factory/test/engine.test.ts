@@ -83,12 +83,41 @@ edges:
   - { from: work, to: END }
 `,
 );
+fs.writeFileSync(
+  path.join(workflows, "checkpoint.yaml"),
+  `
+name: checkpoint
+version: 1.0.0
+entry: hold
+nodes:
+  - id: hold
+    kind: script
+    op: test.hold
+edges:
+  - { from: hold, to: END }
+`,
+);
 process.env.FACTORY_WORKFLOWS_DIR = workflows;
 const { Factory } = await import("../src/engine.ts");
 const { homeDataDir } = await import("../src/paths.ts");
 const SUPERVISOR_AGENT = (await import("../src/config.ts")).loadFactoryConfig().supervisor?.agent;
 const { OPERATIONS } = await import("../src/ops.ts");
 OPERATIONS["test.workspace"] = async ({ input }) => ({ state: {}, output: "moved", workspace: String(input.target) });
+
+/** The blocking script of the checkpoint test: it enters, then waits until the test releases it. */
+let holdEntered: () => void = () => undefined;
+const holding = new Promise<void>((resolve) => {
+  holdEntered = resolve;
+});
+let releaseHold: () => void = () => undefined;
+const holdGate = new Promise<void>((resolve) => {
+  releaseHold = resolve;
+});
+OPERATIONS["test.hold"] = async () => {
+  holdEntered();
+  await holdGate;
+  return { state: {} };
+};
 
 type FactoryType = InstanceType<typeof Factory>;
 type Executor = (request: CliRequest) => Promise<CliResult>;
@@ -284,4 +313,21 @@ test("a prompt template sees the run id and the factory home, so a step can name
   factory.confirm(run.runId);
   await until(() => factory.get(run.runId).status === "done", "the ids run to finish");
   assert.equal(seen, `Run ${run.runId} in ${homeDataDir()}.`);
+});
+
+test("checkpoints node_started before the node runs", async () => {
+  const dir = dataDir();
+  const factory = new Factory(dir, { backend: "fake" });
+  const { run } = factory.start("hold goal", undefined, { workflow: "checkpoint" });
+  factory.confirm(run.runId);
+  await holding;
+
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "runs", `${run.runId}.json`), "utf8")) as Run;
+  releaseHold();
+
+  const started = saved.events.filter((event) => event.type === "node_started");
+  assert.deepEqual(started.map((event) => event.node), ["checkpoint/hold"], "the step is in the run file while its script still runs");
+  assert.equal(saved.events.at(-1)?.type, "node_started", "the checkpoint is written before the node runs, not after it returns");
+  assert.equal(saved.status, "running");
+  await until(() => factory.get(run.runId).status === "done", "the released run to finish");
 });

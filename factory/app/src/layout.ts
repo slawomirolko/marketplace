@@ -36,11 +36,10 @@ const ARROW_SIZE = 18;
 /** The dash pattern of an optional edge: one that runs only under a condition or a switch. */
 const OPTIONAL_DASH = "6 4";
 
-/** Extra card height for an agent's scripts: one box per script inside the card, or a two-line name list. */
-export function scriptsHeight(count: number, listed: boolean): number {
+export const scriptsHeight = (count: number, listed: boolean): number => {
   if (count === 0) return 0;
   return listed ? SCRIPT_LIST : count * SCRIPT_BOX + SCRIPTS_PADDING;
-}
+};
 
 interface LevelLayout {
   nodes: FlowNode[];
@@ -56,20 +55,19 @@ interface Box {
   height: number;
 }
 
-function nodeTypeOf(box: Box): FlowNode["type"] {
+const nodeTypeOf = (box: Box): FlowNode["type"] => {
   if (box.inner) return "cluster";
   if (box.item.kind === "terminal") return "terminal";
   return "card";
-}
+};
 
-function sizeOf(item: Item, extra: (item: Item) => number): { width: number; height: number } {
+const sizeOf = (item: Item, extra: (item: Item) => number): { width: number; height: number } => {
   if (item.kind === "terminal") return TERMINAL;
   const base = item.kind === "agent" ? AGENT : STEP;
   return { width: base.width, height: base.height + extra(item) };
-}
+};
 
-/** Joins edges between the same pair of nodes into one: dagre keeps one edge per pair and React Flow needs unique ids, so the labels are merged and the edge is dashed only when every merged edge is. */
-function mergeParallel(edges: LevelEdge[]): LevelEdge[] {
+const mergeParallel = (edges: LevelEdge[]): LevelEdge[] => {
   const byPair = new Map<string, LevelEdge>();
   for (const edge of edges) {
     const pair = `${edge.from}->${edge.to}`;
@@ -82,9 +80,9 @@ function mergeParallel(edges: LevelEdge[]): LevelEdge[] {
     byPair.set(pair, { ...prior, label: labels.length ? labels.join(" | ") : null, dashed: Boolean(prior.dashed) && Boolean(edge.dashed) });
   }
   return [...byPair.values()];
-}
+};
 
-function layoutLevel(level: Level, expanded: Set<string>, parentKey: string | null, extra: (item: Item) => number): LevelLayout {
+const layoutLevel = (level: Level, expanded: Set<string>, parentKey: string | null, extra: (item: Item) => number): LevelLayout => {
   const sized = level.items.map((item): Box => {
     if (isGroup(item) && expanded.has(item.key)) {
       const inner = layoutLevel(item.inner, expanded, item.key, extra);
@@ -137,9 +135,9 @@ function layoutLevel(level: Level, expanded: Set<string>, parentKey: string | nu
     width: Math.max(...placed.map((box) => box.x - minX + box.width)),
     height: Math.max(...placed.map((box) => box.y - minY + box.height)),
   };
-}
+};
 
-export function layoutGraph(level: Level, expanded: Set<string>, extra: (item: Item) => number = () => 0): { nodes: FlowNode[]; edges: FlowEdge[]; bounds: Bounds } {
+export const layoutGraph = (level: Level, expanded: Set<string>, extra: (item: Item) => number = () => 0): { nodes: FlowNode[]; edges: FlowEdge[]; bounds: Bounds } => {
   const { nodes, edges, width, height } = layoutLevel(level, expanded, null, extra);
   return { nodes, edges, bounds: { x: 0, y: 0, width, height } };
-}
+};

@@ -7,10 +7,8 @@ export const RING_GAP = 40;
 /** The longest headline taken from the last line of a supervisor output without a verdict. */
 const HEADLINE_CHARS = 200;
 
-/** The box of the supervisor ring: the graph bounds grown by RING_GAP on every side. */
-export function ringBounds(bounds: Bounds | null): Bounds | null {
-  return bounds && { x: bounds.x - RING_GAP, y: bounds.y - RING_GAP, width: bounds.width + 2 * RING_GAP, height: bounds.height + 2 * RING_GAP };
-}
+export const ringBounds = (bounds: Bounds | null): Bounds | null =>
+  bounds && { x: bounds.x - RING_GAP, y: bounds.y - RING_GAP, width: bounds.width + 2 * RING_GAP, height: bounds.height + 2 * RING_GAP };
 
 export type SupervisorTone = "idle" | "busy" | "ok" | "improve" | "fix" | "failed";
 
@@ -42,21 +40,21 @@ const STATUS_TEXT: Record<SupervisorData["status"], string> = {
   failed: "failed",
 };
 
-function toneOf(data: SupervisorData): SupervisorTone {
+const toneOf = (data: SupervisorData): SupervisorTone => {
   if (data.status === "failed") return "failed";
   if (data.status !== "done") return "busy";
   if (data.verdict === "improve" || data.verdict === "fix") return data.verdict;
   return "ok";
-}
+};
 
-function headlineOf(data: SupervisorData): string {
+const headlineOf = (data: SupervisorData): string => {
   if (data.status === "failed") return data.error ?? "the supervisor failed";
   if (data.status !== "done") return STATUS_TEXT[data.status];
   if (data.verdict) return `bottleneck: ${data.bottleneck || "none"} · idea: ${data.idea || "none"}`;
   return (data.output ?? "").trim().split(/\r?\n/).at(-1)?.slice(0, HEADLINE_CHARS) ?? "";
-}
+};
 
-export function supervisorRing(data: SupervisorData | null | undefined): SupervisorRingView {
+export const supervisorRing = (data: SupervisorData | null | undefined): SupervisorRingView => {
   if (!data) return IDLE;
   return {
     tone: toneOf(data),
@@ -67,4 +65,4 @@ export function supervisorRing(data: SupervisorData | null | undefined): Supervi
     agent: data.agent,
     model: data.model ?? null,
   };
-}
+};

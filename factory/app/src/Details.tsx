@@ -10,16 +10,23 @@ import type { Item, LedgerRecord, TeamItem, WorkflowAgent, WorkflowItem } from "
 /** Output previews are cut by the backend to this many characters. */
 const PREVIEW_CHARS = 200;
 
-function Row({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="kv">
-      <span>{label}</span>
-      <span>{value}</span>
-    </div>
-  );
+export interface RowProps {
+  label: string;
+  value: ReactNode;
 }
 
-function LedgerTable({ records }: { records: LedgerRecord[] }) {
+const Row = ({ label, value }: RowProps) => (
+  <div className="kv">
+    <span>{label}</span>
+    <span>{value}</span>
+  </div>
+);
+
+export interface LedgerTableProps {
+  records: LedgerRecord[];
+}
+
+const LedgerTable = ({ records }: LedgerTableProps) => {
   if (records.length === 0) return <p className="muted">No ledger records yet.</p>;
   return (
     <div className="table-wrap" tabIndex={0}>
@@ -55,9 +62,13 @@ function LedgerTable({ records }: { records: LedgerRecord[] }) {
       </table>
     </div>
   );
+};
+
+export interface PassTimesProps {
+  item: WorkflowItem;
 }
 
-function PassTimes({ item }: { item: WorkflowItem }) {
+const PassTimes = ({ item }: PassTimesProps) => {
   const { run, report } = useViewer();
   const passes = itemPasses(item, report);
   if (!run || passes.length === 0) return null;
@@ -103,9 +114,13 @@ function PassTimes({ item }: { item: WorkflowItem }) {
       {waited > 0 && <p className="muted">Time waiting for a user answer is not counted in the pass time.</p>}
     </section>
   );
+};
+
+export interface AgentTableProps {
+  item: TeamItem;
 }
 
-function AgentTable({ item }: { item: TeamItem }) {
+const AgentTable = ({ item }: AgentTableProps) => {
   const { report } = useViewer();
   const byAgent = report?.byNode?.[item.key]?.byAgent;
   const agents: WorkflowAgent[] = item.node.agents ?? item.inner.items.map((member) => ({ id: member.agent.id }));
@@ -141,13 +156,15 @@ function AgentTable({ item }: { item: TeamItem }) {
       </div>
     </section>
   );
+};
+
+const group = <T,>(entries: [string, T][], format: (value: T, key: string) => ReactNode) => entries.map(([key, value]) => <Row key={key} label={key} value={format(value, key)} />);
+
+export interface AgentSectionProps {
+  names: string[];
 }
 
-function group<T>(entries: [string, T][], format: (value: T, key: string) => ReactNode) {
-  return entries.map(([key, value]) => <Row key={key} label={key} value={format(value, key)} />);
-}
-
-function AgentSection({ names }: { names: string[] }) {
+const AgentSection = ({ names }: AgentSectionProps) => {
   const { agents } = useViewer();
   const known = names.map((name) => agents[name]).filter((agent): agent is NonNullable<typeof agent> => Boolean(agent));
   if (!known.length) return null;
@@ -180,9 +197,11 @@ function AgentSection({ names }: { names: string[] }) {
       ))}
     </>
   );
-}
+};
 
-function WorkflowSummary() {
+export interface WorkflowSummaryProps {}
+
+const WorkflowSummary = ({}: WorkflowSummaryProps) => {
   const { workflow, config, workflows } = useViewer();
   if (!workflow) return <p className="muted">No workflow selected.</p>;
   const kinds = workflow.nodes.reduce<Record<string, number>>((counts, node) => ({ ...counts, [node.kind]: (counts[node.kind] ?? 0) + 1 }), {});
@@ -217,9 +236,11 @@ function WorkflowSummary() {
       {Object.entries(config?.switches ?? {}).map(([name, value]) => <Row key={name} label={`config switches.${name}`} value={String(value)} />)}
     </section>
   );
-}
+};
 
-function RunSummary() {
+export interface RunSummaryProps {}
+
+const RunSummary = ({}: RunSummaryProps) => {
   const { run, report, config, mode } = useViewer();
   if (mode === "workflows") return <WorkflowSummary />;
   if (!report) {
@@ -256,9 +277,13 @@ function RunSummary() {
       <p className="muted">Click a node to see its agents, ledger records and questions.</p>
     </section>
   );
+};
+
+export interface DetailsProps {
+  item: Item | null;
 }
 
-export function Details({ item }: { item: Item | null }) {
+export const Details = ({ item }: DetailsProps) => {
   const { run, report, config, workflows } = useViewer();
   if (!item || item.kind === "terminal") return <RunSummary />;
   const cost = costOf(item, report);
@@ -341,4 +366,4 @@ export function Details({ item }: { item: Item | null }) {
       )}
     </section>
   );
-}
+};
