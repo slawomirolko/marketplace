@@ -18,6 +18,7 @@ const NAMESPACE_DECLARATION = /^\s*namespace\s+([\w.]+)\s*(?:;|\{)/;
 const USING_LINE = /^\s*using\s/;
 const NAMESPACE_LINE = /^\s*namespace\s/;
 const QUALIFIED_NAME = /\b([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)+)\b/g;
+const MAX_IMPORTED_REMAINDER = 2;
 
 const ENDPOINT_TYPE = /\bRequires(?:UnreferencedCode|DynamicCode)\b/;
 const AUTHORIZE_ATTRIBUTE = /\[\s*Authorize\b/;
@@ -103,9 +104,14 @@ function shortenedQualifiedName(qualified, scope) {
   const segments = qualified.split(".");
   for (let length = segments.length - 1; length > 0; length--) {
     const prefix = segments.slice(0, length).join(".");
-    if (scope.imported.has(prefix) || prefix === scope.enclosing) {
-      return segments.slice(length).join(".");
+    const remainder = segments.slice(length);
+    if (prefix === scope.enclosing) {
+      return remainder.join(".");
     }
+    if (!scope.imported.has(prefix)) {
+      continue;
+    }
+    return remainder.length > MAX_IMPORTED_REMAINDER ? null : remainder.join(".");
   }
   return null;
 }

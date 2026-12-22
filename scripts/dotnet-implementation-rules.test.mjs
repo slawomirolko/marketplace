@@ -964,6 +964,55 @@ test("accepts a qualified name whose namespace is neither imported nor enclosing
   assert.deepEqual(validateDotnetSource(source, { file: "SerializerOptionsFactory.cs" }), []);
 });
 
+test("accepts a nested-namespace chain left by a shorter imported prefix", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class HeaderFactory",
+    "{",
+    '    public object Create() => new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "x");',
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "HeaderFactory.cs" }), []);
+});
+
+test("flags an imported type followed by a member access", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class StatusFactory",
+    "{",
+    "    public HttpStatusCode Status() => System.Net.HttpStatusCode.OK;",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "StatusFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /HttpStatusCode/);
+});
+
+test("flags a type imported by its own nested-namespace using", () => {
+  const source = [
+    "using System.Net.Http.Headers;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class HeaderFactory",
+    "{",
+    '    public object Create() => new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "x");',
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "HeaderFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /AuthenticationHeaderValue/);
+});
+
 test("implementer, auditor and style docs carry the simplifiable-name rule", () => {
   for (const [doc, file] of [
     [implementer, "olko-dotnet-implementer.md"],
