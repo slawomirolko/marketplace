@@ -88,7 +88,10 @@ marketplace publication autonomously, and step 9.1 merges that marketplace PR be
 worktree merge. Commit, push, pull request, CI
 watching, PR-feedback selection and Feature-plan removal are NOT confirmations: proposing one is a
 defect, not a gate. A decision that genuinely needs the owner is business scope or a trade-off, and
-it still goes through the USER QUESTION GATE.
+it still goes through the USER QUESTION GATE. A path-budget extension within the scope gate's derived
+tolerance (up to 10% of the approved count, minimum one path) is a derived decision: apply it, record
+the previous count, new count and basis in the journal and PR body, and never ask the owner — a grill
+turn asking for it is rejected by `scripts/evals/plan-orchestrator-feedback/question-worthiness.ts`.
 
 HARD RULE — SOURCE-RULE EVALUATOR BEFORE COMMIT (owner directive, NEVER VIOLATE):
 - ❌ Never allow a commit without verifying every changed and new `.cs` file against the marketplace .NET source rules (one type per file, zero comments outside the AAA markers, bounded loops, C# 14 extension blocks, typed results with RDG and source-generated JSON, group authorization, thin endpoints with `I*ReadService` and no loading/defaults/clamps/conditionals/loops, full names with no `q`/`topK`/`topN` shortcuts, RCS1047 honest async, DTO nesting over 10 fields, and pure field-mapping mappers) together with the repository file-size gate (`python3 scripts/lint/check_file_size.py --all`). A violation blocks the commit; fix the source, never bypass.
