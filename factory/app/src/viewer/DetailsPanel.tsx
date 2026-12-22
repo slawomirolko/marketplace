@@ -19,7 +19,14 @@ export interface DetailsPanelProps {
   onSelectKey: (key: string) => void;
 }
 
-function TabContent({ tab, selected, teamNodes, onSelectKey }: Omit<DetailsPanelProps, "onTab">) {
+export interface TabContentProps {
+  tab: DetailsTab;
+  selected: Item | null;
+  teamNodes: Set<string>;
+  onSelectKey: (key: string) => void;
+}
+
+const TabContent = ({ tab, selected, teamNodes, onSelectKey }: TabContentProps) => {
   switch (tab) {
     case "node":
       return <Details item={selected} />;
@@ -28,10 +35,9 @@ function TabContent({ tab, selected, teamNodes, onSelectKey }: Omit<DetailsPanel
     case "questions":
       return <QuestionsList item={selected} />;
   }
-}
+};
 
-/** The side panel: the selected node, every call of the run, or the questions of the selected node. */
-export function DetailsPanel({ tab, onTab, selected, teamNodes, onSelectKey }: DetailsPanelProps) {
+export const DetailsPanel = ({ tab, onTab, selected, teamNodes, onSelectKey }: DetailsPanelProps) => {
   return (
     <aside>
       <div className="tabs" role="tablist" aria-label="Details">
@@ -46,4 +52,4 @@ export function DetailsPanel({ tab, onTab, selected, teamNodes, onSelectKey }: D
       </div>
     </aside>
   );
-}
+};

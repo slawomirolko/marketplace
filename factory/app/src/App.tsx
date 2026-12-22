@@ -43,7 +43,7 @@ export interface AppProps {
   liveRefreshMs?: number;
 }
 
-function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
+const Viewer = ({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) => {
   const params = new URLSearchParams(window.location.search);
   const [mode, setMode] = useState<ViewMode>(parseMode(params));
   const [projectFilter, setProjectFilter] = useState(params.get("project") ?? "");
@@ -73,7 +73,6 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
     setMode("runs");
   }, []);
 
-  /** Opens a run from a pending decision: the filters are cleared so it stays shown. */
   const openRun = useCallback(
     (id: string) => {
       setProjectFilter("");
@@ -193,12 +192,10 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
       </div>
     </ViewerContext.Provider>
   );
-}
+};
 
-export function App({ liveRefreshMs }: AppProps = {}) {
-  return (
-    <ReactFlowProvider>
-      <Viewer liveRefreshMs={liveRefreshMs} />
-    </ReactFlowProvider>
-  );
-}
+export const App = ({ liveRefreshMs }: AppProps = {}) => (
+  <ReactFlowProvider>
+    <Viewer liveRefreshMs={liveRefreshMs} />
+  </ReactFlowProvider>
+);

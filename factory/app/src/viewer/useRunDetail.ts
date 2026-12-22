@@ -12,15 +12,11 @@ export interface RunDetailState {
   refreshError: string | null;
 }
 
-function fetchRunDetail(runId: string): Promise<RunDetail> {
+const fetchRunDetail = (runId: string): Promise<RunDetail> => {
   return getJson<RunDetail>(`/runs/${encodeURIComponent(runId)}`);
-}
+};
 
-/**
- * The detail of the selected run. It loads when the run or the view changes (not in the workflows view), and while
- * the run is live it and the run list refresh every `refreshMs` (LIVE_REFRESH_MS by default). Load errors go to the shared run error.
- */
-export function useRunDetail(runId: string, mode: ViewMode, setRuns: Dispatch<SetStateAction<RunListItem[]>>, setRunError: Dispatch<SetStateAction<string | null>>, refreshMs = LIVE_REFRESH_MS): RunDetailState {
+export const useRunDetail = (runId: string, mode: ViewMode, setRuns: Dispatch<SetStateAction<RunListItem[]>>, setRunError: Dispatch<SetStateAction<string | null>>, refreshMs = LIVE_REFRESH_MS): RunDetailState => {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -86,4 +82,4 @@ export function useRunDetail(runId: string, mode: ViewMode, setRuns: Dispatch<Se
   }, [runId, runStatus, setRuns, refreshMs]);
 
   return { detail, refreshedAt, refreshError };
-}
+};

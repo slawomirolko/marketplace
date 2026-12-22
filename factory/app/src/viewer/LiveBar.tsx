@@ -4,7 +4,14 @@ import { shortPath } from "../tree.ts";
 
 const MS_PER_SECOND = 1000;
 
-export function LiveBar({ live, refreshedAt, refreshError, onShowCurrent }: { live: LiveState; refreshedAt: Date | null; refreshError: string | null; onShowCurrent: () => void }) {
+export interface LiveBarProps {
+  live: LiveState;
+  refreshedAt: Date | null;
+  refreshError: string | null;
+  onShowCurrent: () => void;
+}
+
+export const LiveBar = ({ live, refreshedAt, refreshError, onShowCurrent }: LiveBarProps) => {
   return (
     <span className="live-bar" role="status">
       <span className="live-dot" aria-hidden="true" />
@@ -16,4 +23,4 @@ export function LiveBar({ live, refreshedAt, refreshError, onShowCurrent }: { li
       <button type="button" data-testid="show-current-step" onClick={onShowCurrent}>Show current step</button>
     </span>
   );
-}
+};

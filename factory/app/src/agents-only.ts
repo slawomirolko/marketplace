@@ -12,30 +12,19 @@ interface Hop {
   optional: boolean;
 }
 
-function isShown(item: Item): boolean {
-  return item.kind === "team" || (item.kind === "step" && item.node.kind === "llm") || isEngineScript(item);
-}
+const isShown = (item: Item): boolean => item.kind === "team" || (item.kind === "step" && item.node.kind === "llm") || isEngineScript(item);
 
-function isSwitchable(item: SubgraphItem): boolean {
-  return Boolean(item.node.enabledWhen) && !item.node.required;
-}
+const isSwitchable = (item: SubgraphItem): boolean => Boolean(item.node.enabledWhen) && !item.node.required;
 
-function indexPlaces(level: Level, container: SubgraphItem | null, path: string[], places: Map<string, Place>, items: Map<string, Item>): void {
+const indexPlaces = (level: Level, container: SubgraphItem | null, path: string[], places: Map<string, Place>, items: Map<string, Item>): void => {
   for (const item of level.items) {
     places.set(item.key, { level, container, path });
     items.set(item.key, item);
     if (item.kind === "subgraph") indexPlaces(item.inner, item, [...path, item.key], places, items);
   }
-}
+};
 
-/**
- * Reduces a workflow level tree to its agent steps (`llm` steps and agent teams) and engine scripts. Question
- * and missing steps are hidden: each kept step is linked to the next kept steps reachable through hidden
- * steps, once per pair. A link is optional (dashed) when every path it replaces has a condition, an
- * `otherwise` branch, or enters a subgraph that a switch can skip. Subgraphs stay as containers when
- * they still hold a shown step; a link between containers is lifted to their common level, as in the full view.
- */
-export function agentsOnly(root: Level): Level {
+export const agentsOnly = (root: Level): Level => {
   const places = new Map<string, Place>();
   const items = new Map<string, Item>();
   indexPlaces(root, null, [], places, items);
@@ -43,7 +32,6 @@ export function agentsOnly(root: Level): Level {
   const isFinish = (key: string) => items.get(key)?.kind === "terminal" && key !== START_KEY && key !== END_KEY;
   const kept = (key: string) => key === START_KEY || key === END_KEY || isShown(items.get(key)!);
 
-  /** Each subgraph is entered or left once per hop search, so a loop through switchable subgraphs ends. */
   const target = (key: string, optional: boolean, out: Hop[], visited: Set<string>): void => {
     const item = items.get(key);
     if (item?.kind !== "subgraph") {
@@ -140,4 +128,4 @@ export function agentsOnly(root: Level): Level {
     return { items: shown, edges: [...(lifted.get(level)?.values() ?? [])], ...(level.entry ? { entry: level.entry } : {}) };
   };
   return reduce(root);
-}
+};

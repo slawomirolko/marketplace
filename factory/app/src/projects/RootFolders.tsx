@@ -11,8 +11,7 @@ export interface RootFoldersProps {
   onAddCandidate: (path: string, id: string) => void;
 }
 
-/** The root folders searched for projects, with the discovered candidates that can be added. */
-export function RootFolders({ roots, candidates, busy, act, onDiscover, onAddCandidate }: RootFoldersProps) {
+export const RootFolders = ({ roots, candidates, busy, act, onDiscover, onAddCandidate }: RootFoldersProps) => {
   const [newRoot, setNewRoot] = useState("");
   return (
     <div className="project-roots">
@@ -56,4 +55,4 @@ export function RootFolders({ roots, candidates, busy, act, onDiscover, onAddCan
       )}
     </div>
   );
-}
+};

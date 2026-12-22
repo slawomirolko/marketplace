@@ -26,7 +26,7 @@ export interface WorkflowRunFormProps {
 const UNKNOWN_INPUTS = "Optional JSON object with the workflow inputs (repo, pr, plan, criteria, project, marketplace, stateDir, ...).";
 const NOT_AN_OBJECT = "Inputs must be a JSON object.";
 
-function parseInputs(text: string): Record<string, unknown> | null {
+const parseInputs = (text: string): Record<string, unknown> | null => {
   if (!text.trim()) {
     return {};
   }
@@ -36,10 +36,9 @@ function parseInputs(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
+};
 
-/** The form of a run the page starts: its goal, an optional registered project and optional input values. */
-export function WorkflowRunForm({ workflow, projects, starting, hidden, note, startedRun, onStart, onOpenRun, onCancel }: WorkflowRunFormProps) {
+export const WorkflowRunForm = ({ workflow, projects, starting, hidden, note, startedRun, onStart, onOpenRun, onCancel }: WorkflowRunFormProps) => {
   const [goal, setGoal] = useState(`Run ${workflow.name}`);
   const [projectId, setProjectId] = useState("");
   const [inputText, setInputText] = useState("{}");
@@ -99,4 +98,4 @@ export function WorkflowRunForm({ workflow, projects, starting, hidden, note, st
       )}
     </form>
   );
-}
+};

@@ -17,8 +17,7 @@ export interface UrlState {
   projectFilter: string;
 }
 
-/** The view a URL opens: `mode=workflows`, `mode=projects` or `mode=sessions`; anything else opens the runs view. */
-export function parseMode(params: URLSearchParams): ViewMode {
+export const parseMode = (params: URLSearchParams): ViewMode => {
   switch (params.get("mode")) {
     case "workflows":
       return "workflows";
@@ -29,10 +28,9 @@ export function parseMode(params: URLSearchParams): ViewMode {
     default:
       return "runs";
   }
-}
+};
 
-/** The URL query of a view state: the read side is `parseMode` and the initial state of the viewer. */
-export function queryFor(state: UrlState): URLSearchParams {
+export const queryFor = (state: UrlState): URLSearchParams => {
   switch (state.mode) {
     case "workflows":
       return new URLSearchParams({ mode: "workflows", workflow: state.workflowName });
@@ -57,4 +55,4 @@ export function queryFor(state: UrlState): URLSearchParams {
       return query;
     }
   }
-}
+};

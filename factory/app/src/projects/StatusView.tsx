@@ -2,7 +2,15 @@ import type { ProjectArtifact, ProjectStatusData, ProjectStatusView } from "../t
 import { ArtifactTable } from "./ArtifactTable.tsx";
 import { fetchNoteOf, verdictOf } from "./status-text.ts";
 
-export function StatusView({ view, data, rows, stateFilter, onStateFilter }: { view: ProjectStatusView; data: ProjectStatusData; rows: ProjectArtifact[]; stateFilter: string; onStateFilter: (state: string) => void }) {
+export interface StatusViewProps {
+  view: ProjectStatusView;
+  data: ProjectStatusData;
+  rows: ProjectArtifact[];
+  stateFilter: string;
+  onStateFilter: (state: string) => void;
+}
+
+export const StatusView = ({ view, data, rows, stateFilter, onStateFilter }: StatusViewProps) => {
   const verdict = verdictOf(data.counts, data.ref);
   return (
     <>
@@ -22,4 +30,5 @@ export function StatusView({ view, data, rows, stateFilter, onStateFilter }: { v
       )}
     </>
   );
-}
+};
+

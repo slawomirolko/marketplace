@@ -27,6 +27,4 @@ export interface ViewerState {
 
 export const ViewerContext = createContext<ViewerState>({ config: null, report: null, run: null, toggle: () => {}, focusKey: null, index: null, disabled: [], mode: "runs", workflow: null, workflows: [], agents: {}, live: { node: null, agents: [], waiting: null }, onlyAgents: false, stale: {}, showCounts: false, humans: new Map(), questions: [], openQuestions: () => {} });
 
-export function useViewer(): ViewerState {
-  return useContext(ViewerContext);
-}
+export const useViewer = (): ViewerState => useContext(ViewerContext);

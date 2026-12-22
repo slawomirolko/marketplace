@@ -19,12 +19,7 @@ export interface AnalyzePolling {
   adoptRunning: (projects: ProjectSummary[]) => void;
 }
 
-/**
- * Polls the running status checks and merges every `pollMs`. When some end, their notes are joined and passed to
- * `onSettled` (once per run) with the projects whose merge finished, which need a new status check; while none end,
- * the poll is scheduled again.
- */
-export function useAnalyzePolling(pollMs: number, onSettled: (notes: string, merged: string[]) => void): AnalyzePolling {
+export const useAnalyzePolling = (pollMs: number, onSettled: (notes: string, merged: string[]) => void): AnalyzePolling => {
   const [analyzing, setAnalyzing] = useState<Record<string, string>>({});
   const [analyzeState, setAnalyzeState] = useState<Record<string, string>>({});
   const [analyzeKind, setAnalyzeKind] = useState<Record<string, RunKind>>({});
@@ -99,4 +94,4 @@ export function useAnalyzePolling(pollMs: number, onSettled: (notes: string, mer
   }, [analyzing, pollTick, pollMs]);
 
   return { analyzing, analyzeState, analyzeKind, started, adoptRunning };
-}
+};

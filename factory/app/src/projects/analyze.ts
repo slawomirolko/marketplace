@@ -14,9 +14,8 @@ export interface PolledRun {
   status: string;
 }
 
-/** The current status of each status-check run; a run that cannot be read counts as `unknown` and is polled again. */
-export function pollRuns(entries: [projectId: string, runId: string][]): Promise<PolledRun[]> {
-  return Promise.all(
+export const pollRuns = (entries: [projectId: string, runId: string][]): Promise<PolledRun[]> =>
+  Promise.all(
     entries.map(async ([projectId, runId]) => {
       try {
         const detail = await getJson<{ run: { status: string } }>(`/runs/${encodeURIComponent(runId)}`);
@@ -26,15 +25,11 @@ export function pollRuns(entries: [projectId: string, runId: string][]): Promise
       }
     }),
   );
-}
 
-/** The note shown when a merge run ends: a finished merge says the status is checked again. */
-export function mergeFinishNote(projectId: string, runId: string, runStatus: string): string {
-  return runStatus === "done" ? mergeNote(projectId, `finished (run ${runId}). Checking the status again.`) : mergeNote(projectId, `${runStatus} (run ${runId}).`);
-}
+export const mergeFinishNote = (projectId: string, runId: string, runStatus: string): string =>
+  runStatus === "done" ? mergeNote(projectId, `finished (run ${runId}). Checking the status again.`) : mergeNote(projectId, `${runStatus} (run ${runId}).`);
 
-/** The note shown when a status check ends: its verdict when it is done, else how it ended. */
-export async function finishNote(projectId: string, runId: string, runStatus: string): Promise<string> {
+export const finishNote = async (projectId: string, runId: string, runStatus: string): Promise<string> => {
   if (runStatus !== "done") {
     return checkNote(projectId, `${runStatus} (run ${runId}).`);
   }
@@ -44,4 +39,4 @@ export async function finishNote(projectId: string, runId: string, runStatus: st
   } catch (error) {
     return checkNote(projectId, `finished (run ${runId}); its status could not be read: ${messageOf(error)}.`);
   }
-}
+};

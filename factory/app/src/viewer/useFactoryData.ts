@@ -64,23 +64,22 @@ export interface FactoryData {
   startWorkflow: (request: { workflow: string; goal: string; projectId?: string; input?: Record<string, unknown> }) => Promise<void>;
 }
 
-function staleByWorkflow(entries: StaleWorkflow[]): Record<string, StaleWorkflow> {
+const staleByWorkflow = (entries: StaleWorkflow[]): Record<string, StaleWorkflow> => {
   return Object.fromEntries(entries.map((entry) => [entry.workflow, entry]));
-}
+};
 
-function updateSummary(result: UpdateResult): string {
+const updateSummary = (result: UpdateResult): string => {
   const moved = result.before === result.after ? "already up to date" : `${result.before?.slice(0, 7)} → ${result.after?.slice(0, 7)}, ${result.changedFiles?.length ?? 0} files changed`;
   return `Marketplace ${moved}; agents and skills reloaded; ${result.stale?.length ?? 0} workflows have a changed source.`;
-}
+};
 
-function syncSummary(result: SyncStart): string {
+const syncSummary = (result: SyncStart): string => {
   return result.reused
     ? `Workflow sync ${result.runId} is already running; a clean diff updates the lock without asking.`
     : `Started workflow sync ${result.runId}; a clean diff updates the lock without asking.`;
-}
+};
 
-/** The workflows, config, agents and changed sources of the factory, and the update from the marketplace that reloads them. */
-export function useFactoryData(noteLoad: NoteLoad): FactoryData {
+export const useFactoryData = (noteLoad: NoteLoad): FactoryData => {
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
   const [config, setConfig] = useState<FactoryConfig | null>(null);
   const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
@@ -147,7 +146,6 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, []);
 
-  /** Starts the workflow sync of the changed sources, or reuses the one already running. */
   const sync = useCallback(async () => {
     setSyncing(true);
     setSyncNote(null);
@@ -166,7 +164,6 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, [loadStale]);
 
-  /** The static check of one workflow: no model, no run, only the schema, names, descriptions and state references. */
   const checkWorkflow = useCallback(async (name: string) => {
     setChecking(true);
     setCheckNote(null);
@@ -185,7 +182,6 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, []);
 
-  /** Starts the selected workflow as a run, with the goal, project and inputs of the form. */
   const startWorkflow = useCallback(async (request: { workflow: string; goal: string; projectId?: string; input?: Record<string, unknown> }) => {
     setStarting(true);
     setStartNote(null);
@@ -202,7 +198,6 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
     }
   }, []);
 
-  // The badge must drop when the sync updates the lock, so its sources are read again once the watched run ends.
   useEffect(() => {
     if (!watchedRun) {
       return;
@@ -225,4 +220,4 @@ export function useFactoryData(noteLoad: NoteLoad): FactoryData {
   }, [watchedRun, loadStale]);
 
   return { workflows, config, agents, error, stale, marketplace, updating, updateNote, update, syncing, syncNote, sync, checking, checkNote, checkWorkflow, starting, startNote, startedRun, startWorkflow };
-}
+};

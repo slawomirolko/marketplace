@@ -3,15 +3,26 @@ import type { RunListItem } from "../types.ts";
 import { emptyRunsNote } from "./run-labels.ts";
 import type { RunFilters } from "./useRuns.ts";
 
-function RunOption({ run }: { run: RunListItem }) {
+export interface RunOptionProps {
+  run: RunListItem;
+}
+
+const RunOption = ({ run }: RunOptionProps) => {
   return (
     <option value={run.runId}>
       {run.runId} · {run.status} · {run.harness ?? "?"} · {(run.usedModels.length ? run.usedModels : run.requestedModels).join(", ")}{run.usedModels.length ? "" : " (requested, none ran)"} · {formatAmount(run.costUsd, run.coverage)} · {run.goal}{run.synthetic ? " · fake model" : ""}{run.source && run.source !== "main" ? ` · ${run.source}` : ""}
     </option>
   );
+};
+
+export interface RunPickerProps {
+  runId: string;
+  onRunId: (runId: string) => void;
+  shownRuns: RunListItem[];
+  filters: RunFilters;
 }
 
-export function RunPicker({ runId, onRunId, shownRuns, filters }: { runId: string; onRunId: (runId: string) => void; shownRuns: RunListItem[]; filters: RunFilters }) {
+export const RunPicker = ({ runId, onRunId, shownRuns, filters }: RunPickerProps) => {
   const emptyNote = shownRuns.length === 0 ? emptyRunsNote(filters) : null;
   return (
     <label>
@@ -29,4 +40,4 @@ export function RunPicker({ runId, onRunId, shownRuns, filters }: { runId: strin
       </select>
     </label>
   );
-}
+};

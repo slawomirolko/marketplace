@@ -12,8 +12,7 @@ export interface BuiltLevel {
   error?: string;
 }
 
-/** The graph level of the root workflow, or the error that stopped it; null while there is nothing to draw. */
-export function useLevel(workflows: Workflow[] | null, rootName: string | null, detail: RunDetail | null): BuiltLevel | null {
+export const useLevel = (workflows: Workflow[] | null, rootName: string | null, detail: RunDetail | null): BuiltLevel | null => {
   return useMemo((): BuiltLevel | null => {
     if (!workflows || !rootName) {
       return null;
@@ -24,7 +23,7 @@ export function useLevel(workflows: Workflow[] | null, rootName: string | null, 
       return { error: messageOf(error) };
     }
   }, [workflows, rootName, detail]);
-}
+};
 
 export interface GraphInput {
   level: Level | null;
@@ -46,18 +45,13 @@ export interface DrawOptions {
   agents: Record<string, AgentInfo>;
 }
 
-/**
- * The drawn graph of a level: the agents-only reduction when it is switched on, then the layout with room for
- * each card's skill scripts. useGraph memoizes it; tests render through it to draw exactly what the viewer draws.
- */
-export function drawGraph(level: Level, { onlyAgents, expanded, agents }: DrawOptions): Graph["graph"] {
+export const drawGraph = (level: Level, { onlyAgents, expanded, agents }: DrawOptions): Graph["graph"] => {
   const drawn = onlyAgents ? agentsOnly(level) : level;
   return layoutGraph(drawn, expanded, (item) => scriptsHeight(agentScripts(item, agents).length, onlyAgents));
-}
+};
 
-/** The laid-out graph (all steps, or agents only) and the run facts of each of its nodes. */
-export function useGraph({ level, onlyAgents, expanded, agents, config, detail }: GraphInput): Graph {
+export const useGraph = ({ level, onlyAgents, expanded, agents, config, detail }: GraphInput): Graph => {
   const graph = useMemo(() => (level ? drawGraph(level, { onlyAgents, expanded, agents }) : { nodes: [], edges: [], bounds: null }), [level, expanded, agents, onlyAgents]);
   const runIndex: RunIndex = useMemo(() => (level ? buildRunIndex(level, config, detail?.report ?? null, detail?.run ?? null) : new Map()), [level, config, detail]);
   return { graph, runIndex };
-}
+};

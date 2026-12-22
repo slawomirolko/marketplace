@@ -20,7 +20,7 @@ export interface HeaderProps {
   children: ReactNode;
 }
 
-export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing, syncNote, onSync, children }: HeaderProps) {
+export const Header = ({ showCounts, onShowCounts, mode, onMode, stale, syncing, syncNote, onSync, children }: HeaderProps) => {
   const staleCount = Object.keys(stale).length;
   return (
     <header>
@@ -43,4 +43,4 @@ export function Header({ showCounts, onShowCounts, mode, onMode, stale, syncing,
       </span>
     </header>
   );
-}
+};

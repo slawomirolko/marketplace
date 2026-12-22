@@ -23,15 +23,14 @@ export interface ProjectHeadProps {
   updater?: UpdateControlProps;
 }
 
-function checkButtonText(checkingRun: string | undefined, checkingState: string | undefined, hasStatus: boolean): string {
+const checkButtonText = (checkingRun: string | undefined, checkingState: string | undefined, hasStatus: boolean): string => {
   if (checkingRun) {
     return `Checking… (${checkingState ?? "running"})`;
   }
   return hasStatus ? "Re-check status" : "Check status";
-}
+};
 
-/** The selected project's name and path, with its actions: check status, show its runs, remove it from the list. */
-export function ProjectHead({ project, overview, checkingRun, checkingState, mergingRun, mergeBlocker, hasStatus, busy, act, onAnalyze, onMerge, onShowRuns, updater }: ProjectHeadProps) {
+export const ProjectHead = ({ project, overview, checkingRun, checkingState, mergingRun, mergeBlocker, hasStatus, busy, act, onAnalyze, onMerge, onShowRuns, updater }: ProjectHeadProps) => {
   const remove = () => {
     if (window.confirm(`Remove ${project.id} from the project list? The folder is not touched.`)) {
       void act({ action: "remove", id: project.id }, () => `Removed ${project.id}.`);
@@ -62,4 +61,4 @@ export function ProjectHead({ project, overview, checkingRun, checkingState, mer
       </span>
     </header>
   );
-}
+};

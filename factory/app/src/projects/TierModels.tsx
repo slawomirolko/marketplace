@@ -9,23 +9,16 @@ export interface TierModelsProps {
 
 const TIERS = ["low", "medium", "high"] as const;
 
-/** The tier-to-model map of this device: a select per tier over the models the CLI lists, and the reason a run would stop. */
-export function TierModels({ models, busy, onSave }: TierModelsProps) {
+export const TierModels = ({ models, busy, onSave }: TierModelsProps) => {
   const [tiers, setTiers] = useState<Record<string, string>>(models.tiers);
-  // Sync on the server values, not on every reload: a project action reloads the models and must not drop an edit.
   const serverKey = `${JSON.stringify(models.tiers)}|${JSON.stringify(models.saved)}`;
   useEffect(() => {
     setTiers(models.tiers);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverKey]);
 
-  /**
-   * The models the user may pick: the CLI list (its own ids) plus the tier model as stored, so a default alias
-   * such as `claude-haiku-5-5` still has a matching option even though the CLI lists `anthropic/claude-haiku-5-5`.
-   */
   const options = (tier: string): string[] => [...new Set([...(models.available ?? []), models.tiers[tier] ?? "", models.cliModels[tier] ?? ""])].filter(Boolean).sort();
 
-  /** The tiers the edit changed: only those are saved, so a tier pinned by the environment is never overwritten. */
   const changedTiers = Object.fromEntries(TIERS.filter((tier) => (tiers[tier] ?? "") !== (models.tiers[tier] ?? "")).map((tier) => [tier, tiers[tier] ?? ""]));
   const changed = Object.keys(changedTiers).length > 0;
   const missingId = "tier-models-missing";
@@ -81,4 +74,4 @@ export function TierModels({ models, busy, onSave }: TierModelsProps) {
       </button>
     </div>
   );
-}
+};
