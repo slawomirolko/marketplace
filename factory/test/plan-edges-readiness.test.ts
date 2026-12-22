@@ -15,9 +15,16 @@ const json = (body: unknown): string => fencedJson(body, "Reply.");
 const WRAPPER = "test-plan-readiness-edges";
 const TASKS = ["T-1", "T-2"];
 const RUNS: PlanRun[] = [];
+const TASK_ID_BLOCKER = "tasks/T-2-implementation.md: T2 is not the tracker id MAIN-2";
+const TASK_ID_QUESTION = `Blocker: the TASK ID REFERENCE RULE check failed. ${TASK_ID_BLOCKER}\n1. correct the references (recommended)\n2. keep the local labels\n3. keep the package at no`;
 
 type Gate = "gate-cleanup" | "gate-blocker";
-type Scenario = { blockers?: number[]; rejectAll?: boolean; failingGate?: Gate; loadBlocked?: boolean };
+type Scenario = { blockers?: number[]; rejectAll?: boolean; failingGate?: Gate; loadBlocked?: boolean; taskIdsFailAt?: number };
+
+const taskIdBlocker = (visit: number, taskIdsFailAt?: number): string | null => (visit === taskIdsFailAt ? TASK_ID_BLOCKER : null);
+
+const blockerItems = (count: number, round: number): { text: string }[] =>
+  Array.from({ length: count }, (_, i) => ({ text: `Blocker GAP-${round}.${i + 1}\n1. accept (recommended)\n2. correct\n3. keep blocking` }));
 
 /** Registers a wrapper that supplies the Feature state the readiness phase reads, then runs olko-plan-readiness as a group with its own node ids. */
 function registerWrapper(): void {
@@ -58,11 +65,7 @@ function registerWrapper(): void {
 
 registerWrapper();
 
-function questions(count: number, round: number): string {
-  return json({ questions: Array.from({ length: count }, (_, i) => ({ text: `Blocker GAP-${round}.${i + 1}\n1. accept (recommended)\n2. correct\n3. keep blocking` })) });
-}
-
-function reply(key: string, visit: number, last: Record<string, string>, { blockers = [], rejectAll = false, failingGate, loadBlocked = false }: Scenario): string {
+function reply(key: string, visit: number, last: Record<string, string>, { blockers = [], rejectAll = false, failingGate, loadBlocked = false, taskIdsFailAt }: Scenario): string {
   const [gate, step] = key.includes("/") ? key.split("/") : [undefined, key];
   if (step === "feature") return json({ featureDir: "plans/features/f-1", taskIds: TASKS, tasks: "T-1: AC-1\nT-2: AC-2", feature: "F-1" });
   if (step === "cleanup") return "cleaned";
@@ -73,7 +76,16 @@ function reply(key: string, visit: number, last: Record<string, string>, { block
   if (step === "e2e-matrix") return "plans/features/f-1/e2e/T.acceptance.json\nAC-1 | scenario | ok | screenshot";
   if (step === "e2e-validate") return "validation | pass | /repo/plans/features/f-1/e2e/T.acceptance.json | none";
   if (step === "e2e-fold") return "e2e | T | pass";
-  if (step === "readiness") return loadBlocked ? json({ questions: [], blocker: "grill-with-docs cannot be loaded" }) : questions(blockers[visit - 1] ?? 0, visit);
+  if (step === "task-ids") {
+    const blocker = taskIdBlocker(visit, taskIdsFailAt);
+    return blocker === null ? json({ pass: true, blocker: null }) : json({ pass: false, blocker });
+  }
+  if (step === "readiness") {
+    if (loadBlocked) return json({ questions: [], blocker: "grill-with-docs cannot be loaded" });
+    const batch = blockerItems(blockers[visit - 1] ?? 0, visit);
+    const blocker = taskIdBlocker(visit, taskIdsFailAt);
+    return json({ questions: blocker === null ? batch : [{ text: TASK_ID_QUESTION }, ...batch] });
+  }
   if (step === "readiness-review") return rejectAll ? json({ questions: [] }) : last["readiness"]!;
   if (step === "blocker-record") return "recorded | batch";
   if (step === "blocker-apply") return "applied";
@@ -154,6 +166,19 @@ test("a grill-with-docs that cannot be loaded stops the readiness without asking
   assert.deepEqual(asked, []);
   assert.equal(prompts["readiness"]?.length, 1, "the blocker is reported by the first read");
   assert.equal(prompts["readiness-review"], undefined, "no blocker question is checked");
+});
+
+test("a failing Task id reference keeps the package at no: it becomes a blocker question and the pass ends only when the next check exits zero", async () => {
+  const { done, prompts, asked } = await drive({ taskIdsFailAt: 1 });
+  assert.equal(done.status, "done", JSON.stringify(done.events.at(-1)));
+  assert.deepEqual(asked, ["q-plan-blocker-1-0"]);
+  assert.equal(prompts["task-ids"]?.length, 2, "the check runs again before the next readiness verdict");
+  assert.match(prompts["task-ids"]![0]!, /TASK ID REFERENCE RULE check/);
+  assert.match(prompts["readiness"]![0]!, /tasks\/T-2-implementation\.md: T2 is not the tracker id MAIN-2/, "the failing references are a BLOCKING item of the batch");
+  assert.equal(prompts["readiness"]?.length, 2);
+  assert.match(prompts["blocker-record"]![0]!, /TASK ID REFERENCE RULE check failed/, "the answered batch carries the failing reference into tracker.md");
+  assert.match(prompts["blocker-record"]![0]!, /The user's decision: option 1\./);
+  assert.equal(prompts["gate-blocker/consistency"]?.length, 1, "the answered batch changed the plans, so the gate runs again");
 });
 
 test("the scenarios above take every edge of the readiness workflow", { skip: SCENARIOS_FILTERED }, () => {

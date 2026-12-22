@@ -179,17 +179,14 @@ test("closure step 12: a second NOT-PASS post-merge runtime alarms and stops bef
     "post-merge": () => "closure | not verified | main stack serves 200 but the feature path returns no evidence",
   });
 
-  assert.ok(stoppedBy(done, /ALARM: step 12 post-merge runtime could not be achieved/), JSON.stringify(done.events.slice(-4)));
+  assert.ok(stoppedBy(done, /ALARM to the owner: implementation stopped after the single retry: step 12 post-merge runtime did not PASS on attempt 2/), JSON.stringify(done.events.slice(-4)));
   assert.equal(prompts["post-merge"]?.length, 2, "step 12 is retried exactly once");
-  assert.equal(questions.length, 1);
-  assert.equal(questions[0]!.id, "q-impl-post-merge-runtime-alarm");
-  assert.match(questions[0]!.text, /THE POST-MERGE RUNTIME VERIFICATION OF THIS TASK CANNOT BE ACHIEVED/);
-  assert.match(questions[0]!.text, /no evidence/);
+  assert.equal(questions.length, 0, "the deterministic stop raises the alarm without a question");
+  assert.match(String(done.events.find((event) => event.type === "run_failed")?.error), /no evidence/);
   for (const later of ["feature-audit", "ask-cleanup", "finalize", "relocate", "cleanup"]) {
     assert.equal(prompts[later], undefined, `${later} must not run after the alarm`);
   }
-  assert.ok(edges(done).includes("post-merge-gate -> alarm-post-merge"));
-  assert.ok(edges(done).includes("alarm-post-merge -> stop-post-merge-alarm"));
+  assert.ok(edges(done).includes("runtime-verdict -> stop-post-merge"));
 });
 
 test("closure step 11: two failed post-merge acceptance E2E runs alarm before step 12", async () => {
@@ -199,11 +196,10 @@ test("closure step 11: two failed post-merge acceptance E2E runs alarm before st
     "post-merge-e2e": () => "closure | not verified | criterion AC10 not verified: no screenshot",
   });
 
-  assert.ok(stoppedBy(done, /ALARM: step 11 post-merge acceptance E2E could not be achieved/), JSON.stringify(done.events.slice(-4)));
+  assert.ok(stoppedBy(done, /ALARM to the owner: implementation stopped after the single retry: step 11 post-merge acceptance E2E did not PASS on attempt 2/), JSON.stringify(done.events.slice(-4)));
   assert.equal(prompts["post-merge-e2e"]?.length, 2, "step 11 is retried exactly once");
   assert.equal(prompts["post-merge"], undefined, "step 12 never runs after the step 11 alarm");
-  assert.equal(questions.length, 1);
-  assert.match(questions[0]!.text, /THE POST-MERGE ACCEPTANCE E2E OF THIS TASK CANNOT BE ACHIEVED/);
-  assert.match(questions[0]!.text, /no screenshot/);
-  assert.ok(edges(done).includes("post-merge-e2e-gate -> alarm-post-merge-e2e"));
+  assert.equal(questions.length, 0, "the deterministic stop raises the alarm without a question");
+  assert.match(String(done.events.find((event) => event.type === "run_failed")?.error), /no screenshot/);
+  assert.ok(edges(done).includes("e2e-verdict -> stop-post-merge-e2e"));
 });

@@ -50,6 +50,7 @@ const DEFAULTS: Record<string, string> = {
   "e2e-matrix": "plans/features/f1/e2e/T1.acceptance.json\nAC1 | scenario | gated | test",
   "e2e-validate": "validation | pass | /repo/plans/features/f1/e2e/T1.acceptance.json | none",
   "e2e-fold": "e2e | T1 | pass",
+  "task-ids": json({ pass: true, blocker: null }),
   readiness: json({ questions: [] }),
   "readiness-review": json({ questions: [QUESTION] }),
   "blocker-record": "recorded | 1",
@@ -57,6 +58,7 @@ const DEFAULTS: Record<string, string> = {
   "knowledge-final": "no note changes",
   domain: "Domain changes written",
   memory: "memory updated",
+  "report-gate": json({ ready: true, blockers: [] }),
   report: "Ready for implementation: yes",
 };
 
@@ -113,7 +115,7 @@ test("a both route plans the approved draft, records a gap after three failed co
     return undefined;
   });
   assert.equal(done.status, "done", JSON.stringify(done.events.at(-1)));
-  for (const edge of ["route -> draft", "after-discovery -> tracker-context", "gate-merge/record-gap -> auditors", "audit-merge -> plan-files", "grill-review -> cleanup", "readiness-review -> tracker-triage"]) assert.ok(edges.includes(edge), edge);
+  for (const edge of ["route -> draft", "after-discovery -> tracker-context", "gate-merge/record-gap -> auditors", "audit-merge -> plan-files", "grill-review -> cleanup", "readiness-review -> blocker-round", "blocker-round -> tracker-triage"]) assert.ok(edges.includes(edge), edge);
   assert.ok(!edges.includes("after-discovery -> discovery-report"), "both does not end after discovery");
 });
 

@@ -240,17 +240,16 @@ test("plan review report: violations per store entry and the reconcile hint for 
   assert.match(prompts["plan-report"][0], /olko-adr-store-reconcile/);
 });
 
-test("implementation report: the store line names the topics decided for this Task only and suggests reconcile; without them it says so", async () => {
+test("implementation report: an overlapping ADR topic decided for this Task points the report at the store needing olko-adr-store-reconcile; a clean journal never names the project store", async () => {
   const { loadedWorkflows } = await import("../src/engine.ts");
   const report = loadedWorkflows().get("olko-implementation")!.nodes.find((n: any) => n.id === "report") as any;
   assert.ok(report?.prompt, "the implementation workflow has a report step with a prompt");
   const render = (state: Record<string, unknown>) => report.prompt({ goal: "g", input: {}, state, agent: { id: "report" }, answer: "", answers: {}, steps: 0 }) as string;
-  const decided = render({ "store-context": { "store-context": { noStore: false, digest: [], blocked: [BLOCKED] } }, "ask-store": { answer: "logging.format=ADR-0002" } });
-  assert.match(decided, /Project store: overlapping ADR topics were decided for this Task only \(logging\.format=ADR-0002\): logging\.format \(ADR-0001 ADR-0002 \);/);
-  assert.match(decided, /olko-adr-store-reconcile for this project/);
+  const decided = render({ "store-context": { "store-context": { noStore: false, digest: [], blocked: [BLOCKED] } } });
+  assert.match(decided, /name the project store needing the factory workflow olko-adr-store-reconcile as a gap bullet in section 2/);
   const clean = render({ "store-context": { "store-context": { noStore: false, digest: DIGEST, blocked: [] } } });
-  assert.match(clean, /Project store: no overlapping ADR topics\./);
   assert.doesNotMatch(clean, /olko-adr-store-reconcile/);
+  assert.doesNotMatch(clean, /project store/i);
 });
 
 for (const [workflow, prefix, context, input] of [

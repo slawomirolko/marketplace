@@ -9,6 +9,8 @@ import { FENCE, applied, driveWorkflow, questions } from "./helpers/plan-driver.
 const { loadedWorkflows } = await import("../src/engine.ts");
 const { loadWorkflowDir } = await import("../src/workflow-yaml.ts");
 
+const TASK_IDS = `${FENCE}json\n${JSON.stringify({ pass: true, blocker: null })}\n${FENCE}`;
+
 function commonReply(step: string): string | undefined {
   if (step === "stack") return "stack | none";
   if (step === "consistency") return "consistency | pass | 0 | none";
@@ -112,6 +114,7 @@ test("a blocker batch is recorded in tracker.md by one step after every blocker 
     if (step === "e2e-validate") return "validation | pass | /repo/plans/features/F-1/e2e/T-1.acceptance.json | none";
     if (step === "e2e-fold") return "e2e | T-1 | pass";
     if (step === "cleanup") return "cleaned";
+    if (step === "task-ids") return TASK_IDS;
     if (step === "readiness") return (batch = visit === 1 ? questions("Blocker GAP-1", 2) : questions("none", 0));
     if (step === "readiness-review") return batch;
     if (step === "blocker-record") return "recorded | batch";
