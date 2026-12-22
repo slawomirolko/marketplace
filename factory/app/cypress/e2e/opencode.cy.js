@@ -24,9 +24,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
     cy.get('[data-testid="optimize-project"]').should("be.visible");
     cy.get('[class*="optimize-total"]', { timeout: 20000 }).should("be.visible").and("contain", "tokens").and("contain", "estimated");
     cy.get('aside [role="alert"]').should("not.exist");
-    cy.get("aside").should(($aside) => {
-      expect($aside.text()).not.to.match(/\b400\b/);
-    });
+    cy.get("aside .error").should("not.exist");
     cy.get(".optimize-blocks tbody tr").should("have.length.greaterThan", 0);
     cy.get(".optimize-blocks tbody tr").should(($rows) => {
       const files = [...$rows].map((row) => row.querySelectorAll("td code")[1]?.textContent ?? "");
