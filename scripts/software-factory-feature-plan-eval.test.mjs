@@ -209,3 +209,22 @@ test("the walkthrough stays the plan mockup and the proof stays the evidence", (
     assert.match(text, /Proof/, `${label} keeps the Proof label`);
   }
 });
+
+test("the proof screenshot shows the working screen and never an error state", () => {
+  for (const surface of PR_BODY_SURFACES) {
+    const label = `the section that writes the pull request body in ${path.relative(root, surface.file)}`;
+
+    expects(prBodySection(surface), [/working screen/i, /error/i, /not proof/i], label);
+  }
+});
+
+test("the delivery runs the browser E2E before it publishes the proof", () => {
+  for (const surface of PR_BODY_SURFACES) {
+    const file = path.relative(root, surface.file);
+    const text = prBodySection(surface);
+
+    assert.match(text, /test:e2e/, `${file} names the test:e2e command that produces the proof`);
+    assert.match(text, /FACTORY_E2E_PROJECT/, `${file} seeds the browser E2E with FACTORY_E2E_PROJECT`);
+    assert.match(text, /fresh/i, `${file} takes the proof from a run made now, never from an earlier e2e/out`);
+  }
+});

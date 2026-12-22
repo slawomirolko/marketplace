@@ -21507,21 +21507,33 @@ function skillFiles(projectDir) {
 		return fs.existsSync(file) ? [file] : [];
 	});
 }
-function skillDescription(file) {
-	const match = fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/);
-	if (!match?.[1]) return "";
-	const front = (0, import_dist.parse)(match[1]);
-	return typeof front?.description === "string" ? front.description.trim() : "";
-}
-/** Reads the frontmatter without failing on a project agent with a broken header. */
-function frontmatter$1(file) {
-	const match = fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/);
-	if (!match?.[1]) return {};
-	try {
-		return (0, import_dist.parse)(match[1]) ?? {};
-	} catch {
-		return {};
+var headerOf = (file) => fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/)?.[1];
+/** A line-based read of the top-level description for a header the YAML parser rejects. */
+var descriptionOf = (header) => {
+	const lines = header.split("\n");
+	const start = lines.findIndex((line) => /^description\s*:/.test(line));
+	if (start < 0) return "";
+	const value = [lines[start].replace(/^description\s*:/, "")];
+	for (const line of lines.slice(start + 1)) {
+		if (!/^\s/.test(line)) break;
+		value.push(line);
 	}
+	return value.join(" ").replace(/\s+/g, " ").trim();
+};
+/** Reads the frontmatter without failing on a malformed header: only the parsed keys, or the description. */
+function frontmatter$1(file) {
+	const header = headerOf(file);
+	if (!header) return {};
+	try {
+		return (0, import_dist.parse)(header) ?? {};
+	} catch {
+		const description = descriptionOf(header);
+		return description ? { description } : {};
+	}
+}
+function skillDescription(file) {
+	const description = frontmatter$1(file).description;
+	return typeof description === "string" ? description.trim() : "";
 }
 /** The workflow agents an installed project loads for the selected workflow. */
 function workflowAgents(workflowsDir, workflow) {

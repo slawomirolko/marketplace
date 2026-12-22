@@ -172,6 +172,73 @@ describe("OpenCode optimize", () => {
     expect(within(panel).getByText(/olko-marketplace-upstream/)).toBeInTheDocument();
   });
 
+  test("the block table header is Block, Chars, Tokens and Owner in that order", async () => {
+    serveInstalled();
+    serveAudit();
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const table = await within(panel).findByRole("table");
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent);
+
+    expect(headers).toEqual(["Block", "Chars", "Tokens", "Owner"]);
+  });
+
+  test("the skill-catalogue row keeps the id and the file path in the same cell beside its token count", async () => {
+    serveInstalled();
+    serveAudit();
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const row = await within(panel).findByRole("row", { name: /skill-catalogue/ });
+    const cells = within(row).getAllByRole("cell");
+
+    expect(cells).toHaveLength(4);
+    expect(cells[0]).toHaveTextContent("skill-catalogue");
+    expect(cells[0]).toHaveTextContent(".agents/skills/olko-agent-browser/SKILL.md");
+    expect(within(row).getByText("300")).toBeInTheDocument();
+  });
+
+  test("the block table has no File column header", async () => {
+    serveInstalled();
+    serveAudit();
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const table = await within(panel).findByRole("table");
+
+    expect(within(table).getByRole("columnheader", { name: "Block" })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "File" })).not.toBeInTheDocument();
+  });
+
+  test("the run action sits above the measured table so it is visible with the total", async () => {
+    serveInstalled();
+    serveAudit();
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const button = await within(panel).findByRole("button", { name: "Run optimization" });
+    const actions = panel.querySelector<HTMLElement>(".optimize-actions");
+    const table = within(panel).getByRole("table");
+
+    expect(actions, "the run action has no .optimize-actions container").not.toBeNull();
+    expect(actions).toContainElement(button);
+    expect(panel).toContainElement(table);
+    expect(actions!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING, "the run action must come before the block table in document order").toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   test("a failed audit keeps the tab open with the message", async () => {
     serveInstalled();
     server.use(http.get(API.opencodeAudit, () => HttpResponse.json({ error: "the project has no opencode.json" }, { status: 500 })));

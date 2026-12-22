@@ -256,7 +256,14 @@ table.measurements caption { padding: 8px 0 4px; color: var(--muted); font-weigh
 .optimize select { font: inherit; padding: 4px 6px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
 .optimize-total { margin: 0; }
 .optimize .error { padding: 0; }
-.optimize-blocks td:nth-child(2) { white-space: normal; word-break: break-all; }
+.optimize .table-wrap { max-height: 34vh; overflow: auto; }
+.optimize-blocks { table-layout: fixed; }
+.optimize-blocks th:nth-child(1) { width: 42%; }
+.optimize-blocks th:nth-child(2) { width: 16%; }
+.optimize-blocks th:nth-child(3) { width: 16%; }
+.optimize-blocks th:nth-child(4) { width: 26%; }
+.optimize-blocks th, .optimize-blocks td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.optimize-blocks .block-file { display: block; color: var(--muted); font-size: 11px; word-break: break-all; }
 .optimize-findings { list-style: none; margin: 0; padding: 0; }
 .optimize-findings li { border-top: 1px solid var(--line); padding: 6px 0; }
 .optimize-findings p { margin: 3px 0; }

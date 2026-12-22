@@ -86,22 +86,36 @@ function skillFiles(projectDir: string): string[] {
   });
 }
 
-function skillDescription(file: string): string {
-  const match = fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/);
-  if (!match?.[1]) return "";
-  const front = parseYaml(match[1]) as { description?: unknown } | null;
-  return typeof front?.description === "string" ? front.description.trim() : "";
+const headerOf = (file: string): string | undefined => fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/)?.[1];
+
+/** A line-based read of the top-level description for a header the YAML parser rejects. */
+const descriptionOf = (header: string): string => {
+  const lines = header.split("\n");
+  const start = lines.findIndex((line) => /^description\s*:/.test(line));
+  if (start < 0) return "";
+  const value = [lines[start]!.replace(/^description\s*:/, "")];
+  for (const line of lines.slice(start + 1)) {
+    if (!/^\s/.test(line)) break;
+    value.push(line);
+  }
+  return value.join(" ").replace(/\s+/g, " ").trim();
+};
+
+/** Reads the frontmatter without failing on a malformed header: only the parsed keys, or the description. */
+function frontmatter(file: string): Record<string, unknown> {
+  const header = headerOf(file);
+  if (!header) return {};
+  try {
+    return (parseYaml(header) as Record<string, unknown> | null) ?? {};
+  } catch {
+    const description = descriptionOf(header);
+    return description ? { description } : {};
+  }
 }
 
-/** Reads the frontmatter without failing on a project agent with a broken header. */
-function frontmatter(file: string): Record<string, unknown> {
-  const match = fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/);
-  if (!match?.[1]) return {};
-  try {
-    return (parseYaml(match[1]) as Record<string, unknown> | null) ?? {};
-  } catch {
-    return {};
-  }
+function skillDescription(file: string): string {
+  const description = frontmatter(file).description;
+  return typeof description === "string" ? description.trim() : "";
 }
 
 /** The workflow agents an installed project loads for the selected workflow. */

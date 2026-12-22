@@ -256,3 +256,37 @@ test("the CLI prints the audit and the comparison as JSON", () => {
   assert.equal(compareRun.status, 0, compareRun.stderr);
   assert.deepEqual(JSON.parse(compareRun.stdout), { beforeTokens: 1000, afterTokens: 750, savedTokens: 250, savedPercent: 25, improved: true });
 });
+
+test("a skill whose description holds a colon still counts and never fails the audit", async () => {
+  const { auditOpenCode, charToTokens } = await loadAudit();
+  const root = tempDir("factory-opencode-audit-colon-");
+  const marketplace = path.join(root, "marketplace");
+  const projectDir = path.join(root, "project");
+  const workflowsDir = path.join(root, "workflows");
+  const name = "olko-colon-skill";
+  const description = "Send one local change upstream. Triggers: 'upstream this skill change', 'olko-marketplace-upstream'.";
+  const skillText = ["---", `name: ${name}`, `description: ${description}`, "---", "", "# Colon skill", "", "body", ""].join("\n");
+
+  const source = writeFile(marketplace, path.join("skills", "marketplace", name, "SKILL.md"), skillText);
+  writeFile(marketplace, "registry.json", `${JSON.stringify({ skills: [{ name, category: "marketplace", files: ["SKILL.md"] }] }, null, 2)}\n`);
+  const installed = writeFile(projectDir, path.join(".agents", "skills", name, "SKILL.md"), fs.readFileSync(source, "utf8"));
+  const localAgent = writeFile(projectDir, path.join(".opencode", "agents", "local-helper.md"), LOCAL_AGENT_TEXT);
+  writeFile(projectDir, "AGENTS.md", "# Project rules\n");
+  writeFile(workflowsDir, `${WORKFLOW_NAME}.yaml`, WORKFLOW_TEXT);
+
+  const result: { audit?: Audit } = {};
+  assert.doesNotThrow(() => {
+    result.audit = auditOpenCode({ projectDir, workflow: WORKFLOW_NAME, workflowsDir });
+  }, "a description with a colon never fails the audit");
+  assert.ok(result.audit, "the audit returned a result");
+  const audit = result.audit;
+
+  const block = blockFor(audit, installed);
+  assert.equal(block.chars, skillText.length, "the colon skill is measured as a block");
+  assert.equal(block.owner, "marketplace");
+
+  const catalogue = audit.findings.find((finding) => finding.file === localAgent);
+  assert.ok(catalogue, "the unlocked catalogue finding exists");
+  assert.equal(catalogue.estTokens, charToTokens(description.length), "the catalogue counts the colon skill description");
+  assert.equal(audit.findings.some((finding) => /parse|frontmatter|yaml/i.test(`${finding.rule} ${finding.detail}`)), false, "no finding reports a parse failure");
+});

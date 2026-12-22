@@ -126,48 +126,6 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
           <p className="optimize-total">
             <strong>{formatCount(audit.total)} tokens</strong> <span className="muted">estimated</span>
           </p>
-          <div className="table-wrap">
-            <table className="optimize-blocks">
-              <thead>
-                <tr>
-                  <th>Block</th>
-                  <th>File</th>
-                  <th>Chars</th>
-                  <th>Tokens</th>
-                  <th>Owner</th>
-                </tr>
-              </thead>
-              <tbody>
-                {audit.blocks.map((block) => (
-                  <tr key={block.id}>
-                    <td>
-                      <code>{block.id}</code>
-                    </td>
-                    <td>
-                      <code>{block.file}</code>
-                    </td>
-                    <td>{formatCount(block.chars)}</td>
-                    <td>{formatCount(block.tokens)}</td>
-                    <td className="muted">{block.owner}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {audit.findings.length > 0 && (
-            <ul className="optimize-findings">
-              {audit.findings.map((finding, index) => (
-                <li key={`${finding.rule}:${finding.file}:${index}`}>
-                  <span className="finding-head">
-                    <code>{finding.rule}</code> <span className="finding-severity">{finding.severity}</span> <code>{finding.file}</code>
-                  </span>
-                  <p>{finding.detail}</p>
-                  <span className="muted">-{formatCount(finding.estTokens)} tokens</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="muted">unmeasured: {audit.unmeasured.join(", ") || "none"}</p>
           <div className="optimize-actions">
             <button type="button" disabled={starting} onClick={() => void start()}>
               {starting ? "Starting…" : "Run optimization"}
@@ -193,6 +151,45 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
               Run {awaitingRunId} did not finish; reopen this tab to measure again.
             </p>
           )}
+          <div className="table-wrap">
+            <table className="optimize-blocks">
+              <thead>
+                <tr>
+                  <th>Block</th>
+                  <th>Chars</th>
+                  <th>Tokens</th>
+                  <th>Owner</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.blocks.map((block) => (
+                  <tr key={block.id}>
+                    <td>
+                      <code>{block.id}</code>
+                      <code className="block-file">{block.file}</code>
+                    </td>
+                    <td>{formatCount(block.chars)}</td>
+                    <td>{formatCount(block.tokens)}</td>
+                    <td className="muted">{block.owner}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {audit.findings.length > 0 && (
+            <ul className="optimize-findings">
+              {audit.findings.map((finding, index) => (
+                <li key={`${finding.rule}:${finding.file}:${index}`}>
+                  <span className="finding-head">
+                    <code>{finding.rule}</code> <span className="finding-severity">{finding.severity}</span> <code>{finding.file}</code>
+                  </span>
+                  <p>{finding.detail}</p>
+                  <span className="muted">-{formatCount(finding.estTokens)} tokens</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted">unmeasured: {audit.unmeasured.join(", ") || "none"}</p>
           {audit.comparison && (
             <div className="optimize-comparison">
               <p>
