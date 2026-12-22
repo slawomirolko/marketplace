@@ -16,39 +16,37 @@ const E2E_DIR = import.meta.dirname;
 const OUT_DIR = path.join(E2E_DIR, "out");
 const BRANCH = "e2e-screenshots";
 
-function fail(message) {
+const fail = (message) => {
   console.error(message);
   process.exit(1);
-}
+};
 
-function run(command, args, options = {}) {
+const run = (command, args, options = {}) => {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...options });
   if (result.error) {
     return { ok: false, code: -1, stdout: result.stdout ?? "", stderr: `${command}: ${result.error.message}` };
   }
   return { ok: result.status === 0, code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
-}
+};
 
-function outputOf(result) {
-  return `${result.stderr}${result.stdout}`.trim();
-}
+const outputOf = (result) => `${result.stderr}${result.stdout}`.trim();
 
-function parsePr(value) {
+const parsePr = (value) => {
   if (typeof value !== "string" || !/^\d+$/.test(value) || Number(value) <= 0) {
     fail("usage: e2e:publish --pr <number>   (the pull request that receives the screenshot comment)");
   }
   return value;
-}
+};
 
-function repoRoot() {
+const repoRoot = () => {
   const result = run("git", ["rev-parse", "--show-toplevel"], { cwd: E2E_DIR });
   if (!result.ok) {
     fail(`not inside a git checkout: ${outputOf(result)}`);
   }
   return result.stdout.trim();
-}
+};
 
-function repoSlug(root) {
+const repoSlug = (root) => {
   const remote = run("git", ["remote", "get-url", "origin"], { cwd: root });
   if (remote.ok) {
     const match = /github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(remote.stdout.trim());
@@ -61,18 +59,18 @@ function repoSlug(root) {
     return viewed.stdout.trim();
   }
   fail(`cannot determine the GitHub repository from origin: ${outputOf(remote) || "no origin remote"}`);
-}
+};
 
-function readSummary() {
+const readSummary = () => {
   try {
     const value = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "summary.json"), "utf8"));
     return value && typeof value === "object" ? value : null;
   } catch {
     return null;
   }
-}
+};
 
-function summaryLines(summary) {
+const summaryLines = (summary) => {
   if (!summary) {
     return ["The browser E2E ran; `e2e/out/summary.json` is missing, so the assertion count is unknown."];
   }
@@ -94,9 +92,9 @@ function summaryLines(summary) {
   }
   lines.push("Screenshots are stored on the `e2e-screenshots` branch; each link below points to the raw file.");
   return lines;
-}
+};
 
-function publishTree(root, files) {
+const publishTree = (root, files) => {
   const blobs = files.map((name) => {
     const hashed = run("git", ["hash-object", "-w", "--no-filters", "--", path.join(OUT_DIR, name)], { cwd: root });
     if (!hashed.ok) {
@@ -145,16 +143,16 @@ function publishTree(root, files) {
     fail(`git push of ${BRANCH} failed: ${outputOf(pushed)}`);
   }
   return sha;
-}
+};
 
-function commentBody(slug, files, summary) {
+const commentBody = (slug, files, summary) => {
   const rawBase = `https://raw.githubusercontent.com/${slug}/${BRANCH}`;
   const lines = ["## Browser E2E screenshots", "", ...summaryLines(summary), ""];
   for (const file of files) {
     lines.push(`![${file}](${rawBase}/${file})`, "");
   }
   return `${lines.join("\n").trimEnd()}\n`;
-}
+};
 
 const args = process.argv.slice(2);
 const prIndex = args.indexOf("--pr");

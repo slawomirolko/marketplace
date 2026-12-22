@@ -5,6 +5,7 @@
 Apply these defaults unless config, adapter, or project docs override them.
 
 ### Layout
+- Every React component declares an exported `<Name>Props` interface for its props; never an inline prop type.
 - Keep application code under `src/`, split into `components/`, `pages/`, `hooks/`, `api/`, `types/`, and a shared `lib/` (or `utils/`) directory.
 - Each component lives in its own directory: `ComponentName/ComponentName.tsx`, `ComponentName.module.css`, `ComponentName.test.tsx`, `index.ts` re-exporting the public surface.
 - `pages/` holds route-level components only; a page composes components, it does not define reusable UI.
@@ -92,6 +93,7 @@ For every changed file:
 
 ### Step 4 - Inspect architecture
 Check documented rules plus marketplace defaults when docs do not override them. Common rule types to look for:
+- a component without an exported `<Name>Props` interface, or props typed inline where an exported interface belongs
 - import direction between `pages` → `components`/`hooks`/`api` (never the reverse)
 - direct `fetch`/API calls in components or pages instead of a query hook
 - server state duplicated in local `useState`/`useEffect`

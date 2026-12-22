@@ -33,7 +33,7 @@ nodes:
     maxVisits: 60
     with: { over: chunk-plan.chunk-plan.chunks }
   - id: chunk-write
-    description: "Step 6: the chosen implementer changes only its own files for this chunk, keeps behavior outside the approved scope, runs its verification commands and reports `Blocked:`, `Test dispute:` or `Edge cases:` when they apply; it never writes tests, commits, pushes or changes an agent or skill file."
+    description: "Step 6: the chosen implementer changes only its own files for this chunk, keeps behavior outside the approved scope, runs its verification commands and reports `Blocked:`, `Test dispute:` or `Edge cases:` when they apply; it declares an exported `<Name>Props` interface for every component, writes no comment above a function or inside a component, uses `const` arrow functions, and never writes tests, commits, pushes or changes an agent or skill file."
     kind: llm
     role: implementer
     agentsFrom: state.chunk-next.item.agents
@@ -49,7 +49,7 @@ nodes:
       Relevant plan excerpt: {{state.chunk-next.item.brief}}
       Verification commands: {{#state.chunk-next.item.commands}}{{.}}; {{/state.chunk-next.item.commands}}
       The failing tests already exist and are read-only input: {{#state.test-check.test-check.tests}}{{.}}; {{/state.test-check.test-check.tests}}
-      Rules: no explanatory or inline comments; no acceptance-criterion, plan or PR ids in code; do not write new tests or change the given tests; no CI/CD workflow files; never choose a new dependency or convention alone; preserve behavior outside the approved scope and report edge cases in words instead of writing extra tests.
+      Rules: every React component declares an exported `<Name>Props` interface for its props, never an inline prop type; no comment above a function or inside a component; `const` arrow functions, never a `function` declaration; no explanatory or inline comments; no acceptance-criterion, plan or PR ids in code; do not write new tests or change the given tests; no CI/CD workflow files; never choose a new dependency or convention alone; preserve behavior outside the approved scope and report edge cases in words instead of writing extra tests.
       {{#state.chunk-check.chunk-check.violations.length}}
       Fix these rule violations first:
       {{/state.chunk-check.chunk-check.violations.length}}
@@ -62,7 +62,7 @@ nodes:
       Report the changed files with `git status --porcelain` and `git diff`, and the result of your verification commands. Use `Blocked:` with 2-3 options when you need a new dependency, convention or unresolved behavior, `Test dispute:` when a test looks wrong, and `Edge cases:` for behavior you found but did not implement.
       End with one line: `chunk | <done|blocked|dispute|edge-cases> | <one-line summary>`
   - id: chunk-check
-    description: "Step 6: the feature agent checks the chunk result against the delegation rules on the reported diff, records it in the plan, and routes it: fix the same chunk, ask the user about a blocked chunk, send a test dispute to the author, or take the next chunk; after three tries on one chunk it stops."
+    description: "Step 6: the feature agent checks the chunk result against the delegation rules on the reported diff — including the exported `<Name>Props` interface, the comment-free functions and components, and the `const` arrow functions — records it in the plan, and routes it: fix the same chunk, ask the user about a blocked chunk, send a test dispute to the author, or take the next chunk; after three tries on one chunk it stops."
     kind: llm
     role: orchestrator
     agent: olko-software-factory-feature
@@ -75,7 +75,7 @@ nodes:
       {{#each.state.chunk-write}}
       {{key}}: {{value.verdict}} | {{value.detail}}
       {{/each.state.chunk-write}}
-      Check the reported diff in {{state.worktree.worktree.path}} against the rules: no test from the tests-first step changed, no commit and no push, no agent or skill file changed, no CI/CD workflow file touched without explicit permission, no unrelated file staged, no comments or plan ids in code.
+      Check the reported diff in {{state.worktree.worktree.path}} against the rules: no test from the tests-first step changed, no commit and no push, no agent or skill file changed, no CI/CD workflow file touched without explicit permission, no unrelated file staged, no comments or plan ids in code, an exported `<Name>Props` interface for every component instead of an inline prop type, no comment above a function or inside a component, and `const` arrow functions instead of `function` declarations.
       Record the chunk result and its files under the implementation section of the plan {{state.write-plan.write-plan.planFile}}.
       Verdicts: `fix` when a rule is broken (the same chunk runs again), `stop` when it is still broken after three tries on this chunk, `blocked` when the implementer returned `Blocked:`, `dispute` when it returned `Test dispute:`, `done` otherwise.
       End with one ```json block: {"verdict": "<done|fix|stop|blocked|dispute>", "violations": ["<broken rule with the file it is in>"], "report": "<one line for the plan>"}

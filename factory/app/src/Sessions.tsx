@@ -10,24 +10,17 @@ import { useRunStream } from "./sessions/useRunStream.ts";
 import type { SessionAttachment, SessionCandidate, SessionDiagnoseRun, SessionMeasurementsView, SessionTool, SessionsView } from "./types.ts";
 
 export interface SessionsProps {
-  /** How often the view polls the diagnostic run when the stream is unavailable; tests pass a short interval. */
   refreshMs?: number;
 }
 
-function sessionsPath(tool: SessionTool): string {
-  return `/sessions?tool=${encodeURIComponent(tool)}`;
-}
+const sessionsPath = (tool: SessionTool): string => `/sessions?tool=${encodeURIComponent(tool)}`;
 
-function measurementsPath({ tool, sessionId }: SessionAttachment): string {
+const measurementsPath = ({ tool, sessionId }: SessionAttachment): string => {
   const query = new URLSearchParams({ tool, session: sessionId });
   return `/sessions/measurements?${query.toString()}`;
-}
+};
 
-/**
- * The sessions view: pick Codex or OpenCode, attach one detected session read-only, see its measurements with their
- * provenance, and start the diagnostic run. The Factory progress is shown apart from the session activity.
- */
-export function Sessions({ refreshMs = LIVE_REFRESH_MS }: SessionsProps) {
+export const Sessions = ({ refreshMs = LIVE_REFRESH_MS }: SessionsProps) => {
   const [tool, setTool] = useState<SessionTool>("opencode");
   const [view, setView] = useState<SessionsView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +32,7 @@ export function Sessions({ refreshMs = LIVE_REFRESH_MS }: SessionsProps) {
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnose, setDiagnose] = useState<SessionDiagnoseRun | null>(null);
   const [diagnoseNote, setDiagnoseNote] = useState<string | null>(null);
-  /** Bumped when the tool changes or a newer attach starts: an answer to an older attach is dropped. */
   const attachRequest = useRef(0);
-  /** Bumped when the tool or the attachment changes, an attach starts or a newer diagnosis starts: an older answer is dropped. */
   const diagnoseRequest = useRef(0);
 
   useEffect(() => {
@@ -102,7 +93,6 @@ export function Sessions({ refreshMs = LIVE_REFRESH_MS }: SessionsProps) {
 
   const attach = (candidate: SessionCandidate) => {
     const request = (attachRequest.current += 1);
-    // A diagnosis of the previous session is not this attachment's run: its answer is dropped and its state reset.
     diagnoseRequest.current += 1;
     setAttaching(sessionKey(candidate.tool, candidate.sessionId));
     setActionNote(null);
@@ -213,4 +203,4 @@ export function Sessions({ refreshMs = LIVE_REFRESH_MS }: SessionsProps) {
       {runId && <FactoryProgress runId={runId} status={runStatus} step={step} fallback={fallback} />}
     </div>
   );
-}
+};

@@ -8,7 +8,7 @@
     "build": "vite build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "node e2e/sessions.e2e.mjs",
+    "test:e2e": "node e2e/run.mjs",
     "e2e:publish": "node e2e/publish-shots.mjs"
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "@vitest/coverage-v8": "4.1.11",
+    "cypress": "16.6.0",
     "jsdom": "26.1.0",
     "msw": "2.11.1",
     "vite": "8.3.6",

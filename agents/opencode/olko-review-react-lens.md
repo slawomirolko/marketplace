@@ -38,6 +38,12 @@ from the caller only with stronger evidence; scan Prioritize patterns first.
 A mapper translates fields only: flag business logic, time/`DateTime.Now`,
 service/resolver calls, math, defaults, or branching inside any mapper.
 
+Convention checks that are findings, not nits:
+- `olko-react-architecture.props-interface` (`risk`) — a component without an exported `<Name>Props` interface, or props typed inline instead of the exported interface.
+- `olko-react-style.no-comments` (`risk`) — any comment above a function or inside a component; the name, the signature and the tests carry the meaning. A comment that survives only to explain what a function does is the same finding, with "rename it" as the fix.
+- `olko-react-style.arrow-functions` (`risk`) — a `function` declaration where a `const` arrow function belongs.
+- `olko-react-style.visual-evidence` (`risk`) — a visual change (rendered markup, styles, layout, measured values) without Cypress browser E2E evidence: a Cypress spec under `factory/app/cypress/` that fails without the change, the `pnpm --dir app test:e2e` run, and screenshots. A unit test, a snapshot or a hand-rolled browser script is not Cypress evidence.
+
 Output one line per finding, nothing else:
 `path:line | rule-id | sev | problem | fix`
 - `rule-id`: the skill rule id, or `repo.<file>` for an `AGENTS.md`/`CLAUDE.md` rule.

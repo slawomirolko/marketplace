@@ -10,7 +10,7 @@ limits:
   maxCycleIterations: 4
 nodes:
   - id: test-split
-    description: "Step 5: the feature agent reads the approved plan and splits the tests by area into disjoint chunks, each with its author (the react test author for factory/app/**, the TypeScript implementer in tests-first mode for backend, workflow, schema and script tests), its criteria and its target paths; criteria that cannot be tested without guessing stay out of the chunks and are reported."
+    description: "Step 5: the feature agent reads the approved plan and splits the tests by area into disjoint chunks, each with its author (the react test author for factory/app/**, the TypeScript implementer in tests-first mode for backend, workflow, schema and script tests), its criteria and its target paths; every chunk also carries the convention evaluation test (exported `<Name>Props` interface, no comment above a function or inside a component, no `function` declaration) and, for a visual change, a Cypress spec; criteria that cannot be tested without guessing stay out of the chunks and are reported."
     kind: llm
     role: orchestrator
     agent: olko-software-factory-feature
@@ -24,6 +24,7 @@ nodes:
       Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
       Each chunk owns exclusive test paths and carries only its own criteria; never give a chunk the whole plan. Choose the author of each chunk from your permission.task allowlist: `factory/app/**` viewer tests go to olko-test-first-author with stack react, Node/TypeScript backend, workflow, schema and root script tests to olko-software-factory-typescript-implementer in `tests-first` mode.
       A criterion that cannot be tested without guessing is never assigned: it goes to `untestable`, because it returns to the plan approval gate as an open decision.
+      Require an evaluation test that fails when a component lacks its exported `<Name>Props` interface, when a comment sits above a function or inside a component, or when a `function` declaration is used where a `const` arrow function belongs; put it in the chunk that owns the changed source. A visual change also adds a Cypress spec under `factory/app/cypress/` that asserts the changed UI.
       End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "<what behavior this test proves>", "criteria": ["<acceptance criterion>"], "paths": ["<test path>"], "agents": [{"id": "<stack>", "agentName": "<the author of this chunk>"}]}], "untestable": ["<acceptance criterion that needs a decision>"]}
   - id: test-next
     description: "Takes the next test chunk; when every chunk is written the tests-first step is done."
@@ -32,7 +33,7 @@ nodes:
     maxVisits: 60
     with: { over: test-split.test-split.chunks }
   - id: test-author
-    description: "Step 5: the chosen author writes the failing tests of this chunk, runs them, and reports criterion -> test name -> failing reason; a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior."
+    description: "Step 5: the chosen author writes the failing tests of this chunk, runs them, and reports criterion -> test name -> failing reason; a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, and the chunk's convention evaluation test is proven to fail on a component without its exported `<Name>Props` interface, on a function comment and on a `function` declaration, with a Cypress spec for a visual change."
     kind: llm
     role: author
     agentsFrom: state.test-next.item.agents
@@ -45,7 +46,7 @@ nodes:
       Criteria this chunk proves: {{#state.test-next.item.criteria}}{{.}}; {{/state.test-next.item.criteria}}
       Test paths you own: {{#state.test-next.item.paths}}{{.}} {{/state.test-next.item.paths}}
       Approved plan excerpt: {{state.write-plan.write-plan.planFile}} (read only the sections you need)
-      Write one failing test per criterion where practical, run each test, and report `criterion -> test name -> failing reason`. A test that fails for a compile error, a bad import or a broken fixture is not a failing test: fix it until it fails for the missing behavior. Never write production code, never weaken a test, never commit or push, and change no agent or skill file.
+      Write one failing test per criterion where practical, run each test, and report `criterion -> test name -> failing reason`. A test that fails for a compile error, a bad import or a broken fixture is not a failing test: fix it until it fails for the missing behavior. The convention evaluation test is a guard: it fails when a component lacks its exported `<Name>Props` interface, when a comment sits above a function or inside a component, or when a `function` declaration is used; prove it fails on that violation, then restore the source. A visual change also adds a Cypress spec under `factory/app/cypress/` that asserts the changed UI. Never write production code, never weaken a test, never commit or push, and change no agent or skill file.
       {{#state.test-check.test-check.disputes.length}}
       The feature agent disputed these tests; resolve them against the acceptance criterion, keeping the test correct:
       {{/state.test-check.test-check.disputes.length}}
