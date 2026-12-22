@@ -9379,7 +9379,8 @@ function createFactoryTools(factory, publicUrl, options = {}) {
 					base: string().regex(/^[\w./-]+$/).optional(),
 					taskId: string().regex(/^[\w.-]+$/).optional(),
 					adopt: boolean().optional(),
-					workflowsDir: string().min(1).optional()
+					workflowsDir: string().min(1).optional(),
+					workflow: string().regex(/^[a-z][a-z0-9-]*$/).optional()
 				}).strict().optional(),
 				projectId: string().regex(/^[a-z0-9][a-z0-9-]*$/).optional(),
 				idempotencyKey: string().optional()

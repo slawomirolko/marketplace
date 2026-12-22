@@ -42,6 +42,10 @@ const SUPERVISOR: Shape = { status: ["string"], agent: ["string"] };
 const WORKFLOW: Shape = { name: ["string"], version: ["string"], entry: ["string"], nodes: ["array"], edges: ["array"] };
 const WORKFLOW_NODE: Shape = { id: ["string"], kind: ["string"] };
 const AGENT_INFO: Shape = { name: ["string"], kind: ["string"], description: ["string"], file: ["string"], skills: ["array"], scripts: ["array"], missing: ["array"] };
+const OPENCODE_AUDIT: Shape = { blocks: ["array"], findings: ["array"], total: ["number"], unmeasured: ["array"], comparison: ["object", "null"], runId: ["string", "null"], upstream: ["string", "null"] };
+const OPENCODE_BLOCK: Shape = { id: ["string"], file: ["string"], chars: ["number"], tokens: ["number"], owner: ["string"] };
+const OPENCODE_FINDING: Shape = { rule: ["string"], file: ["string"], detail: ["string"], severity: ["string"], estTokens: ["number"] };
+const OPENCODE_COMPARISON: Shape = { beforeTokens: ["number"], afterTokens: ["number"], savedTokens: ["number"], savedPercent: ["number"], improved: ["boolean"] };
 
 function jsonType(value: unknown): JsonType {
   if (value === null) {
@@ -108,6 +112,17 @@ export function assertRunDetail(value: unknown): asserts value is RunDetail {
     }
     for (const [node, cost] of Object.entries(isRecord(report.byNode) ? report.byNode : {})) {
       errors.push(...valuesErrors(isRecord(cost) ? cost.byAgent : null, { ...COST, agentName: ["string", "null"] }, `report.byNode.${node}.byAgent`));
+    }
+  }
+  fail(errors);
+}
+
+export function assertOpenCodeAudit(value: unknown): void {
+  const errors = shapeErrors(value, OPENCODE_AUDIT, "audit");
+  if (isRecord(value)) {
+    errors.push(...eachErrors(value.blocks, OPENCODE_BLOCK, "audit.blocks"), ...eachErrors(value.findings, OPENCODE_FINDING, "audit.findings"));
+    if (isRecord(value.comparison)) {
+      errors.push(...shapeErrors(value.comparison, OPENCODE_COMPARISON, "audit.comparison"));
     }
   }
   fail(errors);

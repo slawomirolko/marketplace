@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { StaleWorkflow, Workflow } from "../types.ts";
+import { optimizerAvailable } from "./OpenCodeOptimize.tsx";
 import type { WorkflowNote } from "./useFactoryData.ts";
 import { WorkflowOptions } from "./WorkflowOptions.tsx";
 import { WorkflowRunForm } from "./WorkflowRunForm.tsx";
@@ -19,9 +20,10 @@ export interface WorkflowControlsProps {
   startedRun: { runId: string; workflow: string } | null;
   onStart: (request: RunRequest) => void;
   onOpenRun: (runId: string) => void;
+  onOptimize: () => void;
 }
 
-export const WorkflowControls = ({ workflows, stale, workflowName, onWorkflowName, projects, checking, checkNote, onCheck, starting, startNote, startedRun, onStart, onOpenRun }: WorkflowControlsProps) => {
+export const WorkflowControls = ({ workflows, stale, workflowName, onWorkflowName, projects, checking, checkNote, onCheck, starting, startNote, startedRun, onStart, onOpenRun, onOptimize }: WorkflowControlsProps) => {
   const [runOpen, setRunOpen] = useState(false);
   const workflow = workflows.find((candidate) => candidate.name === workflowName) ?? null;
   return (
@@ -38,6 +40,11 @@ export const WorkflowControls = ({ workflows, stale, workflowName, onWorkflowNam
       <button type="button" data-testid="run-workflow" aria-expanded={runOpen} aria-controls="run-form" onClick={() => setRunOpen((open) => !open)} title="Start this workflow as a run on the configured CLI backend, with the tier models of this device; the run asks you its own questions.">
         Run…
       </button>
+      {optimizerAvailable(workflows, projects) && (
+        <button type="button" data-testid="optimize-opencode" onClick={onOptimize} title="Measure what OpenCode loads on every request for the selected workflow, and run the optimizer on a project.">
+          Optimize for OpenCode
+        </button>
+      )}
       {checkNote?.workflow === workflowName && (
         <span className="muted" role="status" data-testid="check-note">
           {checkNote.text}

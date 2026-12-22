@@ -4,6 +4,9 @@ export const STATUS_WORKFLOW = "olko-project-status";
 /** The workflow that merges marketplace updates into a project, as the API reports it. */
 export const MERGE_WORKFLOW = "olko-marketplace-merge";
 
+/** The workflow that measures and shrinks the OpenCode prefix of a project, as the API reports it. */
+export const OPTIMIZER_WORKFLOW = "olko-opencode-cache-optimizer";
+
 /** The viewer API routes the tests serve with MSW. */
 export const API = {
   workflows: "/api/workflows",
@@ -12,6 +15,7 @@ export const API = {
   agents: "/api/agents",
   config: "/api/config",
   projects: "/api/projects",
+  opencodeAudit: "/api/opencode-audit",
   models: "/api/models",
   projectStatus: "/api/projects/:id/status",
   stale: "/api/stale",

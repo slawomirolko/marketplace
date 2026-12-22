@@ -158,6 +158,7 @@ const Viewer = ({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) => {
             startedRun={startedRun}
             onStart={(request) => void startWorkflow(request)}
             onOpenRun={openRun}
+            onOptimize={() => setTab("opencode")}
           />
         );
       case "runs":
@@ -186,7 +187,7 @@ const Viewer = ({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) => {
             <div className="canvas">
               <FlowCanvas built={built} mode={mode} runId={runId} runError={runError} nodes={nodes} edges={graph.edges} bounds={graph.bounds} supervisor={shown?.report.supervisor} onNodesChange={onNodesChange} onSelect={setSelected} onlyAgents={onlyAgents} onOnlyAgents={changeOnlyAgents} />
             </div>
-            <DetailsPanel tab={tab} onTab={setTab} selected={selected} teamNodes={teamNodes} onSelectKey={selectKey} />
+            <DetailsPanel tab={tab} mode={mode} onTab={setTab} selected={selected} teamNodes={teamNodes} onSelectKey={selectKey} workflows={workflows} workflow={workflowName} projects={projectIds} liveRefreshMs={liveRefreshMs} />
           </main>
         )}
       </div>

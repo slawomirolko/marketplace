@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { loadWorkflowSpecs } from "./workflow-yaml.ts";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { Factory, loadedWorkflows } from "./engine.ts";
+import { Factory, loadedWorkflows, workflowsDir } from "./engine.ts";
 import { errorMessage } from "./errors.ts";
 import { runReport, subgraphCosts } from "./run-report.ts";
 import type { SubgraphCost } from "./run-report.ts";
@@ -30,6 +30,8 @@ import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunEvent, 
 import { TIERS, parseTierModelsEnv, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
 import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
+import { auditOpenCode } from "./opencode-audit.ts";
+import type { Audit, Comparison } from "./opencode-audit.ts";
 
 const RUN_ID = /^r-[a-f0-9]{8}$/;
 
@@ -38,6 +40,9 @@ export const SYNC_WORKFLOW = "olko-workflow-sync";
 
 /** The workflow the session view starts for one attached session: it reports that session's measurements without a model call. */
 export const SESSION_DIAGNOSE_WORKFLOW = "session-diagnose";
+
+/** The workflow the Workflows (config) view starts from its OpenCode tab. */
+export const OPTIMIZER_WORKFLOW = "olko-opencode-cache-optimizer";
 
 /** A run the viewer started: its id, its status, and whether it returned the run already in progress. */
 export interface StartedRun {
@@ -186,6 +191,13 @@ export interface RunDetail {
   questions: AskedQuestion[];
 }
 
+/** The live audit of one project for one workflow, plus the newest finished optimizer run of that project. */
+export interface OpenCodeAuditView extends Audit {
+  comparison: Comparison | null;
+  runId: string | null;
+  upstream: string | null;
+}
+
 export interface DataApi {
   dataDir: string;
   ensureDemo(): Promise<boolean>;
@@ -214,6 +226,8 @@ export interface DataApi {
   attachSession(tool: SessionTool, sessionId: string): Promise<{ attachment: Attachment }>;
   /** Starts the diagnostic workflow for one session, reusing only a live run of that same session. */
   diagnoseSession(tool: SessionTool, sessionId: string): Promise<StartedRun>;
+  /** The live OpenCode audit of one project for one workflow, with the newest finished optimizer run of that project. */
+  opencodeAudit(projectId: string, workflow: string): OpenCodeAuditView;
   /** The events of one run for the live stream, or null when the id names no run this viewer can read. */
   runEvents(runId: string): RunEventSnapshot | null;
 }
@@ -293,8 +307,8 @@ const MAX_INPUT_KEYS = 30;
 const MAX_INPUT_TEXT = 20000;
 const MAX_INPUT_ITEMS = 50;
 const INPUT_PATH_KEYS = ["project", "marketplace", "factory", "target", "olko", "user", "workflowsDir"] as const;
-const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir", "session", "sessionTool"]);
-const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir", "session"]);
+const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir", "workflow", "session", "sessionTool"]);
+const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir", "workflow", "session"]);
 const RUN_ROUTES = new Set(["discovery", "planning", "both"]);
 const SWITCH_NAME = /^[a-z][a-z0-9-]*$/;
 const ARTIFACT_NAME = /^[a-z0-9-]+$/;
@@ -326,6 +340,8 @@ function inputFieldError(key: string, value: unknown): string | null {
       return Number.isInteger(value) && (value as number) > 0 ? null : "input.pr must be a positive integer";
     case "route":
       return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
+    case "workflow":
+      return typeof value === "string" && WORKFLOW_NAME.test(value) ? null : "input.workflow must be a lowercase kebab-case workflow name";
     case "fresh":
     case "adopt":
       return typeof value === "boolean" ? null : `input.${key} must be true or false`;
@@ -635,6 +651,22 @@ export function createDataApi(options: DataApiOptions): DataApi {
       if (!loadedWorkflows().has(SESSION_DIAGNOSE_WORKFLOW)) throw new Error(`workflow ${SESSION_DIAGNOSE_WORKFLOW} is not installed`);
       const input: RunInput = { session: checked.sessionId, sessionTool: checked.tool };
       return startViewerRun(SESSION_DIAGNOSE_WORKFLOW, `Diagnose session ${checked.sessionId}`, input, () => activeSessionRun(factory, checked.sessionId));
+    },
+
+    opencodeAudit(projectId, workflow) {
+      const project = readRegistry().projects.find((candidate) => candidate.id === projectId);
+      if (!project) throw new Error(`no registered project ${projectId}`);
+      if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
+      const audit = auditOpenCode({ projectDir: project.path, workflow, workflowsDir: workflowsDir() });
+      const latest = latestStatus(projectRuns().filter((candidate) => candidate.run.input?.projectId === projectId && candidate.run.input?.workflow === workflow), OPTIMIZER_WORKFLOW);
+      const state = latest?.run.state ?? {};
+      const report = (state.report as { report?: { upstream?: unknown } } | undefined)?.report;
+      return {
+        ...audit,
+        comparison: (state.compare as Comparison | undefined) ?? null,
+        runId: latest?.run.runId ?? null,
+        upstream: typeof report?.upstream === "string" ? report.upstream : null,
+      };
     },
 
     runEvents(runId) {
@@ -1070,6 +1102,15 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
       }
       if (url.pathname === "/api/stale") return send(200, api.stale());
       if (url.pathname === "/api/pending") return send(200, api.pending());
+      if (url.pathname === "/api/opencode-audit") {
+        const host = String(req.headers?.host ?? "").toLowerCase();
+        if (!allowedHosts.has(host)) return send(403, { error: "the OpenCode audit is only for the viewer's own host" });
+        try {
+          return send(200, api.opencodeAudit(url.searchParams.get("projectId") ?? "", url.searchParams.get("workflow") ?? ""));
+        } catch (error) {
+          return send(400, { error: errorMessage(error) });
+        }
+      }
       if (url.pathname === "/api/workflows") return send(200, api.workflows());
       const checkMatch = url.pathname.match(/^\/api\/workflows\/([a-z][a-z0-9-]*)\/check$/);
       if (checkMatch?.[1] !== undefined) return send(200, api.checkWorkflow(checkMatch[1]));

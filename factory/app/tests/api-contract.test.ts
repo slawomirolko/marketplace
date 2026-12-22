@@ -3,7 +3,7 @@ import { supervisorRing } from "../src/supervisor.ts";
 import { humanIcons } from "../src/human.ts";
 import { allItems, ancestorKeys, buildLevel, END_KEY, findItem, START_KEY } from "../src/tree.ts";
 import type { Item, Level } from "../src/types.ts";
-import { assertRunDetail, servedDemo } from "./test-utils/served-api.ts";
+import { assertOpenCodeAudit, assertRunDetail, servedDemo } from "./test-utils/served-api.ts";
 
 /**
  * The API contract between the backend data API and the viewer: the JSON apiMiddleware serves is checked against
@@ -151,4 +151,22 @@ test("every askedBy in the shipped workflows reaches a drawn llm step", () => {
 test("a run detail without a part the viewer reads fails the contract check with the field named", () => {
   const { passes: _passes, ...report } = demo.detail.report;
   expect(() => assertRunDetail({ ...demo.detail, report })).toThrow(/report\.passes is undefined, the viewer expects array/);
+});
+
+test("an opencode audit without a part the viewer reads fails the contract check with the field named", () => {
+  const audit = {
+    blocks: [
+      { id: "agents-md", file: "AGENTS.md", chars: 400, tokens: 100, owner: "project-local" },
+      { id: "skill-catalogue", file: ".agents/skills/olko-agent-browser/SKILL.md", chars: 1200, tokens: 300, owner: "marketplace" },
+    ],
+    findings: [{ rule: "memory-size", file: ".opencode/memory/core.md", detail: "the memory block is 12 KB", severity: "warn", estTokens: 3000 }],
+    total: 987,
+    unmeasured: ["base system prompt", "tool schemas"],
+    comparison: { beforeTokens: 820, afterTokens: 340, savedTokens: 480, savedPercent: 59, improved: true },
+    runId: "r-0000000f",
+    upstream: "run olko-marketplace-upstream on agents/opencode/olko-cache-writer.md",
+  };
+  assertOpenCodeAudit(audit);
+  const { unmeasured: _unmeasured, ...withoutUnmeasured } = audit;
+  expect(() => assertOpenCodeAudit(withoutUnmeasured)).toThrow(/audit\.unmeasured is undefined, the viewer expects array/);
 });

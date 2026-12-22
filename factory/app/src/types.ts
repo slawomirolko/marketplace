@@ -604,3 +604,42 @@ export interface SessionDiagnoseRun {
   status: string;
   reused: boolean;
 }
+
+/** One file OpenCode loads on every request; `tokens` is the chars/4 estimate and `owner` follows the file path. */
+export interface OpenCodeBlock {
+  id: string;
+  file: string;
+  chars: number;
+  tokens: number;
+  owner: "marketplace" | "project-local";
+}
+
+/** One rule the audit breaks, with the file it read and the tokens that rule would save. */
+export interface OpenCodeFinding {
+  rule: string;
+  file: string;
+  detail: string;
+  severity: string;
+  estTokens: number;
+}
+
+/** The measured audit before and after one optimizer run. */
+export interface OpenCodeComparison {
+  beforeTokens: number;
+  afterTokens: number;
+  savedTokens: number;
+  savedPercent: number;
+  improved: boolean;
+}
+
+/** The answer of `GET /api/opencode-audit`: the live audit plus the newest finished optimizer run. */
+export interface OpenCodeAudit {
+  blocks: OpenCodeBlock[];
+  findings: OpenCodeFinding[];
+  total: number;
+  /** What the audit cannot measure, so `total` is a lower bound. */
+  unmeasured: string[];
+  comparison: OpenCodeComparison | null;
+  runId: string | null;
+  upstream: string | null;
+}

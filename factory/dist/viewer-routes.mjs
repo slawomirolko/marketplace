@@ -21064,7 +21064,7 @@ function askPermission(frontmatter) {
 	if (front.permission?.question === "allow") return "question: allow";
 	return (Array.isArray(front.tools) ? front.tools.map(String) : String(front.tools ?? "").split(",").map((t) => t.trim())).includes("AskUserQuestion") ? "AskUserQuestion tool" : null;
 }
-function skillDescription(file) {
+function skillDescription$1(file) {
 	try {
 		return String(readFrontmatter(file).front.description ?? "").replace(/\s+/g, " ").trim();
 	} catch {
@@ -21100,7 +21100,7 @@ function describeAgent(name, memoryLayer = DEFAULT_MEMORY_LAYER) {
 		file: rel(agent.file),
 		skills: declared.map((s) => ({
 			name: s.name,
-			description: skillDescription(s.file),
+			description: skillDescription$1(s.file),
 			file: rel(s.file)
 		})),
 		scripts: scripts.map((s) => ({
@@ -21469,6 +21469,405 @@ function parseSupervisorLine(output, format) {
 function startsVerdictLine(line, prefix) {
 	const head = line.trimStart().replace(/^`/, "");
 	return head.startsWith(prefix) && head.slice(prefix.length).trimStart().startsWith("|");
+}
+// src/opencode-audit.ts
+/** The repository's token estimate: one token per four characters, rounded up. */
+var charToTokens = (chars) => Math.ceil(chars / 4);
+var MEMORY_SIZE_LIMIT = 2e3;
+var DEFAULT_WORKFLOWS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workflows");
+function fileText(file) {
+	return fs.readFileSync(file, "utf8");
+}
+function relativeTo(projectDir, file) {
+	return path.relative(projectDir, file).split(path.sep).join("/");
+}
+/** A marketplace artifact is an installed `olko-` skill or agent; every other file belongs to the project. */
+function ownerOf(relative) {
+	return relative.startsWith(".agents/skills/olko-") || relative.startsWith(".opencode/agents/olko-") ? "marketplace" : "project-local";
+}
+function memoryFiles(projectDir) {
+	const root = path.join(projectDir, ".opencode", "memory");
+	if (!fs.existsSync(root)) return [];
+	const visit = (directory) => fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+		const file = path.join(directory, entry.name);
+		return entry.isDirectory() ? visit(file) : [file];
+	});
+	return visit(root);
+}
+function agentFiles(projectDir) {
+	const root = path.join(projectDir, ".opencode", "agents");
+	if (!fs.existsSync(root)) return [];
+	return fs.readdirSync(root).filter((name) => name.endsWith(".md")).map((name) => path.join(root, name));
+}
+function skillFiles(projectDir) {
+	const root = path.join(projectDir, ".agents", "skills");
+	if (!fs.existsSync(root)) return [];
+	return fs.readdirSync(root).flatMap((name) => {
+		const file = path.join(root, name, "SKILL.md");
+		return fs.existsSync(file) ? [file] : [];
+	});
+}
+var headerOf = (file) => fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/)?.[1];
+/** A line-based read of the top-level description for a header the YAML parser rejects. */
+var descriptionOf = (header) => {
+	const lines = header.split("\n");
+	const start = lines.findIndex((line) => /^description\s*:/.test(line));
+	if (start < 0) return "";
+	const value = [lines[start].replace(/^description\s*:/, "")];
+	for (const line of lines.slice(start + 1)) {
+		if (!/^\s/.test(line)) break;
+		value.push(line);
+	}
+	return value.join(" ").replace(/\s+/g, " ").trim();
+};
+/** Reads the frontmatter without failing on a malformed header: only the parsed keys, or the description. */
+function frontmatter$1(file) {
+	const header = headerOf(file);
+	if (!header) return {};
+	try {
+		return (0, import_dist.parse)(header) ?? {};
+	} catch {
+		const description = descriptionOf(header);
+		return description ? { description } : {};
+	}
+}
+function skillDescription(file) {
+	const description = frontmatter$1(file).description;
+	return typeof description === "string" ? description.trim() : "";
+}
+/** The workflow agents an installed project loads for the selected workflow. */
+function workflowAgents(workflowsDir, workflow) {
+	const file = [path.join(workflowsDir, `${workflow}.yaml`), path.join(workflowsDir, `${workflow}.yml`)].find((candidate) => fs.existsSync(candidate));
+	if (!file) throw new Error(`workflow ${workflow} is not in ${workflowsDir}`);
+	const spec = (0, import_dist.parse)(fileText(file));
+	const agents = [];
+	for (const node of spec.nodes ?? []) {
+		if (node.kind !== "llm") continue;
+		if (typeof node.skill === "string") {
+			agents.push({
+				agent: node.skill,
+				skill: true
+			});
+			continue;
+		}
+		if (typeof node.agent === "string") agents.push({
+			agent: node.agent,
+			skill: false
+		});
+		for (const named of node.agents ?? []) if (typeof named.agent === "string") agents.push({
+			agent: named.agent,
+			skill: false
+		});
+	}
+	return {
+		file,
+		agents
+	};
+}
+/** The memory section of the root AGENTS.md: its length and whether another level-2 section follows it. */
+function memorySection(text) {
+	const lines = text.replace(/\r\n/g, "\n").split("\n");
+	const start = lines.findIndex((line) => /^##\s+Memory\b/.test(line));
+	if (start < 0) return null;
+	let end = lines.length;
+	for (let index = start + 1; index < lines.length; index += 1) if (/^##\s+/.test(lines[index])) {
+		end = index;
+		break;
+	}
+	return {
+		chars: lines.slice(start, end).join("\n").length,
+		last: end === lines.length
+	};
+}
+function blocksOf(projectDir) {
+	return [
+		{
+			id: "agents-md",
+			file: path.join(projectDir, "AGENTS.md")
+		},
+		{
+			id: "opencode-json",
+			file: path.join(projectDir, "opencode.json")
+		},
+		...memoryFiles(projectDir).map((file) => ({
+			id: `memory:${relativeTo(projectDir, file)}`,
+			file
+		})),
+		...agentFiles(projectDir).map((file) => ({
+			id: `agent:${path.basename(file, ".md")}`,
+			file
+		})),
+		...skillFiles(projectDir).map((file) => ({
+			id: `skill:${path.basename(path.dirname(file))}`,
+			file
+		}))
+	].filter(({ file }) => fs.existsSync(file) && fs.statSync(file).isFile()).map(({ id, file }) => {
+		const chars = fileText(file).length;
+		return {
+			id,
+			file,
+			chars,
+			tokens: charToTokens(chars),
+			owner: ownerOf(relativeTo(projectDir, file))
+		};
+	}).sort((a, b) => a.file.localeCompare(b.file));
+}
+function catalogueTokens(skills) {
+	return charToTokens(skills.map((file) => skillDescription(file).length).reduce((sum, length) => sum + length, 0));
+}
+function findingsOf(projectDir, workflowFile, agents) {
+	const findings = [];
+	const skills = skillFiles(projectDir);
+	const catalogue = catalogueTokens(skills);
+	const agentsMd = path.join(projectDir, "AGENTS.md");
+	if (fs.existsSync(agentsMd)) {
+		const text = fileText(agentsMd);
+		findings.push({
+			rule: "root-agents-md",
+			file: agentsMd,
+			detail: "The root AGENTS.md is loaded on every request: keep it stable, small and free of data that changes between runs.",
+			severity: "info",
+			estTokens: charToTokens(text.length)
+		});
+		const memory = memorySection(text);
+		if (memory && !memory.last) findings.push({
+			rule: "memory-not-last",
+			file: agentsMd,
+			detail: `The memory block is not the last section; every section after it is invalidated on a memory write (${memory.chars} characters).`,
+			severity: "warn",
+			estTokens: charToTokens(memory.chars)
+		});
+		if (memory && memory.chars > MEMORY_SIZE_LIMIT) findings.push({
+			rule: "memory-too-large",
+			file: agentsMd,
+			detail: `The memory block holds ${memory.chars} characters; keep the early prefix small and move history out of it.`,
+			severity: "warn",
+			estTokens: charToTokens(memory.chars)
+		});
+	}
+	for (const file of memoryFiles(projectDir)) {
+		const chars = fileText(file).length;
+		if (chars <= MEMORY_SIZE_LIMIT) continue;
+		findings.push({
+			rule: "memory-too-large",
+			file,
+			detail: `The memory file holds ${chars} characters; a large mutable memory block invalidates the cache on every write.`,
+			severity: "warn",
+			estTokens: charToTokens(chars)
+		});
+	}
+	const opencode = path.join(projectDir, "opencode.json");
+	if (fs.existsSync(opencode)) try {
+		const config = JSON.parse(fileText(opencode));
+		for (const name of Object.keys(config.mcp ?? {})) findings.push({
+			rule: "mcp-server-frozen",
+			file: opencode,
+			detail: `MCP server "${name}" is declared: its tool schemas load before the first turn, so freeze the set and start it once.`,
+			severity: "warn",
+			estTokens: 0
+		});
+	} catch (error) {
+		findings.push({
+			rule: "opencode-config-unreadable",
+			file: opencode,
+			detail: `opencode.json cannot be parsed: ${error instanceof Error ? error.message : String(error)}`,
+			severity: "warn",
+			estTokens: 0
+		});
+	}
+	const promoted = new Set(agents.filter((entry) => entry.skill).map((entry) => entry.agent));
+	for (const file of agentFiles(projectDir)) {
+		const name = path.basename(file, ".md");
+		if (promoted.has(name)) continue;
+		const skill = frontmatter$1(file).permission?.skill;
+		if (skill === "deny" || skill !== null && typeof skill === "object" && skill["*"] === "deny") continue;
+		findings.push({
+			rule: "skill-catalogue-unlocked",
+			file,
+			detail: `permission.skill has no "*": deny, so the whole installed skill catalogue loads on every request (${skills.length} skill descriptions).`,
+			severity: "warn",
+			estTokens: catalogue
+		});
+	}
+	for (const entry of agents) {
+		if (entry.skill) continue;
+		const installed = path.join(projectDir, ".opencode", "agents", `${entry.agent}.md`);
+		if (fs.existsSync(installed)) continue;
+		findings.push({
+			rule: "agent-not-installed",
+			file: workflowFile,
+			detail: `The workflow names agent ${entry.agent}, but ${relativeTo(projectDir, installed)} does not exist in the project.`,
+			severity: "warn",
+			estTokens: 0
+		});
+	}
+	return findings;
+}
+/**
+* Measures what OpenCode loads on every request of one project for one workflow: the root files, the agent files,
+* the installed skill descriptions and the memory block. `owner` follows the path, so an `olko-` artifact stays a
+* marketplace file and every other file is project-local.
+*/
+function auditOpenCode({ projectDir, workflow, workflowsDir }) {
+	const resolved = path.resolve(projectDir);
+	if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new Error(`project folder ${resolved} does not exist`);
+	const { file, agents } = workflowAgents(workflowsDir, workflow);
+	const blocks = blocksOf(resolved);
+	return {
+		blocks,
+		findings: findingsOf(resolved, file, agents),
+		total: blocks.reduce((sum, block) => sum + block.tokens, 0),
+		unmeasured: ["The base system prompt of the model", "The tool schemas of the enabled tools"]
+	};
+}
+/** The saving between two audits: rounded percent, and improved only when the run saved tokens. */
+function compareAudits(before, after) {
+	const savedTokens = before.total - after.total;
+	const savedPercent = before.total === 0 ? 0 : Math.round(savedTokens / before.total * 100);
+	return {
+		beforeTokens: before.total,
+		afterTokens: after.total,
+		savedTokens,
+		savedPercent,
+		improved: savedTokens > 0
+	};
+}
+function flag$1(args, name) {
+	const index = args.indexOf(`--${name}`);
+	return index >= 0 ? args[index + 1] : void 0;
+}
+function main(args) {
+	const compareIndex = args.indexOf("--compare");
+	if (compareIndex >= 0) {
+		const beforeFile = args[compareIndex + 1];
+		const afterFile = args[compareIndex + 2];
+		if (!beforeFile || !afterFile) throw new Error("usage: opencode-audit.ts --compare <before.json> <after.json>");
+		const before = JSON.parse(fs.readFileSync(beforeFile, "utf8"));
+		const after = JSON.parse(fs.readFileSync(afterFile, "utf8"));
+		console.log(JSON.stringify(compareAudits(before, after)));
+		return;
+	}
+	const project = flag$1(args, "project");
+	const workflow = flag$1(args, "workflow");
+	if (!project || !workflow) throw new Error("usage: opencode-audit.ts --project <dir> --workflow <name> [--workflows-dir <dir>]");
+	const audit = auditOpenCode({
+		projectDir: project,
+		workflow,
+		workflowsDir: path.resolve(flag$1(args, "workflows-dir") ?? DEFAULT_WORKFLOWS_DIR)
+	});
+	console.log(JSON.stringify(audit));
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try {
+	main(process.argv.slice(2));
+} catch (error) {
+	console.error(error instanceof Error ? error.message : String(error));
+	process.exitCode = 1;
+}
+// src/plan-files.ts
+/** The first `## Goal` and `## UI` bodies of the plan, ignoring a heading inside a fenced code block. */
+function sections(text) {
+	const found = /* @__PURE__ */ new Map();
+	let name = null;
+	let fenced = false;
+	for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+		if (/^\s*```/.test(line)) {
+			if (name !== null) found.get(name)?.push({
+				fenced,
+				text: line
+			});
+			fenced = !fenced;
+			continue;
+		}
+		const heading = fenced ? null : /^##\s+(.+?)\s*$/.exec(line)?.[1] ?? null;
+		if (heading !== null) {
+			name = heading;
+			if (!found.has(name)) found.set(name, []);
+			continue;
+		}
+		if (name !== null) found.get(name)?.push({
+			fenced,
+			text: line
+		});
+	}
+	return found;
+}
+/** The first list item under `## Goal`: its text, or null when the section holds no list. */
+function firstGoalItem(goal) {
+	return goal.find((line) => !line.fenced && /^\s*[-*]\s+/.test(line.text))?.text ?? null;
+}
+/** The `data-step` numbers of the preview in document order. */
+function stepNumbers(html) {
+	return [...html.matchAll(/data-step="(\d+)"/g)].map((match) => Number(match[1]));
+}
+/** The full opening tag of each `data-step` screen, in document order. */
+function stepTags(html) {
+	return [...html.matchAll(/<[^>]*\bdata-step="\d+"[^>]*>/g)].map((match) => match[0]);
+}
+/** The `data-arrow="next"` markers the preview carries. */
+function arrowCount(html) {
+	return [...html.matchAll(/data-arrow="next"/g)].length;
+}
+/** The arrows between each consecutive pair of screens, and the arrows after the last screen. */
+function arrowsBetweenSteps(html) {
+	const steps = [...html.matchAll(/<[^>]*\bdata-step="\d+"[^>]*>/g)];
+	const between = [];
+	for (let index = 0; index < steps.length - 1; index += 1) {
+		const rest = html.slice((steps[index].index ?? 0) + steps[index][0].length, steps[index + 1].index ?? 0);
+		between.push([...rest.matchAll(/data-arrow="next"/g)].length);
+	}
+	const last = steps.at(-1);
+	return {
+		between,
+		afterLast: last ? [...html.slice((last.index ?? 0) + last[0].length).matchAll(/data-arrow="next"/g)].length : 0
+	};
+}
+function ordered(steps) {
+	return steps.length >= 3 && steps.every((step, index) => step === index + 1);
+}
+/**
+* Reads the plan named by `planPath` and the click-path preview beside it. A UI section that declares a change
+* needs `ui/preview.html`, a preview link as the first `## Goal` item, three or more ordered screens with one
+* arrow between each pair, a zoom on the last screen and the step filter.
+*/
+function planFiles(planPath) {
+	const found = sections(fs.readFileSync(planPath, "utf8"));
+	const noUiChange = (found.get("UI") ?? []).some((line) => !line.fenced && line.text.trim() === "No UI change");
+	const hasUi = found.has("UI") && !noUiChange;
+	const goal = found.get("Goal") ?? [];
+	const hasLink = /\]\(ui\/preview\.html\)/.test(firstGoalItem(goal) ?? "");
+	const htmlFile = path.join(path.dirname(planPath), "ui", "preview.html");
+	const exists = fs.existsSync(htmlFile);
+	const html = exists ? fs.readFileSync(htmlFile, "utf8") : "";
+	const numbers = stepNumbers(html);
+	const arrows = arrowCount(html);
+	const lastTag = stepTags(html).at(-1) ?? "";
+	const zoomed = /data-zoom="last"/.test(lastTag);
+	const filtered = /data-filter="step"/.test(html);
+	const { between, afterLast } = arrowsBetweenSteps(html);
+	const routed = between.length === numbers.length - 1 && between.every((count) => count === 1) && afterLast === 0;
+	const ok = !hasUi || exists && hasLink && ordered(numbers) && arrows === numbers.length - 1 && routed && zoomed && filtered;
+	return {
+		hasUi,
+		htmlFile,
+		hasLink,
+		steps: numbers.length,
+		arrows,
+		zoomed,
+		filtered,
+		ok
+	};
+}
+/** The exact reason a plan is not ready for the approval question, naming the missing path, link, step, zoom or filter. */
+function planFilesProblem(planPath, files) {
+	const preview = path.join(path.dirname(planPath), "ui", "preview.html");
+	if (!files.hasLink) return `The first list item under ## Goal carries no Markdown link to ui/preview.html; add it to ${planPath}`;
+	if (!fs.existsSync(preview)) return `The UI plan has no preview file at ${preview}; create ui/preview.html beside the plan`;
+	if (files.steps < 3) return `The preview ${preview} has ${files.steps} data-step screens; it needs at least three`;
+	if (!ordered(stepNumbers(fs.readFileSync(preview, "utf8")))) return `The data-step screens of ${preview} are not 1..n in document order without a gap or repeat`;
+	if (files.arrows !== files.steps - 1) return `The preview ${preview} has ${files.arrows} data-arrow="next" markers for ${files.steps} screens; it needs exactly one between each consecutive pair`;
+	if (!files.zoomed) return `The last screen of ${preview} carries no data-zoom="last"`;
+	if (!files.filtered) return `The preview ${preview} carries no data-filter="step" switch`;
+	return `${planPath} is not ready for the approval question`;
 }
 // src/sessions.ts
 var SESSION_TOOLS = ["codex", "opencode"];
@@ -21929,10 +22328,66 @@ var sessionReport = async ({ input, dataDir }) => {
 		output
 	};
 };
+/** Renders every `with:` value of the audit unescaped, so an absolute project path keeps its slashes. */
+var opencodeAudit = async ({ args, state, input, answers }) => {
+	if (typeof args.project !== "string" || typeof args.workflow !== "string") throw new Error("with.project and with.workflow must be templates");
+	const view = withEach({
+		state,
+		input,
+		answers
+	});
+	const render = (template) => mustache.render(template, view, {}, { escape: (value) => String(value) });
+	const audit = auditOpenCode({
+		projectDir: render(args.project),
+		workflow: render(args.workflow),
+		workflowsDir: workflowsDir()
+	});
+	return {
+		state: audit,
+		metrics: { total: audit.total },
+		output: `${audit.total} estimated tokens in ${audit.blocks.length} blocks.`
+	};
+};
+/** Reads the two audits the `with:` values name and reports the saving between them. */
+var opencodeCompare = async ({ args, state }) => {
+	const read = (name) => {
+		const value = readState(state, String(name));
+		if (value === null || typeof value !== "object") throw new Error(`state.${String(name)} is not a recorded audit`);
+		return value;
+	};
+	const comparison = compareAudits(read(args.before), read(args.after));
+	return {
+		state: comparison,
+		metrics: { savedTokens: comparison.savedTokens },
+		output: `${comparison.beforeTokens} -> ${comparison.afterTokens} estimated tokens (${comparison.savedPercent}%).`
+	};
+};
+/** Checks the plan and its click-path preview before the approval question; an unready plan fails the step with the exact gap. */
+var planFilesCheck = async ({ args, state, input, answers }) => {
+	if (typeof args.plan !== "string" || !args.plan) throw new Error("with.plan must name the plan file");
+	const plan = mustache.render(args.plan, withEach({
+		state,
+		input,
+		answers
+	}), {}, { escape: (value) => String(value) });
+	const files = planFiles(plan);
+	if (!files.ok) throw new Error(planFilesProblem(plan, files));
+	return {
+		state: files,
+		metrics: {
+			steps: files.steps,
+			arrows: files.arrows
+		},
+		output: `Plan ready: ${files.steps} preview steps${files.hasUi ? "" : " (no UI change)"}.`
+	};
+};
 var OPERATIONS = {
 	"builtin.exec": builtinExec,
 	"builtin.pass": pass,
 	"builtin.sessionReport": sessionReport,
+	"builtin.opencodeAudit": opencodeAudit,
+	"builtin.opencodeCompare": opencodeCompare,
+	"builtin.planFiles": planFilesCheck,
 	"builtin.count": async ({ state, nodeId }) => {
 		const count = ((nodeId ? state[nodeId]?.count : 0) ?? 0) + 1;
 		return {
@@ -25256,6 +25711,41 @@ var OPERATION_CONTRACTS = {
 		})),
 		summary: string()
 	}),
+	"builtin.opencodeAudit": object({
+		blocks: array(object({
+			id: string(),
+			file: string(),
+			chars: number(),
+			tokens: number(),
+			owner: _enum(["marketplace", "project-local"])
+		})),
+		findings: array(object({
+			rule: string(),
+			file: string(),
+			detail: string(),
+			severity: string(),
+			estTokens: number()
+		})),
+		total: number(),
+		unmeasured: array(string())
+	}),
+	"builtin.opencodeCompare": object({
+		beforeTokens: number(),
+		afterTokens: number(),
+		savedTokens: number(),
+		savedPercent: number(),
+		improved: boolean()
+	}),
+	"builtin.planFiles": object({
+		hasUi: boolean(),
+		htmlFile: string(),
+		hasLink: boolean(),
+		steps: number(),
+		arrows: number(),
+		zoomed: boolean(),
+		filtered: boolean(),
+		ok: boolean()
+	}),
 	"list.count": object({
 		counts: array(object({
 			value: string(),
@@ -25930,6 +26420,8 @@ var RUN_ID = /^r-[a-f0-9]{8}$/;
 var SYNC_WORKFLOW = "olko-workflow-sync";
 /** The workflow the session view starts for one attached session: it reports that session's measurements without a model call. */
 var SESSION_DIAGNOSE_WORKFLOW = "session-diagnose";
+/** The workflow the Workflows (config) view starts from its OpenCode tab. */
+var OPTIMIZER_WORKFLOW = "olko-opencode-cache-optimizer";
 /** The report of one run as the viewer shows it, with subgraph costs for the graph of the run's own workflow. */
 function viewerReport(run, specs) {
 	const report = runReport(run);
@@ -26057,6 +26549,7 @@ var RUN_INPUT_KEYS = /* @__PURE__ */ new Set([
 	"taskId",
 	"adopt",
 	"workflowsDir",
+	"workflow",
 	"session",
 	"sessionTool"
 ]);
@@ -26078,6 +26571,7 @@ var RUN_INPUT_TEXT_KEYS = /* @__PURE__ */ new Set([
 	"base",
 	"taskId",
 	"workflowsDir",
+	"workflow",
 	"session"
 ]);
 var RUN_ROUTES = /* @__PURE__ */ new Set([
@@ -26107,6 +26601,7 @@ function inputFieldError(key, value) {
 		case "artifacts": return isArtifactList(value) ? null : "input.artifacts must be a non-empty list of kebab-case artifact names";
 		case "pr": return Number.isInteger(value) && value > 0 ? null : "input.pr must be a positive integer";
 		case "route": return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
+		case "workflow": return typeof value === "string" && WORKFLOW_NAME.test(value) ? null : "input.workflow must be a lowercase kebab-case workflow name";
 		case "fresh":
 		case "adopt": return typeof value === "boolean" ? null : `input.${key} must be true or false`;
 		case "session": return isSessionId(value) ? null : "input.session must be eight to sixty-four letters, digits, underscores or hyphens";
@@ -26423,6 +26918,25 @@ function createDataApi(options) {
 				sessionTool: checked.tool
 			};
 			return startViewerRun(SESSION_DIAGNOSE_WORKFLOW, `Diagnose session ${checked.sessionId}`, input, () => activeSessionRun(factory, checked.sessionId));
+		},
+		opencodeAudit(projectId, workflow) {
+			const project = readRegistry().projects.find((candidate) => candidate.id === projectId);
+			if (!project) throw new Error(`no registered project ${projectId}`);
+			if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
+			const audit = auditOpenCode({
+				projectDir: project.path,
+				workflow,
+				workflowsDir: workflowsDir()
+			});
+			const latest = latestStatus(projectRuns().filter((candidate) => candidate.run.input?.projectId === projectId && candidate.run.input?.workflow === workflow), OPTIMIZER_WORKFLOW);
+			const state = latest?.run.state ?? {};
+			const report = state.report?.report;
+			return {
+				...audit,
+				comparison: state.compare ?? null,
+				runId: latest?.run.runId ?? null,
+				upstream: typeof report?.upstream === "string" ? report.upstream : null
+			};
 		},
 		runEvents(runId) {
 			if (!RUN_ID.test(runId)) return null;
@@ -26905,6 +27419,15 @@ function apiMiddleware(api, allowedHosts) {
 			}
 			if (url.pathname === "/api/stale") return send(200, api.stale());
 			if (url.pathname === "/api/pending") return send(200, api.pending());
+			if (url.pathname === "/api/opencode-audit") {
+				const host = String(req.headers?.host ?? "").toLowerCase();
+				if (!allowedHosts.has(host)) return send(403, { error: "the OpenCode audit is only for the viewer's own host" });
+				try {
+					return send(200, api.opencodeAudit(url.searchParams.get("projectId") ?? "", url.searchParams.get("workflow") ?? ""));
+				} catch (error) {
+					return send(400, { error: errorMessage(error) });
+				}
+			}
 			if (url.pathname === "/api/workflows") return send(200, api.workflows());
 			const checkMatch = url.pathname.match(/^\/api\/workflows\/([a-z][a-z0-9-]*)\/check$/);
 			if (checkMatch?.[1] !== void 0) return send(200, api.checkWorkflow(checkMatch[1]));
