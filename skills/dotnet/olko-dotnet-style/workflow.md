@@ -77,6 +77,7 @@ Also apply the rule catalogue named by `designRulesSkill` (default `olko-design-
 - Keep one public type per file and never declare a second type in that file — no nested `private sealed` helper, no nested record, no interface member record. One file = one type declaration.
 - A result record returned by an interface (`<Name>RunResult`, `<Name>TickResult`) lives in its own file; an interface file declares only the interface.
 - Keep related types in the same feature namespace and folder tree.
+- Simplify names eagerly when IDE0001 fires or a qualification repeats an imported `using` or the enclosing namespace; verify the short form compiles and shorten it — evaluator rule `simplifiable-name`.
 - Write only bounded loops: never `while (true)`. Use `for (var page = 0; page < MaxPageCount; page++)` with a named constant, or a `while (condition)` whose condition changes in the body, and log when the safety bound is hit.
 - For every `record`, declare data with explicit public properties using `{ get; init; }`.
 - Use opening and closing braces for all control flow statements, including single-line `if`, `else`, `for`, `foreach`, `while`, `using`, `lock`, and `fixed`.

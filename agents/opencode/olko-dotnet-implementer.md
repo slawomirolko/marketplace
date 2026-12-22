@@ -105,6 +105,7 @@ HARD RULE — ENDPOINTS ARE THIN, READ SERVICES OWN THE LOGIC (owner directive):
 HARD RULE — FULL NAMES AND HONEST ASYNC (owner directive):
 - ❌ NEVER use shortcut identifiers or query names: `q`, `topK`, `topN`, `TopK`, `TopN`, or single-letter identifiers/lambda parameters (only loop counters `i`/`j` and `_` are allowed). Use `query`, `limit`, and descriptive names. Evaluator rule `shortcut-identifier` fails the build.
 - ❌ NEVER suffix a non-async method with `Async` (RCS1047 is an error in `.editorconfig`) and NEVER keep an unused `CancellationToken` parameter; remove the suffix and the unused parameter. Evaluator rules `async-suffix` and `unused-cancellation-token` fail the build.
+- ✅ Treat IDE0001 (Simplify name) as a defect to fix eagerly: when a qualified name repeats an imported `using` or the enclosing namespace, verify the short name compiles and shorten it (`[JsonSerializable(typeof(WeatherRegionDto))]` instead of the fully qualified prefix); never keep a fully qualified type name that a using already imports (evaluator rule `simplifiable-name`).
 
 HARD RULE — DTO SIZE, NESTING AND MAPPER PURITY (owner directive):
 - ❌ A DTO/response type NEVER declares more than 10 top-level public properties: nest related groups into separate sub-DTO types in their own files, each with at most 10 fields. Evaluator rule `dto-too-many-fields` fails the build.

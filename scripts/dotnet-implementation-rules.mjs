@@ -13,6 +13,12 @@ const EXTENSION_START = /^\s*extension\s*\(/;
 const PUBLIC_MEMBER = /^\s+public\s/;
 const TYPE_ACCESS = /^(public|internal|private|file)\b/;
 
+const USING_NAMESPACE = /^\s*using\s+(?!static\b)([\w.]+)\s*;/;
+const NAMESPACE_DECLARATION = /^\s*namespace\s+([\w.]+)\s*(?:;|\{)/;
+const USING_LINE = /^\s*using\s/;
+const NAMESPACE_LINE = /^\s*namespace\s/;
+const QUALIFIED_NAME = /\b([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)+)\b/g;
+
 const ENDPOINT_TYPE = /\bRequires(?:UnreferencedCode|DynamicCode)\b/;
 const AUTHORIZE_ATTRIBUTE = /\[\s*Authorize\b/;
 const ENDPOINT_DATA_ACCESS =
@@ -70,6 +76,38 @@ function isMapperFile(fileName) {
 
 function isDtoFile(fileName) {
   return /(?:Dto|Response)\.cs$/i.test(fileName);
+}
+
+function collectNamespaceScope(lines) {
+  const imported = new Set();
+  let enclosing = null;
+  for (const line of lines) {
+    const usingMatch = USING_NAMESPACE.exec(line);
+    if (usingMatch) {
+      imported.add(usingMatch[1]);
+      continue;
+    }
+    const namespaceMatch = NAMESPACE_DECLARATION.exec(line);
+    if (namespaceMatch && enclosing === null) {
+      enclosing = namespaceMatch[1];
+    }
+  }
+  return { imported, enclosing };
+}
+
+function stripStringLiterals(line) {
+  return line.replace(/"(?:[^"\\]|\\.)*"/g, "");
+}
+
+function shortenedQualifiedName(qualified, scope) {
+  const segments = qualified.split(".");
+  for (let length = segments.length - 1; length > 0; length--) {
+    const prefix = segments.slice(0, length).join(".");
+    if (scope.imported.has(prefix) || prefix === scope.enclosing) {
+      return segments.slice(length).join(".");
+    }
+  }
+  return null;
 }
 
 function collectMethodDeclarations(lines) {
@@ -173,6 +211,7 @@ export function validateDotnetSource(source, context) {
   const endpointFile = isEndpointFile(normalizedPath, fileName);
   const mapperFile = isMapperFile(fileName);
   const dtoFile = isDtoFile(fileName);
+  const namespaceScope = collectNamespaceScope(lines);
   let typeCount = 0;
   let firstTypeLine = 0;
   let typeName = "";
@@ -361,6 +400,21 @@ export function validateDotnetSource(source, context) {
           line: lineNumber,
           detail: `single-letter identifier \`${singleLetter}\`; use a descriptive name (only loop counters i and j are allowed)`,
         });
+      }
+    }
+
+    if (!USING_LINE.test(line) && !NAMESPACE_LINE.test(line) && !COMMENT.test(line)) {
+      for (const match of stripStringLiterals(line).matchAll(QUALIFIED_NAME)) {
+        const shortened = shortenedQualifiedName(match[1], namespaceScope);
+        if (!shortened) {
+          continue;
+        }
+        violations.push({
+          rule: "simplifiable-name",
+          line: lineNumber,
+          detail: `qualified name \`${match[1]}\` can be simplified to \`${shortened}\` (IDE0001 Simplify name); verify the short name resolves through the using/enclosing namespace and shorten it eagerly`,
+        });
+        break;
       }
     }
 

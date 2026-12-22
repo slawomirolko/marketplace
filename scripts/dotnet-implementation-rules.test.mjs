@@ -898,3 +898,79 @@ test("design rules and every stack style skill carry mapper purity and thin boun
   assert.match(read("skills/react/olko-react-style/workflow.md"), /more than 10 top-level fields/);
   assert.match(read("skills/react-native/olko-react-native-style/SKILL.md"), /more than 10 top-level fields/);
 });
+
+test("flags a qualified type name imported through a using", () => {
+  const source = [
+    "using System.Text.Json.Serialization;",
+    "using PricePredictor.Api.Weather.Models.Regions;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "[JsonSerializable(typeof(PricePredictor.Api.Weather.Models.Regions.WeatherRegionDto))]",
+    "public sealed class WeatherJsonContext",
+    "{",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "WeatherJsonContext.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /WeatherRegionDto/);
+  assert.match(violations[0].detail, /IDE0001/);
+});
+
+test("flags a repeated enclosing-namespace prefix without a using", () => {
+  const source = [
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class RegionDtoFactory",
+    "{",
+    "    public Type Create() => typeof(PricePredictor.Api.Weather.Models.Regions.WeatherRegionDto);",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "RegionDtoFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /Regions\.WeatherRegionDto/);
+});
+
+test("accepts a name imported through a using and the list forms", () => {
+  const source = [
+    "using PricePredictor.Api.Weather.Models.Regions;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "[JsonSerializable(typeof(WeatherRegionDto))]",
+    "[JsonSerializable(typeof(IReadOnlyList<WeatherRegionDto>))]",
+    "[JsonSerializable(typeof(List<WeatherRegionDto>))]",
+    "public sealed class WeatherJsonContext",
+    "{",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "WeatherJsonContext.cs" }), []);
+});
+
+test("accepts a qualified name whose namespace is neither imported nor enclosing", () => {
+  const source = [
+    "using System.Text.Json.Serialization;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class SerializerOptionsFactory",
+    "{",
+    "    public System.Text.Json.JsonSerializerOptions Create() => new();",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SerializerOptionsFactory.cs" }), []);
+});
+
+test("implementer, auditor and style docs carry the simplifiable-name rule", () => {
+  for (const [doc, file] of [
+    [implementer, "olko-dotnet-implementer.md"],
+    [auditor, "olko-dotnet-auditor.md"],
+    [styleWorkflow, "olko-dotnet-style/workflow.md"],
+  ]) {
+    assert.match(doc, /IDE0001/, `${file} must name IDE0001`);
+    assert.match(doc, /simplifiable-name/, `${file} must name the evaluator rule`);
+  }
+});
