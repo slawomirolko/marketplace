@@ -1,0 +1,68 @@
+name: olko-software-factory-feature-intake
+version: 0.1.0
+description: "Steps 0-1: the scope gate handles only a new feature in the Software Factory repository and stops on anything else without creating a worktree; then the worktree lifecycle manager creates or reuses the feature branch worktree, the run workspace moves there, and the resolved project directory is verified before any child is dispatched."
+source: "agents/opencode/olko-software-factory-feature.md (SCOPE GATE, WORKTREE FIRST, PLAN-FIRST GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 0-1: intake and scope gate, worktree and branch)"
+entry: scope
+roles:
+  orchestrator: high
+  publisher: medium
+nodes:
+  - id: scope
+    description: "SCOPE GATE: confirms the request is a new Software Factory feature, chooses the kebab-case slug, lists the affected areas and reads AGENTS.md, the scoped agent instructions and the factory configuration; a bug fix, a refactor, documentation-only work, marketplace sync or another project fails the gate."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    dirs: ["{{input.project}}"]
+    parse: { json: [ok, reason, slug, areas] }
+    prompt: |
+      Do only the SCOPE GATE and intake of your workflow in the main checkout {{input.project}}. Delegate nothing, ask nothing and change no file.
+      The request: {{input.feature}}
+      Handle only a new feature in the Software Factory repository. A bug fix, a refactor, documentation-only work, marketplace sync or another project is out of scope: fail the gate and say why, so that no worktree is created.
+      Choose a short kebab-case slug from the request (input slug: {{input.slug}}), list the affected Software Factory areas (viewer, engine, ops and parsers, workflows, spec and schema, scripts, agents and skills), and read AGENTS.md, the nearest scoped agent instructions, factory/package.json and factory/tsconfig.json when TypeScript is in scope.
+      Check `git status --short` in the main checkout and preserve every existing unrelated change.
+      End with one ```json block: {"ok": <true|false>, "reason": "<why the request is out of scope, or empty>", "slug": "<kebab-case slug>", "areas": ["<affected area>"]}
+  - id: scope-stop
+    description: "Stops out of scope: the mismatch is reported and no worktree is created."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Out of scope: {{state.scope.scope.reason}}. This workflow handles only a new feature in the Software Factory repository, so no worktree was created and nothing was changed." }
+  - id: worktree
+    description: "WORKTREE FIRST: the worktree lifecycle manager creates or reuses the worktree for branch feature/<slug>, returns its absolute path, and the run workspace moves there so that every later read, edit, command and child call uses the worktree and never the main checkout."
+    kind: llm
+    role: publisher
+    agent: olko-worktree-lifecycle-manager
+    tools: [read, bash]
+    dirs: ["{{input.project}}"]
+    workspace: "{{state.worktree.worktree.path}}"
+    parse: { json: [path, branch, base, baseCommit, resumed, plansIgnored] }
+    prompt: |
+      Phase `create` for the new feature {{state.scope.scope.slug}} of the Software Factory repository, in the main checkout {{input.project}}.
+      Branch name: feature/{{state.scope.scope.slug}}. Follow your worktree-create skill. When this session already runs in an attached worktree of this repository, reuse that worktree instead of creating another one.
+      Do not edit source, plan, configuration or agent files.
+      Report whether `plans/features/` is ignored by Git in the worktree (`git -C <worktree> check-ignore plans/features`), because the plan file is never staged or committed.
+      End with one ```json block, with the absolute path: {"path": "<worktree>", "branch": "<branch>", "base": "<the branch or ref the worktree started from, usable in git diff>", "baseCommit": "<base commit SHA>", "resumed": <true|false>, "plansIgnored": <true|false>}
+  - id: relocation-check
+    description: "WORKTREE FIRST: verifies the resolved project directory before any writer runs; when the runtime supports session relocation the orchestrator session is moved to the worktree first, and a directory outside the worktree stops the run."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    dirs: ["{{input.project}}"]
+    parse: { json: [resolvedDir, relocated, detail?] }
+    prompt: |
+      Verify where this run works before dispatching any child. Read only; change nothing.
+      The worktree of this feature is {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. The main checkout is {{input.project}}.
+      When the runtime supports session relocation, move your own session to the worktree now and read the resolved project directory back (`pwd -P`) and the branch (`git rev-parse --abbrev-ref HEAD`). Never dispatch a writer while this run would edit the main checkout.
+      End with one ```json block: {"resolvedDir": "<the resolved absolute working directory of this run>", "relocated": <true when that directory is inside the worktree>, "detail": "<the branch you resolved, or why relocation was impossible>"}
+  - id: relocation-stop
+    description: "Stops before any writer runs: the run does not work inside the worktree, so a child could edit the main checkout."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: the run resolves to {{state.relocation-check.relocation-check.resolvedDir}} instead of the worktree {{state.worktree.worktree.path}}, so session relocation was impossible. No child was dispatched and nothing was changed; {{state.relocation-check.relocation-check.detail}}" }
+edges:
+  - { from: scope, to: scope-stop, when: "scope.scope.ok == false", description: "the request is not a new Software Factory feature" }
+  - { from: scope, to: worktree, description: "a new Software Factory feature: create or reuse the worktree" }
+  - { from: worktree, to: relocation-check }
+  - { from: relocation-check, to: relocation-stop, when: "relocation-check.relocation-check.relocated == false", description: "the run does not work inside the worktree: stop before dispatching writers" }
+  - { from: relocation-check, to: END, description: "the run works in the worktree: planning may start" }

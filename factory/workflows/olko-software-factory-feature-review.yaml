@@ -1,0 +1,112 @@
+name: olko-software-factory-feature-review
+version: 0.1.0
+description: "Step 8: olko-review reviews the local diff of the worktree against the base branch with the local diff, the changed paths, the acceptance criteria and the verification results. The feature agent splits the confirmed findings into blocking (bug, security, missing or partial requirement, repository rule) and non-blocking, sends each blocking finding to the owning implementer, reruns the affected verification and reviews again, and stops after three repair rounds with the remaining blocker; a failed re-verification goes back to its owning implementer and reruns instead of moving on to delivery. Findings outside the feature scope are reported as a gap, never as a silent scope expansion."
+source: "agents/opencode/olko-software-factory-feature.md (REVIEW) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 8: code review)"
+entry: local-review
+roles:
+  orchestrator: high
+  implementer: medium
+  author: medium
+limits:
+  maxCycleIterations: 3
+nodes:
+  - id: local-review
+    description: "Step 8: calls olko-review on the LOCAL route, the worktree against the base branch, with the local diff, the changed paths, the feature's acceptance criteria and the verification results of the current diff."
+    kind: call
+    workflow: olko-review
+    maxVisits: 4
+    input: { base: "{{state.worktree.worktree.base}}", criteria: "{{state.write-plan.write-plan.criteria}}", paths: "{{state.write-plan.write-plan.affectedPaths}}", verification: "{{state.verify-matrix.verify-matrix.text}}" }
+  - id: review-check
+    description: "Step 8: the feature agent reads the review findings of this local diff, splits blocking bug, security, requirement and repository-rule findings from the rest, names the owning implementers, and records the review and its scope in the plan; a finding outside the feature scope is a reported gap."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, edit, bash]
+    maxVisits: 4
+    parse: { json: [blocking, nonBlocking, owners, report] }
+    prompt: |
+      Step 8, review round {{state.review-round.count}} of the feature `{{state.write-plan.write-plan.slug}}`, on the local diff of the worktree {{state.worktree.worktree.path}} against {{state.worktree.worktree.base}}. Delegate nothing, ask nothing and change no code or test.
+      Kept review findings:
+      {{#state.local-review.local-rank.local-rank.kept}}
+      - {{tier}} | {{ruleId}} | {{sev}} | {{line}}
+      {{/state.local-review.local-rank.local-rank.kept}}
+      {{^state.local-review.local-rank.local-rank.kept}}
+      - no kept finding
+      {{/state.local-review.local-rank.local-rank.kept}}
+      Verification results of the current diff: {{state.verify-matrix.verify-matrix.text}}
+      A confirmed bug, security, missing or partial requirement, or repository-rule finding is blocking. A finding outside the approved feature scope is not a reason to expand the scope: record it as a gap for the final report.
+      Record the review, its exact scope, its verdict and its file:line evidence under the implementation section of the plan {{state.write-plan.write-plan.planFile}}. Name the owner of each blocking finding: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows, the Node tests and scripts, and olko-test-first-author for a test that is itself wrong.
+      End with one ```json block: {"blocking": ["<finding line>"], "nonBlocking": ["<finding line>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a blocking finding>"}], "report": "<one line for the plan>"}
+  - id: review-round
+    description: "Counts the code reviews of this feature."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: review-fix
+    description: "Step 8: the owning implementers fix only the blocking findings, without touching the tests from the tests-first step, committing, pushing or changing agent and skill files."
+    kind: llm
+    role: implementer
+    agentsFrom: state.review-check.review-check.owners
+    tools: [read, edit, bash]
+    maxVisits: 3
+    dirs: ["{{state.write-plan.write-plan.planFile}}"]
+    parse: text
+    prompt: |
+      Step 8, review round {{state.review-round.count}} of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}. Fix only these blocking findings of your stack; change nothing else and do not expand the feature scope.
+      {{#state.review-check.review-check.blocking}}
+      - {{.}}
+      {{/state.review-check.review-check.blocking}}
+      Do not change the tests from the tests-first step, do not write new tests, do not commit or push, change no agent or skill file and touch no CI/CD workflow file.
+      Report the files you changed and the command output that shows the finding is gone.
+  - id: reverify
+    description: "Step 8: reruns the affected verification commands of the changed paths in the worktree, so a review fix cannot pass the review while breaking the matrix; a failed command is never reported as PASS and goes back to its owning implementer."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    maxVisits: 8
+    parse: { json: [verdict, commands, failures, owners] }
+    prompt: |
+      Step 8, review round {{state.review-round.count}}: rerun the affected verification commands of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}} after the review fixes. Change no file.
+      Run the commands whose paths the fixes touched, always `cd factory && pnpm typecheck` and `cd factory && pnpm test`, and never report a failed command as PASS: record the exact command, its exit code and the first actionable failure.
+      Paid real-model tests: the user's consent answer was `{{state.ask-paid-tests.answer}}`; rerun those commands only when it is `run`.
+      Name the owner of each failure in `owners`, chosen from your permission.task allowlist: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows and the Node tests and scripts, olko-test-first-author for a failing test that is itself wrong.
+      End with one ```json block: {"verdict": "<pass|fail>", "commands": ["<command -> exit code -> outcome>"], "failures": ["<command, exit code and first actionable failure>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a failure>"}]}
+  - id: reverify-round
+    description: "Counts the repair rounds that followed a failed re-verification; the edge after it stops the run before a fourth round."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: reverify-fix
+    description: "Step 8: the owning implementers fix only the failing re-verification commands, without changing the tests from the tests-first step, committing, pushing or touching agent, skill and CI/CD files; the affected commands then run again."
+    kind: llm
+    role: implementer
+    agentsFrom: state.reverify.reverify.owners
+    tools: [read, edit, bash]
+    maxVisits: 4
+    dirs: ["{{state.write-plan.write-plan.planFile}}"]
+    parse: text
+    prompt: |
+      Step 8, verification repair round {{state.reverify-round.count}} of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}. Fix only these failed commands of your stack; change nothing else.
+      {{#state.reverify.reverify.failures}}
+      - {{.}}
+      {{/state.reverify.reverify.failures}}
+      Do not change the tests from the tests-first step, do not write new tests, do not commit or push, change no agent or skill file and touch no CI/CD workflow file. When a failing test looks wrong, report `Test dispute:` instead of changing it. Preserve behavior outside the approved scope.
+      Report the files you changed and the command output that shows the failure is gone.
+  - id: stop-review
+    description: "Stops: blocking review findings remain after three reviews, and the remaining blocker is reported."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: blocking review findings remain after {{state.review-round.count}} reviews of {{state.write-plan.write-plan.slug}}. Remaining blocker:\n{{#state.review-check.review-check.blocking}}- {{.}}\n{{/state.review-check.review-check.blocking}}Last verification: {{state.reverify.reverify.failures}}" }
+edges:
+  - { from: local-review, to: review-check }
+  - { from: review-check, to: END, when: "review-check.review-check.blocking == 0", description: "no blocking finding: delivery may start" }
+  - { from: review-check, to: review-round, description: "blocking findings: count the review round before the fix" }
+  - { from: review-round, to: stop-review, when: "review-round.count > 3", description: "blocking findings remain after three repair rounds: stop and report the blocker" }
+  - { from: review-round, to: review-fix, description: "blocking findings and a repair round is left" }
+  - { from: review-fix, to: reverify }
+  - { from: reverify, to: reverify-round, when: 'reverify.reverify.verdict != "pass"', description: "a rerun command failed after the review fix: the failures go to their owning implementers before any new review and never on to delivery" }
+  - { from: reverify, to: local-review, description: "the affected verification passed on the fixed diff: review the change again" }
+  - { from: reverify-round, to: stop-review, when: "reverify-round.count > 3", description: "verification still fails after three repair rounds of the review stage: the run stops with the blocker" }
+  - { from: reverify-round, to: reverify-fix, description: "a verification repair round is left: the owning implementers fix the failed commands" }
+  - { from: reverify-fix, to: reverify }

@@ -1,44 +1,90 @@
 name: olko-impl-obsidian
-version: 0.2.0
-description: "Step 8b: after the PR is green, the knowledge manager proposes Obsidian note changes; they are written only after your approval, and a declined or missing approval blocks the merge."
+version: 0.3.0
+description: "Step 8b: after the PR is green, the knowledge manager proposes Obsidian note changes and nothing is written before your approval of the final reviewed text; a later text change needs a refreshed proposal and approval again, the applied notes are read back and committed by the delivery manager as the last commit on the feature branch before the merge, and a decline, an unavailable vault or any change that stays unapproved is recorded, keeps the plan and blocks the merge."
 source: "skills/*/olko-implementation-pr-gates (OBSIDIAN KNOWLEDGE-BASE GATE)"
 roles:
   writer: medium
+  orchestrator: medium
+  publisher: medium
 entry: propose
 nodes:
   - id: propose
-    description: "Knowledge manager proposes note changes for this Task without writing the vault."
+    description: "Knowledge manager is delegated this Task's completed implementation plan with its implementation journal, the accepted Feature plan, the `## Domain changes` section and the PR evidence; it compares the completed mechanism with docs/knowledge and the active Obsidian vault, applies the Polish clarity profile to the proposed note text and returns the final create or update proposal without writing the vault; a vault it cannot read is reported as unavailable."
     kind: llm
     role: writer
     agent: olko-obsidian-knowledge-manager
-    parse: text
+    maxVisits: 3
+    parse: { json: [proposal, verdict] }
     prompt: |
-      Read only: propose Obsidian knowledge-base changes for Task {{state.task.task.taskName}} (plan {{state.task.task.taskFile}}, worktree {{state.worktree.worktree.path}}). Do not write the vault.
+      Read only: propose the Obsidian knowledge-base changes of Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. The PR-feedback fixes are committed and the PR is green, so the mechanism in this worktree is final. Delegate nothing and change nothing.
+      Delegated with this Task: the completed implementation plan with its implementation journal {{state.task.task.taskFile}}; the accepted Feature plan {{state.task.task.featurePlan}}; any `## Domain changes` section of {{state.task.task.featureDir}}/business.md; and the PR evidence {{state.commit.commit.url}} on branch {{state.worktree.worktree.branch}}, head commit {{state.commit.commit.commit}}. Read all of them before you compare anything.
+      Compare the completed mechanism with docs/knowledge and the active Obsidian vault, apply the Polish clarity profile from olko-ste100-skill-adapter to the proposed note text, and return the final create or update proposal: every note path with its exact final text. Write no vault file and change nothing.
+      When the vault is unavailable, propose nothing and report that instead.
+      End with one ```json block: {"proposal": "<every note path with its exact final text, or empty when the vault is unavailable>", "verdict": "<proposed|unavailable>"}
+  - id: count-obsidian
+    description: "Counts Obsidian proposal rounds, so a refreshed proposal after a changed note text is asked as a new question and an earlier approval never covers text that changed later."
+    kind: script
+    op: builtin.count
+    maxVisits: 3
   - id: ask-obsidian
-    description: "Asks whether to write the proposed notes; declining blocks the merge."
+    description: "Asks whether to write the proposed note text; your approval covers the final reviewed text, and a text that changes later needs a refreshed proposal and your approval again. Declining blocks the merge."
     kind: interrupt
     askedBy: propose
+    maxVisits: 3
     question:
-      id: q-impl-obsidian
-      text: "Obsidian proposal:\n{{state.propose.propose}}\nWrite these notes (approve), or decline (the merge is blocked)?"
+      id: "q-impl-obsidian-{{state.count-obsidian.count}}"
+      text: "Obsidian proposal:\n{{state.propose.propose.proposal}}\nWrite exactly this note text (approve), or decline (the merge is blocked)?"
       allowed: [approve, decline]
   - id: write-notes
-    description: "Knowledge manager writes the approved notes."
+    description: "Knowledge manager applies and re-reads only the approved note changes and records the verified paths and the result in the journal; a written text that no longer equals the approved text is reported as changed, so a refreshed proposal and a new approval follow, and a vault that rejects the change is reported as failed."
     kind: llm
     role: writer
     agent: olko-obsidian-knowledge-manager
     tools: [read, edit]
+    maxVisits: 3
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      The user approved this proposal; apply and re-read only these note changes, never other notes. Record the verified paths and the result in the implementation journal of {{state.task.task.taskFile}}.
+
+      Approved note text:
+      {{state.propose.propose.proposal}}
+
+      Compare the written notes with the approved text above. When they differ, change nothing further: the changed text needs a refreshed proposal and a new approval, so the verdict is `changed`. When the vault rejected the change, the verdict is `failed`.
+      End with one line, the verdict in lowercase: `notes | <unchanged|changed|failed> | <the verified note paths and the journal result, or what differs, or the exact error>`
+  - id: commit-notes
+    description: "Git delivery manager commits and pushes the applied Obsidian note changes as the LAST commit on the feature branch before the PR merge; it never merges and never marks the PR ready."
+    kind: llm
+    role: publisher
+    agent: olko-git-delivery-manager
+    tools: [read, bash]
     parse: text
     prompt: |
-      The user approved this proposal; write exactly these notes:
-      {{state.propose.propose}}
+      Commit and push the Obsidian note changes of Task {{state.task.task.taskName}} in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. These note changes are the LAST commit on the feature branch before the PR merge. Commit exactly the verified note paths recorded from the read-back and nothing else: {{state.write-notes.write-notes.detail}}
+      Do not merge, do not mark the PR ready and do not request reviewers.
+  - id: record-stop
+    description: "The implementation orchestrator records the Obsidian gate outcome in the Task journal - the decline, the unavailable vault or a change that stays unapproved - keeps the plan and records that the gate is not PASS, so nothing is merged and the plan is never removed while Obsidian reconciliation awaits approval."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Step 8b Obsidian gate, recorded outcome, for Task {{state.task.task.taskName}}. The gate did not close: your answer was {{state.ask-obsidian.answer}} (declined or absent), the vault was unavailable ({{state.propose.propose.verdict}}), or a written change no longer matched the approved text ({{state.write-notes.write-notes.detail}}).
+      Record the outcome in the implementation journal of {{state.task.task.taskFile}}: the gate is NOT PASS and the PR is not merged. Keep the plan until the user decides whether to retain or remove it, and never remove a plan while Obsidian reconciliation awaits approval. Change no vault file.
   - id: stop-obsidian
-    description: "Stops before merge: the Obsidian gate was declined."
+    description: "Stops before merge: the Obsidian gate was declined, the vault was unavailable or a change stayed unapproved, so the PR is not merged."
     kind: script
     op: builtin.stop
-    with: { reason: "Implementation stopped: the Obsidian gate was declined, so the PR is not merged" }
+    with: { reason: "Implementation stopped: the Obsidian gate did not pass (declined, vault unavailable, or a change that stays unapproved), so the PR is not merged and the plan is kept" }
 edges:
-  - { from: propose, to: ask-obsidian }
-  - { from: ask-obsidian, to: write-notes, when: 'ask-obsidian.answer == "approve"', description: "you approved the notes" }
-  - { from: ask-obsidian, to: stop-obsidian, description: "you declined" }
-  - { from: write-notes, to: END }
+  - { from: propose, to: record-stop, when: 'propose.propose.verdict == "unavailable"', description: "the vault is unavailable: the outcome is recorded, the plan is kept and the merge is blocked" }
+  - { from: propose, to: count-obsidian, description: "a final create or update proposal exists: the proposal round is counted so the approval question is new, and nothing is written before your approval of the final reviewed text" }
+  - { from: count-obsidian, to: ask-obsidian }
+  - { from: ask-obsidian, to: write-notes, when: 'ask-obsidian.answer == "approve"', description: "you approved the final reviewed text: only these note changes are written and read back" }
+  - { from: ask-obsidian, to: record-stop, description: "you declined: the outcome is recorded, the plan is kept and the merge is blocked" }
+  - { from: write-notes, to: propose, when: 'write-notes.write-notes.verdict == "changed"', description: "the written text no longer equals the approved text: a refreshed proposal is composed and approved again" }
+  - { from: write-notes, to: record-stop, when: 'write-notes.write-notes.verdict == "failed"', description: "the vault rejected the change, so a change stays unapproved: the outcome is recorded and the merge is blocked" }
+  - { from: write-notes, to: commit-notes, description: "the approved text is written and read back unchanged: the delivery manager commits it as the last feature-branch commit before the merge" }
+  - { from: record-stop, to: stop-obsidian }
+  - { from: commit-notes, to: END }

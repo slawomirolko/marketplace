@@ -1,23 +1,16 @@
 name: olko-impl-deliver
-version: 0.3.1
-description: "Steps 8-9: the FILE-SIZE GATE before every commit, then commit, push and a draft PR only after your explicit yes; PR check where you choose which findings to fix; Obsidian and editor gates; PR merge only after your yes, which leaves the Task worktree intact. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). Answering no ends the run with the work left in the worktree. An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
-source: "agents/opencode/olko-implementation-orchestrator.md (FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
+version: 0.7.0
+description: "Steps 8-9 under delivery autonomy (owner directive 2026-12-03): with the accepted Task plan and green readiness gates the orchestrator runs the FILE-SIZE GATE before every commit, then commits, pushes and opens a draft PR without asking, watches CI and fixes the PR feedback it selects itself. Step 8b starts only after every PR-feedback fix is committed and pushed and the PR is green. A business-scope or trade-off PR finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) and nothing is fixed before the answer. The owner is interrupted only at the two routine human gates - 8b Obsidian note text and 8c editor inspection - plus a concrete 8D PROMOTE and the 9.1 MAN IN THE MIDDLE case; the 8D memory gate is otherwise autonomous and 8E publishes an approved promotion to the marketplace without asking, stopping at the opened marketplace PR. Step 9.1 then merges that marketplace PR, reinstalls the artifact and proves the installed version equals the merged marketplace version, and only then the project adapter's merge-gate command must exit 0 and the adapter-defined merge-gate confirmation releases the worktree merge (9.2), which keeps the Task worktree intact. A merge gate that does not pass, or a PR that is not merged, stops before closure. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
+source: "agents/opencode/olko-implementation-orchestrator.md (DELIVERY AUTONOMY, USER QUESTION GATE, GRILL EVIDENCE GATE, MERGE GATE, MEMORY MERGE GATE, MARKETPLACE PROMOTION SYNC GATE, step 8E, MARKETPLACE CHANGE MERGE, step 9.1, WORKTREE MERGE, step 9.2, FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
 roles:
   publisher: medium
   implementer: medium
   reviewer: medium
   orchestrator: medium
-entry: ask-commit
+entry: file-size
 limits:
   maxCycleIterations: 3
 nodes:
-  - id: ask-commit
-    description: "Asks for explicit approval of commit, push and a draft PR."
-    kind: interrupt
-    question:
-      id: q-impl-commit
-      text: "Task {{state.task.task.taskName}} is implemented in {{state.worktree.worktree.path}} ({{state.scope-gate.scope-gate.count}} code paths, review: {{state.review-gate.review-gate.blocking.length}} blocking findings). Commit, push and open a draft PR now?"
-      allowed: [commit, "no"]
   - id: file-size
     description: "FILE-SIZE GATE before every commit: the implementation orchestrator reads the file-size cap and its command from the project adapter (AGENTS.md or .agents/skill-config.md; with no command there, the repository's own gate command), runs it on this worktree, treats any non-zero exit as a failure, and records the checked=/violations= line in the Task journal. CI and a pre-commit hook are never evidence for it. The verdict decides the way on: a passing gate commits, a gate that fails on a Task deliverable stops because an over-cap file is never committed, and a gate that fails only on short-lived experiment files commits anyway because nothing stops a commit mechanically."
     kind: llm
@@ -44,7 +37,7 @@ nodes:
     tools: [read, bash]
     parse: { line: [result, commit, url, count] }
     prompt: |
-      The user explicitly approved commit, push and a DRAFT pull request for Task {{state.task.task.taskName}} of Feature {{state.task.task.featureId}} (milestone: the Feature), estimated file budget 15, plan {{state.task.task.taskFile}}, worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}.
+      Delivery autonomy (owner directive 2026-12-03): the accepted Task plan and the green readiness gates authorize this commit, push and DRAFT pull request without asking the owner - a proposal would be a defect, not a gate. Deliver Task {{state.task.task.taskName}} of Feature {{state.task.task.featureId}} (milestone: the Feature), estimated file budget 15, plan {{state.task.task.taskFile}}, worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}.
       Changed code paths ({{state.scope-gate.scope-gate.count}}; documentation paths {{state.scope-gate.scope-gate.docs}}):
       {{#state.scope-gate.scope-gate.paths}}
       - {{.}}
@@ -63,20 +56,83 @@ nodes:
     prompt: |
       Read only: check the PR of branch {{state.worktree.worktree.branch}} (worktree {{state.worktree.worktree.path}}): CI state, the required review bot, the newest inline and issue comments, reviews and thread status. Classify each finding as actionable, question, nit or info. Do not fix, resolve threads or merge.
   - id: ask-fix
-    description: "Asks which PR findings to fix; nothing is fixed automatically."
-    kind: interrupt
-    askedBy: pr-check
+    description: "Delivery autonomy: the implementation orchestrator itself selects the PR findings to fix from the pr-check report; PR-feedback selection is never a confirmation. A business-scope or trade-off finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) instead of being decided here."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read]
     maxVisits: 3
-    question:
-      id: "q-impl-pr-fix-{{state.ask-fix-round.count}}"
-      text: "PR check:\n{{state.pr-check.pr-check}}\nFix which findings? Answer none, or list them."
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { json: [selection, decisions, gate] }
+    prompt: |
+      PR-feedback selection for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. Delivery autonomy (owner directive 2026-12-03): selecting PR feedback is NOT a confirmation - decide yourself and never ask the owner. Select every actionable finding and every nit that costs nothing to fix. A finding that genuinely needs a business-scope or trade-off decision is a DECISION, not a confirmation: never decide it yourself and never put it to the owner here; hand it to the USER QUESTION GATE with the child's options verbatim. A point the artifacts already decide is a defect - fix it in the same change, never ask. Delegate nothing and change no file.
+      QUESTION GATE: read questionReviewerAgent and questionGateCommand from .agents/skill-config.md of the main checkout {{input.project}}; with either unset the gate is off and grill-with-docs alone composes the decision.
+      PR check report:
+      {{state.pr-check.pr-check}}
+      End with one ```json block: {"selection": "<none, or each selected finding on its own line with its file and line>", "decisions": "<empty, or one proposal per business-scope or trade-off decision: the question text with the finding's options and recommendation verbatim, plus cluster, topic, topicTerms, decisionStatement or cites, and the artifacts the answer changes>", "gate": "<on|off>"}
   - id: ask-fix-round
     description: "Counts PR check rounds."
     kind: script
     op: builtin.count
     maxVisits: 3
+  - id: fix-gate
+    description: "QUESTION GATE (only when the project adapter sets questionReviewerAgent and questionGateCommand): the question reviewer checks a business-scope or trade-off decision of the PR feedback against the decision registry before you see it. A decided cluster, an option that reverses an answered decision, or a question about the orchestrator's own consistency is rejected."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      QUESTION GATE for Feature {{state.task.task.featureId}}, Task {{state.task.task.taskName}} (PR feedback). Registry: questionRegistryPattern from .agents/skill-config.md of {{input.project}} (default {{state.task.task.featureDir}}/questions.json). Run your PROCEDURE on this batch, handed over by the implementation orchestrator:
+      {{state.ask-fix.ask-fix.decisions}}
+      Write your table. Number each approved question with the next free [Q<n>] id of the registry. Change no file.
+      End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: every approved question verbatim with its [Q<n>] id, separated by ;; and then the rejected ones with the decision each cites; none: every question was rejected, with the registry decision each one cites; blocked: the missing input or command>`
+  - id: fix-grill
+    description: "grill-with-docs presents only the approved decision, verbatim with its [Q<n>] id, in the user's response language; every turn carries the GRILL EVIDENCE GATE lines and it asks nothing itself."
+    kind: llm
+    role: reviewer
+    skill: grill-with-docs
+    tools: [read]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Present only this decision of Task {{state.task.task.taskName}} (PR feedback, with the finding, its options and the recommendation first), verbatim, each with its [Q<n>] id, with your question content rules. Use the full context, the verified facts, all locked decisions and the child's options verbatim: {{#state.fix-gate.fix-gate}}{{state.fix-gate.fix-gate.detail}}{{/state.fix-gate.fix-gate}}{{^state.fix-gate.fix-gate}}{{state.ask-fix.ask-fix.decisions}}{{/state.fix-gate.fix-gate}}
+      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
+      Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user. Do not add questions and do not change any file.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.
+  - id: ask-fix-decision
+    description: "Puts the business-scope or trade-off decision composed by grill-with-docs to you; it is a decision, not a confirmation, and nothing is fixed before your answer."
+    kind: interrupt
+    askedBy: fix-grill
+    maxVisits: 20
+    question:
+      id: "q-impl-pr-fix-{{state.ask-fix-round.count}}"
+      text: "PR feedback for Task {{state.task.task.taskName}} raises a business-scope or trade-off decision; nothing is fixed before your answer.\n{{state.fix-grill.fix-grill}}"
+  - id: fix-register
+    description: "QUESTION GATE: the implementation orchestrator registers each approved question with propose and records your answer with answer; the question stays open until DELTA CLOSURE has read-back proof."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 20
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      QUESTION GATE for Task {{state.task.task.taskName}}. Delegate nothing, ask nothing and change no code. With questionGateCommand from .agents/skill-config.md of {{input.project}} and the registry (questionRegistryPattern, default {{state.task.task.featureDir}}/questions.json): register each approved question with `propose`, then record the user's answer with `answer`. Do not close any question now.
+      Approved questions: {{state.fix-gate.fix-gate.detail}}
+      User answer: {{state.ask-fix-decision.answer}}
+      List in the Feature tracker {{state.task.task.tracker}} every deliverable this answer touches (plan, tracker, issue text, manifests, code), one row per question: DELTA CLOSURE keeps the decision open until each has read-back proof.
+  - id: stop-fix-gate
+    description: "Stops: the question gate is on but the question reviewer is blocked (missing input or command) or grill-with-docs cannot be loaded; nothing is asked of you."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped: the question gate for PR feedback could not run; no unapproved question is shown to the user." }
   - id: pr-fix
-    description: "The stack implementers fix the findings you selected; the checks run again and the delivery manager pushes a follow-up commit."
+    description: "The stack implementers fix the findings the orchestrator selected; a registered decision answers the business-scope or trade-off finding; the checks run again and the delivery manager pushes a follow-up commit."
     kind: llm
     role: implementer
     agentsFrom: state.stacks.stacks.implementers
@@ -84,8 +140,9 @@ nodes:
     maxVisits: 2
     parse: text
     prompt: |
-      Fix only these PR findings the user selected, for the {{agent.id}} stack in this worktree (Task plan {{state.task.task.taskFile}}). No comments or plan ids in code, no test-first test changes, no CI/CD workflow files.
-      {{state.ask-fix.answer}}
+      Fix only these PR findings the orchestrator selected, for the {{agent.id}} stack in this worktree (Task plan {{state.task.task.taskFile}}). No comments or plan ids in code, no test-first test changes, no CI/CD workflow files.
+      {{state.ask-fix.ask-fix.selection}}
+      Business-scope or trade-off decision of the question gate (apply it to every deliverable it names): {{state.ask-fix-decision.answer}}
   - id: pr-recheck
     description: "Calls the shared checks step after the PR fixes."
     kind: call
@@ -101,8 +158,21 @@ nodes:
     maxVisits: 2
     parse: text
     prompt: |
-      The user approved this follow-up: commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
+      Delivery autonomy: this PR follow-up needs no approval. Commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
       Keep the FILE-SIZE GATE line in the PR description current: {{state.file-size.file-size.detail}}
+  - id: pr-ready
+    description: "8b entry condition (HARD), read only: the implementation orchestrator proves with commands that every PR-feedback fix is committed and pushed and that every required check of the PR passes, because step 8b starts only after the fixes are committed and the PR is green. A red or pending required check, or an uncommitted or unpushed fix, is not green and sends the run back to the PR check instead of into 8b."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, bash]
+    maxVisits: 3
+    parse: { json: [ci, detail] }
+    prompt: |
+      Step 8b entry condition, read only, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}}, draft PR {{state.commit.commit.url}}. Step 8b starts only after the PR-feedback fixes are committed and the PR is green.
+      Prove both halves with commands, never from your own reading of the code: `git status --porcelain` in the worktree is empty and the branch head equals the pushed PR head, so every selected PR-feedback fix is committed and pushed; every required check of the PR reports success (for example `gh pr checks {{state.worktree.worktree.branch}}` and `gh pr view {{state.worktree.worktree.branch}} --json statusCheckRollup,mergeStateStatus`). A red or pending required check, or a fix that is still uncommitted or unpushed, is not green.
+      Change no file, commit nothing, merge nothing and ask nothing.
+      End with one ```json block: {"ci": "<green|pending|red>", "detail": "<the required checks with their state, and the commit that carries the last PR-feedback fix>"}
   - id: obsidian
     description: "Obsidian knowledge-base gate; skipped when switches.obsidian is off."
     kind: subgraph
@@ -110,49 +180,244 @@ nodes:
     enabledWhen: "switches.obsidian == true"
     required: true
   - id: editor
-    description: "Editor syntax and structure verification in a new VS Code window; skipped when switches.editor is off."
+    description: "Steps 8c and 8D in a new VS Code window: the orchestrator opens the worktree, runs the memory audit and applies the 8D standing policy for MERGE, ADD, REMOVE and CAP without asking, presents the one 8D PROMOTE confirmation when a lesson qualifies, and then asks you to confirm the 8c inspection; the memory files and any approved promotion are committed before the merge. A failed launch is a blocker. Skipped when switches.editor is off."
     kind: subgraph
     workflow: olko-impl-editor
     enabledWhen: "switches.editor == true"
     required: true
+  - id: marketplace-sync
+    description: "Step 8E, only after an approved 8D promotion: the marketplace sync manager strips the project adapter, bumps the changed skill's SemVer in SKILL.md and registry.json (an agent definition carries no version, so its recorded version is the merged marketplace commit), regenerates the indexes, runs the marketplace test suite and opens the marketplace pull request. It stops at that opened PR and never merges it; with no approved promotion it records notApplicable with the reason. It runs autonomously and never asks you anything, and a failed publication blocks the merge instead of allowing it."
+    kind: llm
+    role: publisher
+    agent: olko-marketplace-skill-sync-manager
+    tools: [read, edit, bash]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Step 8E, MARKETPLACE PROMOTION SYNC GATE (owner directive 2026-12-07), for Task {{state.task.task.taskName}}. It is never a question: run it autonomously, treat the approved 8D promotion as the caller's selection and ask the owner nothing. The 8D promotion result: {{state.promote-apply.promote-apply.verdict}}; the approved proposal: {{state.apply-memory.apply-memory.promotion}}; the owner's answer: {{state.ask-promote.answer}}.
+      When 8D approved no promotion (no qualifying proposal, a rejection, or the memory gate did not run), record `8E: notApplicable` with the reason in the `8E` record of the project's merge-gate record, change nothing and end with `8e | notApplicable | <reason>`.
+      Otherwise publish the approved rule as its own marketplace pull request: strip the project adapter, bump the changed skill's SemVer in its `SKILL.md` and in `registry.json`, regenerate the indexes, run the marketplace test suite, and open the marketplace pull request. Never hand-copy the file into the project and never merge that PR - merging is step 9.1. Record the opened PR and the artifact's version in the `8E` record of the project's merge-gate record: a skill records its new SemVer, and an agent definition carries no `version:`, so its recorded version is the merged marketplace commit. A failed publication is a blocker, not a reason to merge anyway.
+      End with one line, the verdict in lowercase: `8e | <opened|notApplicable|failed> | <PR url and the version, the notApplicable reason, or the blocking error>`
+  - id: stop-marketplace-sync
+    description: "Stops before any merge: step 8E could not publish the approved promotion, and the project PR is never merged against an unpublished rule."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped: step 8E marketplace publication failed; never merge the project PR against an unpublished rule:\n{{state.marketplace-sync.marketplace-sync.detail}}" }
+  - id: marketplace-audit
+    description: "QUESTION GATE AUDIT before the 9.1 marketplace merge, only when the question gate is on: the implementation orchestrator runs the registry `audit` as one bare command and it must exit 0 before ANY merge. A non-zero exit is a blocker, so no marketplace merge and no worktree merge starts. With the question gate off there is no registry to audit and 9.1 runs without it."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [audit, verdict, detail] }
+    prompt: |
+      QUESTION GATE AUDIT for Task {{state.task.task.taskName}}, before the step 9.1 marketplace merge and therefore before any merge of this Task. Delegate nothing, ask nothing and change no code.
+      Read questionGateCommand and questionRegistryPattern from .agents/skill-config.md of {{input.project}} (registry default {{state.task.task.featureDir}}/questions.json). Run the command's `audit` as one bare command against that registry. It must exit 0 before this marketplace merge: a non-zero exit is a blocker, so nothing is merged and the failing lines are reported. Record the audit result in the implementation journal of {{state.task.task.taskFile}}; an audit that did not run is never written as passed.
+      End with one line, the verdict in lowercase: `audit | <pass|blocked> | <the audit result lines, or the missing command or input>`
+  - id: marketplace-merge
+    description: "Step 9.1, optional: the marketplace sync manager merges the marketplace pull request that 8E opened, reinstalls the merged artifact into this worktree and proves the installed version equals the merged marketplace version. With no marketplace PR it records notApplicable with the reason. When it detects drift - a newer or diverged marketplace version, a conflict with the published base, or an artifact it cannot reconstruct - it merges nothing and the one man-in-the-middle question follows."
+    kind: llm
+    role: publisher
+    agent: olko-marketplace-skill-sync-manager
+    tools: [read, bash]
+    maxVisits: 3
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Step 9.1, MARKETPLACE CHANGE MERGE (owner directive 2026-12-10), for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. The 8E result: {{state.marketplace-sync.marketplace-sync.verdict}} ({{state.marketplace-sync.marketplace-sync.detail}}). The one man-in-the-middle declaration the USER QUESTION GATE recorded, when one was recorded: {{state.marketplace-drift-register.marketplace-drift-register}}; the owner's answer: {{state.ask-marketplace-drift.answer}}
+      When 8E opened no marketplace PR, record `9.1: notApplicable` with the reason and end with `9.1 | notApplicable | <reason>`.
+      Otherwise merge that marketplace pull request, reinstall the merged artifact into this worktree and prove the installed version equals the merged marketplace version. Record the merged PR, the merged commit, the version before → after, the installed version and the equality proof in the `8E` record of the project's merge-gate record.
+      MAN IN THE MIDDLE (HARD): when the marketplace already carries a newer or diverged version of the artifact, the local copy conflicts with the published base, an adapter-less artifact cannot be reconstructed, or any other condition needs the owner's explicit declaration, merge nothing and end with the drift verdict naming the detected drift and both versions; the owner's declaration is asked before any merge, exactly once, through the USER QUESTION GATE. Never force-push, never overwrite the marketplace version and never merge past an unresolved conflict, and never let a failed sync fall through to 9.2. With the declaration recorded - the owner's adopt, publish or abort, or the decision the registry already holds - finish as merged (adopt the marketplace version or publish the local change) or as declined (abort), and record the decision with its reason; when the question gate was off, the owner's answer is the declaration, so record it with every deliverable it changes in the implementation journal of {{state.task.task.taskFile}} and in the Feature tracker {{state.task.task.tracker}} before 9.1 closes; a drift that is still there after that one declaration is reported as drift again and is never asked a second time. Only a closed 9.1 (merged, notApplicable or a recorded decision) lets 9.2 start.
+      End with one line, the verdict in lowercase: `9.1 | <merged|notApplicable|declined|drift|blocked> | <merged PR, commit, version before → after, installed version and equality proof; or the drift with the local and marketplace versions; or the blocker>`
+  - id: marketplace-drift-proposal
+    description: "Step 9.1 man in the middle: the implementation orchestrator composes the one declaration as a proposal in the input contract of the question reviewer - the detected drift, the local and the marketplace version, exactly three options (adopt, publish, abort) with their label, semantics and effect, and every deliverable the answer changes - so the gate has a proposal to check. It asks you nothing and changes no file."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { json: [proposal] }
+    prompt: |
+      Step 9.1 MAN IN THE MIDDLE for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}: the marketplace sync manager merged nothing because it detected drift, and this declaration is never yours to decide. Compose the ONE declaration the USER QUESTION GATE puts to the owner. Delegate nothing, ask nothing and change no file.
+      The drift it detected: {{state.marketplace-merge.marketplace-merge.detail}}
+      QUESTION GATE: read questionReviewerAgent and questionGateCommand from .agents/skill-config.md of the main checkout {{input.project}}; with either unset the gate is off and grill-with-docs alone composes the question from this proposal.
+      The proposal is one JSON object in the input contract of the question reviewer: `cluster`, `topic`, `topicTerms`, `questionText` naming the detected drift, the local and the marketplace version, `decisionStatement` (or `cites` an OPEN decision), `artifacts` listing every deliverable the answer changes and never empty (the artifact copy in this worktree, the marketplace copy, the version record), `kind` `confirmation`, and exactly three options with `label`, `semantics` and `effect`: adopt (take the marketplace version), publish (publish the local change) and abort (stop the marketplace sync). Keep the text in the language of the drift report and never offer a merge past an unresolved conflict.
+      End with one ```json block: {"proposal": "<the one proposal as JSON text>"}
+  - id: marketplace-drift-gate
+    description: "QUESTION GATE (only when the project adapter sets questionReviewerAgent and questionGateCommand): the question reviewer checks the one 9.1 man-in-the-middle declaration against the decision registry before you see it. A drift the registry already decides, or an option that reverses an answered decision, is rejected; a blocked reviewer stops the run without asking."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      QUESTION GATE for Feature {{state.task.task.featureId}}, Task {{state.task.task.taskName}} (step 9.1 marketplace change merge). Registry: questionRegistryPattern from .agents/skill-config.md of {{input.project}} (default {{state.task.task.featureDir}}/questions.json). Run your PROCEDURE on this one man-in-the-middle confirmation proposal, composed by the implementation orchestrator from the drift the marketplace sync manager reported:
+      {{state.marketplace-drift-proposal.marketplace-drift-proposal.proposal}}
+      The drift the sync manager detected: {{state.marketplace-merge.marketplace-merge.detail}}
+      The proposal must name the detected drift, the local and the marketplace version, and exactly three options: adopt (take the marketplace version), publish (publish the local change) and abort (stop the marketplace sync). Approve it unless the registry already decides this drift or one of its options reverses an answered decision; never reword it, never answer it and never add an option.
+      Write your table. Number an approved question with the next free [Q<n>] id of the registry. Change no file.
+      End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question verbatim with its [Q<n>] id; none: why it is already decided, with the registry decision it cites; blocked: the missing input or command>`
+  - id: marketplace-drift-grill
+    description: "grill-with-docs composes the one 9.1 man-in-the-middle confirmation in the user's response language - the detected drift, both versions and the adopt/publish/abort options - carrying the GRILL EVIDENCE GATE lines, and asks nothing itself; the workflow puts its text to you."
+    kind: llm
+    role: reviewer
+    skill: grill-with-docs
+    tools: [read]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Present the ONE step 9.1 MARKETPLACE CHANGE MERGE confirmation of Task {{state.task.task.taskName}} as a `kind: confirmation` question, with your question content rules: name the detected drift, the local and the marketplace version, and exactly three options - adopt (take the marketplace version), publish (publish the local change) and abort (stop the marketplace sync). Name every deliverable the answer changes (`artifacts`, never empty): the artifact copy in this worktree, the marketplace copy and the version record. Never offer a merge past an unresolved conflict.
+      The proposal composed by the implementation orchestrator: {{state.marketplace-drift-proposal.marketplace-drift-proposal.proposal}}
+      The drift detected by the marketplace sync manager: {{state.marketplace-merge.marketplace-merge.detail}}
+      The declaration approved before you, verbatim: {{state.marketplace-drift-gate.marketplace-drift-gate.detail}}
+      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
+      Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user and takes adopt, publish or abort as the answer. Do not add questions and do not change any file.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.
+  - id: ask-marketplace-drift
+    description: "Step 9.1 man in the middle: the one marketplace confirmation, composed by grill-with-docs (and approved by the question reviewer when the gate is set), asked before any merge when the marketplace carries a newer or diverged version, the local copy conflicts with the published base, or the artifact cannot be reconstructed. It is asked exactly once; a drift that comes back after your declaration stops 9.1 instead of asking again."
+    kind: interrupt
+    askedBy: marketplace-drift-grill
+    maxVisits: 1
+    question:
+      id: q-impl-marketplace-drift
+      text: "{{state.marketplace-drift-grill.marketplace-drift-grill}}"
+      allowed: [adopt, publish, abort]
+  - id: marketplace-drift-register
+    description: "QUESTION GATE, only when the question gate is on: the implementation orchestrator records the one 9.1 man-in-the-middle declaration with propose and your answer with answer - or, when the question reviewer rejected the proposal because the registry already decides the drift, records that cited registry decision as the one declaration instead - runs the registry audit before the marketplace merge, lists every deliverable the declaration changes, and keeps the decision open until DELTA CLOSURE has read-back proof. The journal and tracker rows are written in every run of this node; init, propose, answer and audit run only when questionGateCommand is set."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      QUESTION GATE for Task {{state.task.task.taskName}}, the one step 9.1 MAN IN THE MIDDLE declaration, before the marketplace merge. Delegate nothing, ask nothing and change no code. Read questionGateCommand and questionRegistryPattern from .agents/skill-config.md of {{input.project}} (registry default {{state.task.task.featureDir}}/questions.json).
+      REGISTRY LIFECYCLE, only when questionGateCommand is set: when the registry is absent, run `init --feature {{state.task.task.featureId}} --session {{state.task.task.taskName}}` once before the first proposal. The approved proposal: {{state.marketplace-drift-proposal.marketplace-drift-proposal.proposal}}. The owner's answer: {{state.ask-marketplace-drift.answer}}. When the question reviewer rejected the proposal because the registry already decides this drift, record that cited registry decision as the one declaration instead of asking again ({{state.marketplace-drift-gate.marketplace-drift-gate.detail}}). Otherwise register the proposal with `propose`, number it with its next free [Q<n>] id and record the owner's answer with `answer`; do not close the question now. Run the registry `audit` and record its result: a non-zero exit is a blocker and the merge never starts.
+      With no questionGateCommand there is no registry: run no init, propose, answer or audit and record the declaration from the answer alone.
+      JOURNAL AND TRACKER, in every case: record the declaration, the audit result when one ran, and every deliverable it changes in the implementation journal of {{state.task.task.taskFile}}. List in the Feature tracker {{state.task.task.tracker}} every deliverable this declaration touches (the artifact copy in this worktree, the marketplace copy, the version record, manifests), one row per declaration: DELTA CLOSURE keeps the decision open until each has read-back proof.
+  - id: stop-marketplace-merge
+    description: "Stops before the worktree merge: step 9.1 did not close - it is blocked by an unresolved conflict or a failed sync, the question reviewer could not check the one man-in-the-middle proposal, the registry audit before the 9.1 merge failed, grill-with-docs could not compose it, or the drift came back after the one declaration was recorded. A failed marketplace sync never falls through to 9.2 and the question is never asked twice."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at step 9.1: the marketplace change merge did not close; 9.2 never starts while 9.1 is unrecorded, the marketplace question was blocked or its registry audit failed, or the drift came back after the one recorded declaration:\n{{state.marketplace-merge.marketplace-merge.detail}}" }
+  - id: merge-gate
+    description: "MERGE GATE (HARD, NEVER WAIVED) before any merge: the implementation orchestrator runs the merge-gate command the project adapter names, treats any non-zero exit as a failure and records the result in the Task journal; green CI, passing tests and build output are never gate evidence, and a gate that was not performed is never recorded as PASS. When the adapter names no command, the recorded evidence is your verbatim confirmation at the confirmation that follows plus the recorded 8D, 8E and 9.1 results."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      MERGE GATE (HARD, NEVER WAIVED) for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}, before step 9.2 merges anything. Read AGENTS.md and .agents/skill-config.md of {{input.project}} for the merge-gate command the project adapter names and run it. Any non-zero exit is a failed gate. Change no code and merge nothing here.
+      Record the command and its result in the implementation journal of {{state.task.task.taskFile}}. Green CI, passing tests, compiler or build output and any other automated check are never evidence for this gate, and a gate that was not performed is never recorded as PASS. When the adapter names no command, run nothing and record that your verbatim confirmation plus the recorded 8D, 8E and 9.1 results are the evidence.
+      End with one line, the verdict in lowercase: `merge-gate | <pass|none|failed> | <the command and its result, or none: the adapter names no command, or failed: the failing lines>`
+  - id: stop-merge-gate
+    description: "Stops before any merge: the project adapter's merge-gate command exited non-zero, so the worktree merge never starts and closure never runs."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at the MERGE GATE: the project adapter's merge-gate command did not pass, so the worktree is not merged and no closure or worktree removal runs:\n{{state.merge-gate.merge-gate.detail}}" }
   - id: ask-merge
-    description: "Step 9: asks for explicit approval to merge the PR. Merge keeps the Task worktree intact; the worktree is removed only in closure step 13."
+    description: "Step 9.2, the adapter-defined merge-gate confirmation: asks for the worktree merge only after the routine gates 8b (Obsidian note text) and 8c (editor inspection) are recorded and confirmed, the 8D memory gate is recorded, 8E is closed (published or notApplicable), 9.1 is closed (merged, notApplicable or a recorded owner or registry decision) and the adapter's merge-gate command passed or named none. Merge keeps the Task worktree intact; the worktree is removed only in closure step 13."
     kind: interrupt
     question:
       id: q-impl-merge
-      text: "Task {{state.task.task.taskName}}: PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}}. Merge it now? The Task worktree stays intact. Answer merge, or leave to keep the PR open."
+      text: "Task {{state.task.task.taskName}}: PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}}. Gates recorded: 8b Obsidian, 8c editor, 8D memory (promotion result: {{state.promote-apply.promote-apply.verdict}}), 8E marketplace publication {{state.marketplace-sync.marketplace-sync.verdict}}, 9.1 marketplace change merge {{state.marketplace-merge.marketplace-merge.verdict}}, merge gate: {{state.merge-gate.merge-gate.detail}}. Merge the worktree now (step 9.2)? The merge runs only through olko-worktree-lifecycle-manager, and only after the project adapter's merge-gate command exits 0 or, with no command named, after your verbatim confirmation; the Task worktree stays intact. Answer merge, or leave to keep the PR open."
       allowed: [merge, "leave"]
   - id: merge-retain
-    description: "Step 9: after your yes, the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch."
+    description: "Step 9.2 WORKTREE MERGE: after the merge-gate command passed, the adapter-defined merge-gate confirmation and a closed 9.1, the question gate's registry audit runs and must exit 0, then the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch. The next step verifies the merge, so a merge that did not happen never runs closure."
     kind: llm
     role: publisher
     agent: olko-worktree-lifecycle-manager
-    tools: [read, bash]
+    tools: [read, edit, bash]
     parse: text
     prompt: |
-      The user approved the merge of PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}. Phase merge-retain only. Merge the PR, update the target branch, and keep the Task worktree {{state.worktree.worktree.path}} and its branch intact: do not remove the worktree or the branch and do not delete any plan.
+      Phase merge-retain only, step 9.2 WORKTREE MERGE, for PR {{state.commit.commit.url}} on branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}. Load olko-implementation-pr-gates before the merge call. The MERGE GATE is a HARD STOP until every required gate is recorded - 8b Obsidian note text applied and committed, 8c editor inspection confirmed, the 8D memory gate recorded (audit count, every applied row, the promotion decision and the committed memory files), 8E closed (an approved rule published as its own marketplace PR, or recorded notApplicable with the reason) and 9.1 closed (the marketplace PR merged with the reinstall and the version equality proof, recorded notApplicable, or a recorded owner or registry decision). A 9.1 that did not run is recorded as notApplicable, never silently skipped. Merge only after the project adapter's merge-gate command exits 0 - its recorded result is {{state.merge-gate.merge-gate.detail}}; when the adapter names no command, the owner's verbatim confirmation of 8b and 8c plus the recorded 8D, 8E and 9.1 results is the recorded evidence. A gate that was not performed is never recorded as PASS.
+      QUESTION GATE AUDIT (HARD): with questionGateCommand from .agents/skill-config.md (unset: the gate is off), run its `audit` as one bare command against the registry resolved from questionRegistryPattern (default {{state.task.task.featureDir}}/questions.json). It must exit 0 before this merge; a non-zero exit is a blocker, so merge nothing and report the failing lines. Record the audit result in the implementation journal of {{state.task.task.taskFile}}; an audit that did not run is never written as passed.
+      Merge the PR, update the target branch, and keep the Task worktree {{state.worktree.worktree.path}} and its branch intact: do not remove the worktree or the branch and do not delete any plan.
       Return the PR URL and the merge commit.
+  - id: merge-verify
+    description: "Step 9.2 record check: the implementation orchestrator verifies in the repository that the PR really is merged into the target branch and records the merge commit in the journal; a merge that did not happen stops the run here, so acceptance E2E and cleanup (11-13, worktree removal) never run on an unmerged branch."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Step 9.2 WORKTREE MERGE, record check, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. Read only: verify in the repository that the PR {{state.commit.commit.url}} is really merged into {{state.worktree.worktree.base}} and that the Task worktree and its branch still exist. Change no code, merge nothing and remove nothing.
+      What the merge step reported: {{state.merge-retain.merge-retain}}
+      Record the merge commit and this verification in the implementation journal of {{state.task.task.taskFile}}. A gate that was not performed is never recorded as PASS, and an unmerged PR is never recorded as merged.
+      End with one line, the verdict in lowercase: `merge | <merged|not-merged> | <the merge commit and what proves the merge, or why the PR is not merged>`
+  - id: stop-merge-retain
+    description: "Stops instead of running closure: the PR is not merged - a failed merge or a failed registry audit - so acceptance E2E and cleanup (11-13, worktree removal) never run on an unmerged branch."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at step 9.2: the worktree PR is not merged, so closure and worktree removal never run:\n{{state.merge-verify.merge-verify.detail}}" }
   - id: closure
     description: "Closure after a merge: acceptance E2E (11), post-merge runtime (12), the Feature steps (12a, 12b), then cleanup (13) with the run moved out of the worktree before it is removed."
     kind: group
     workflow: olko-impl-closure
 edges:
-  - { from: ask-commit, to: file-size, when: 'ask-commit.answer == "commit"', description: "you approved commit and draft PR: the file-size gate runs before the commit" }
-  - { from: ask-commit, to: END, description: "you answered no: the work stays in the worktree" }
-  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
+  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "delivery autonomy: the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
   - { from: file-size, to: pr-push, when: 'file-size.file-size.verdict == "pass" || file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, before the follow-up commit: push the PR fixes" }
   - { from: file-size, to: stop-file-size, description: "the gate failed on a Task deliverable: an over-cap file of a Task deliverable is never committed" }
   - { from: commit, to: pr-check }
   - { from: pr-check, to: ask-fix-round }
   - { from: ask-fix-round, to: ask-fix }
-  - { from: ask-fix, to: obsidian, when: 'ask-fix.answer == "none"', description: "no finding to fix" }
-  - { from: ask-fix, to: pr-fix, description: "you selected findings" }
+  - { from: ask-fix, to: fix-gate, when: 'ask-fix.ask-fix.decisions != "" && ask-fix.ask-fix.gate == "on"', description: "a business-scope or trade-off decision and the question gate is on: the question reviewer checks it first" }
+  - { from: ask-fix, to: fix-grill, when: 'ask-fix.ask-fix.decisions != ""', description: "a business-scope or trade-off decision and the question gate is off: grill-with-docs composes it" }
+  - { from: ask-fix, to: pr-ready, when: 'ask-fix.ask-fix.selection == "none"', description: "the orchestrator selected no finding and there is no decision: no PR-feedback fix to make, so the 8b entry condition checks that the fixes are committed and the PR is green" }
+  - { from: ask-fix, to: pr-fix, description: "the orchestrator selected PR findings without asking: the stack implementers fix them" }
+  - { from: fix-gate, to: stop-fix-gate, when: 'fix-gate.fix-gate.verdict == "blocked"', description: "the question reviewer is blocked" }
+  - { from: fix-gate, to: pr-fix, when: 'fix-gate.fix-gate.verdict == "none" && ask-fix.ask-fix.selection != "none"', description: "every decision was rejected as already decided: the registry decision is applied and the selected findings are fixed, nothing is asked" }
+  - { from: fix-gate, to: pr-ready, when: 'fix-gate.fix-gate.verdict == "none"', description: "every decision was rejected as already decided and nothing is left to fix: the 8b entry condition checks that the fixes are committed and the PR is green" }
+  - { from: fix-gate, to: fix-grill, description: "approved decisions: grill-with-docs presents them" }
+  - { from: fix-grill, to: stop-fix-gate, when: 'fix-grill.fix-grill == "blocker | grill-with-docs cannot be loaded"', description: "grill-with-docs could not be loaded" }
+  - { from: fix-grill, to: ask-fix-decision, description: "the composed business-scope or trade-off decision goes to you" }
+  - { from: ask-fix-decision, to: fix-register, when: 'ask-fix.ask-fix.gate == "on"', description: "question gate on: your answer is registered first" }
+  - { from: ask-fix-decision, to: pr-fix, when: 'ask-fix.ask-fix.selection != "none"', description: "question gate off: the answer is applied and the selected findings are fixed" }
+  - { from: ask-fix-decision, to: pr-ready, description: "question gate off and nothing left to fix: the 8b entry condition checks that the fixes are committed and the PR is green" }
+  - { from: fix-register, to: pr-fix, when: 'ask-fix.ask-fix.selection != "none"', description: "the decision is registered: the selected findings are fixed" }
+  - { from: fix-register, to: pr-ready, description: "the decision is registered and nothing is left to fix: the 8b entry condition checks that the fixes are committed and the PR is green" }
   - { from: pr-fix, to: pr-recheck }
   - { from: pr-recheck, to: file-size, description: "the checks passed after the PR fixes: the file-size gate runs again before the follow-up commit" }
   - { from: pr-push, to: pr-check }
+  - { from: pr-ready, to: obsidian, when: 'pr-ready.pr-ready.ci == "green"', description: "every required check passes and every PR-feedback fix is committed and pushed: step 8b starts and the knowledge manager proposes the Obsidian note text" }
+  - { from: pr-ready, to: pr-check, description: "the PR is not green - a required check is red or pending, or a PR-feedback fix is still uncommitted or unpushed - so 8b never starts: the PR check reads the PR again and the orchestrator fixes what it selects" }
   - { from: obsidian, to: editor }
-  - { from: editor, to: ask-merge }
-  - { from: ask-merge, to: merge-retain, when: 'ask-merge.answer == "merge"', description: "you approved the merge" }
+  - { from: editor, to: marketplace-sync, description: "8b and 8c are confirmed and the 8D memory gate is recorded: step 8E publishes an approved promotion to the marketplace, or records notApplicable when there is none" }
+  - { from: marketplace-sync, to: stop-marketplace-sync, when: 'marketplace-sync.marketplace-sync.verdict == "failed"', description: "the marketplace publication failed: a blocker, no merge" }
+  - { from: marketplace-sync, to: marketplace-audit, when: 'ask-fix.ask-fix.gate == "on"', description: "the approved rule is published as its own marketplace PR, or 8E recorded notApplicable, and the question gate is on: the registry audit must exit 0 before the 9.1 marketplace merge" }
+  - { from: marketplace-sync, to: marketplace-merge, description: "the approved rule is published as its own marketplace PR, or 8E recorded notApplicable, and the question gate is off so there is no registry to audit: step 9.1 merges that PR and proves the installed version" }
+  - { from: marketplace-audit, to: stop-marketplace-merge, when: 'marketplace-audit.marketplace-audit.verdict == "blocked"', description: "the registry audit before the 9.1 merge did not exit 0: no marketplace merge starts, so 9.2 never starts either" }
+  - { from: marketplace-audit, to: marketplace-merge, description: "the registry audit exited 0: step 9.1 merges the marketplace PR, reinstalls the merged artifact and proves the installed version" }
+  - { from: marketplace-merge, to: stop-marketplace-merge, when: 'marketplace-merge.marketplace-merge.verdict == "blocked" || marketplace-merge.marketplace-merge.verdict == "drift" && ask-marketplace-drift.answer != null || marketplace-merge.marketplace-merge.verdict == "drift" && marketplace-drift-register.marketplace-drift-register != null', description: "9.1 is blocked by an unresolved conflict or a failed sync, or the drift came back after the one declaration was recorded (your answer, or the decision the registry already holds): 9.2 never starts, a failed sync never falls through and the question is never asked twice" }
+  - { from: marketplace-merge, to: marketplace-drift-proposal, when: 'marketplace-merge.marketplace-merge.verdict == "drift" && ask-marketplace-drift.answer == null && marketplace-drift-register.marketplace-drift-register == null', description: "the marketplace carries a newer or diverged version, the local copy conflicts with the published base, or the artifact cannot be reconstructed, and nothing was declared yet: the orchestrator composes the one man-in-the-middle proposal the question gate can check" }
+  - { from: marketplace-merge, to: merge-gate, description: "9.1 is closed (merged, notApplicable or a recorded owner or registry decision): the adapter's merge-gate command runs and its result is recorded before any merge" }
+  - { from: merge-gate, to: stop-merge-gate, when: 'merge-gate.merge-gate.verdict == "failed"', description: "the merge-gate command exited non-zero: a gate that did not pass is never recorded as PASS, so nothing is merged and no closure runs" }
+  - { from: merge-gate, to: ask-merge, description: "the merge-gate command exited 0, or the adapter names no command and your verbatim confirmation becomes the recorded evidence: the adapter-defined merge-gate confirmation goes to you" }
+  - { from: marketplace-drift-proposal, to: marketplace-drift-gate, when: 'ask-fix.ask-fix.gate == "on"', description: "the question gate is on: the question reviewer checks the composed proposal, with its cluster, artifacts and three options, before you see it" }
+  - { from: marketplace-drift-proposal, to: marketplace-drift-grill, description: "the question gate is off: grill-with-docs alone composes the one man-in-the-middle confirmation from the composed proposal" }
+  - { from: marketplace-drift-gate, to: stop-marketplace-merge, when: 'marketplace-drift-gate.marketplace-drift-gate.verdict == "blocked"', description: "the question reviewer is blocked (missing input or command): nothing is put to you, no declaration is recorded and 9.1 stays open" }
+  - { from: marketplace-drift-gate, to: marketplace-drift-register, when: 'marketplace-drift-gate.marketplace-drift-gate.verdict == "none"', description: "the registry already decides this drift: that cited decision is recorded as the one declaration and 9.1 applies it in the same change, nothing is asked" }
+  - { from: marketplace-drift-gate, to: marketplace-drift-grill, description: "the proposal is approved: grill-with-docs composes the one man-in-the-middle question from it" }
+  - { from: marketplace-drift-grill, to: stop-marketplace-merge, when: 'marketplace-drift-grill.marketplace-drift-grill == "blocker | grill-with-docs cannot be loaded"', description: "grill-with-docs could not be loaded: nothing is asked, no declaration is recorded and 9.1 stays open" }
+  - { from: marketplace-drift-grill, to: ask-marketplace-drift, description: "the composed man-in-the-middle confirmation goes to you, once" }
+  - { from: ask-marketplace-drift, to: marketplace-drift-register, when: 'ask-fix.ask-fix.gate == "on"', description: "question gate on and you answered adopt, publish or abort: the question is proposed with its [Q<n>] id, your answer is recorded, the registry audit runs and every deliverable it changes is listed before 9.1 merges anything" }
+  - { from: ask-marketplace-drift, to: marketplace-merge, description: "question gate off and you answered adopt, publish or abort: your answer is the declaration, there is no registry to propose to or audit, and 9.1 applies it and records it with every deliverable it changes" }
+  - { from: marketplace-drift-register, to: marketplace-merge, description: "the one declaration is recorded (your answer, or the decision the registry already holds): 9.1 runs again and closes as merged or declined, so 9.2 can follow" }
+  - { from: ask-merge, to: merge-retain, when: 'ask-merge.answer == "merge"', description: "you confirmed the merge at the adapter-defined merge-gate confirmation: step 9.2 merges the worktree" }
   - { from: ask-merge, to: END, description: "you answered leave: PR stays open, no merge and no cleanup" }
-  - { from: merge-retain, to: closure, description: "PR merged; worktree kept; closure runs acceptance E2E first" }
+  - { from: merge-retain, to: merge-verify, description: "the worktree lifecycle manager merged the PR: the merge is verified in the repository and recorded before anything else runs" }
+  - { from: merge-verify, to: stop-merge-retain, when: 'merge-verify.merge-verify.verdict == "not-merged"', description: "the PR is not merged: no closure and no worktree removal of an unmerged branch" }
+  - { from: merge-verify, to: closure, description: "the worktree PR is merged after every required gate and a closed 9.1; worktree kept; closure runs acceptance E2E first" }
   - { from: closure, to: END }

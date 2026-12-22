@@ -1,0 +1,48 @@
+name: olko-software-factory-feature-merge
+version: 0.1.0
+description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then asks exactly one question with merge, leave or stop. Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place and the run cleans nothing up."
+source: "agents/opencode/olko-software-factory-feature.md (VS CODE AND MERGE GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 10: VS Code inspection and merge decision)"
+entry: open-editor
+roles:
+  orchestrator: high
+  publisher: medium
+limits:
+  maxCycleIterations: 2
+nodes:
+  - id: open-editor
+    description: "Step 10: opens the absolute worktree path in Visual Studio Code by direct shell invocation and reports whether the window opened; an absent or failing code is recorded verbatim and the run continues to the merge question without claiming the inspection succeeded."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [opened, worktreePath, detail] }
+    prompt: |
+      Step 10, Visual Studio Code inspection of the feature `{{state.write-plan.write-plan.slug}}`.
+      Run `code --new-window {{state.worktree.worktree.path}}` directly. Never use `--wait`, never target the main checkout {{input.project}}, and never substitute another editor.
+      When `code` is absent or the command fails, record the exact error and still report it; the merge question is asked anyway and no inspection is claimed.
+      End with one ```json block: {"opened": <true|false>, "worktreePath": "{{state.worktree.worktree.path}}", "detail": "<the code result, or the exact error>"}
+  - id: ask-merge
+    description: "Step 10 gate: asks exactly one question with merge, leave or stop, after the pull request exists and the worktree is open in Visual Studio Code; this is the only delivery question."
+    kind: interrupt
+    askedBy: open-editor
+    question:
+      id: q-feature-merge
+      text: "Feature `{{state.write-plan.write-plan.slug}}` is delivered.\nPlan: {{state.write-plan.write-plan.planFile}}\nWorktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}\nPull request: {{state.delivery-pr.delivery-pr.prUrl}}\nVisual Studio Code: {{state.open-editor.open-editor.detail}}\n\nMerge the pull request, leave it open, or stop?"
+      allowed: [merge, leave, stop]
+  - id: merge-pr
+    description: "Step 10: on an explicit merge, runs `gh pr merge` for that pull request; never force-push, never use the admin override and never merge while a required check fails, and a failing merge keeps the pull request open."
+    kind: llm
+    role: publisher
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [verdict, detail] }
+    prompt: |
+      Step 10: the user answered merge for the pull request {{state.delivery-pr.delivery-pr.prUrl}} of branch {{state.worktree.worktree.branch}}.
+      Run `gh pr merge` for exactly that pull request after the answer. Never force-push, never use `--admin`, and never merge while a required check fails. When the required checks fail or the merge command fails, keep the pull request open, report the failure and change nothing else.
+      Leave the worktree {{state.worktree.worktree.path}} in place; clean nothing up.
+      End with one ```json block: {"verdict": "<merged|kept>", "detail": "<the merge result with the merge commit, or the exact failure that kept the pull request open>"}
+edges:
+  - { from: open-editor, to: ask-merge }
+  - { from: ask-merge, to: merge-pr, when: 'ask-merge.answer == "merge"', description: "you answered merge: this pull request is merged, never with a force-push or an admin override" }
+  - { from: ask-merge, to: END, description: "you answered leave or stop: nothing is merged and the pull request stays open" }
+  - { from: merge-pr, to: END }

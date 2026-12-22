@@ -1,6 +1,6 @@
 name: olko-review-scope
 version: 0.2.0
-description: "Reads the PR (title, body, diff) or the local diff and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria."
+description: "Reads the PR (title, body, diff) or the local diff and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria. On the LOCAL route it also takes the changed paths and the verification results the caller already ran and states both in the criteria the requirements lens judges."
 source: "agents/opencode/olko-review-orchestrator.md (REVIEW ROUTE, steps 1 and 2: scope and lens detection)"
 roles:
   orchestrator: medium
@@ -9,7 +9,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: scope
-    description: "The review orchestrator reads the PR or the local diff, drops generated lockfiles, flags a stale working tree and picks the lenses."
+    description: "The review orchestrator reads the PR or the local diff, drops generated lockfiles, flags a stale working tree and picks the lenses; on the LOCAL route it also takes the changed paths the caller names and the verification results the caller already ran, and folds both into the criteria the requirements lens judges."
     kind: llm
     role: orchestrator
     agent: olko-review-orchestrator
@@ -20,6 +20,9 @@ nodes:
       {{#input.base}}
       Scope: the local working tree against {{input.base}}: `git merge-base {{input.base}} HEAD`, then `git diff <merge-base>`, plus untracked files (`git ls-files --others --exclude-standard`) as new files. Title: `local changes against {{input.base}}`. Body: the acceptance criteria below. head: `working tree`. stale: false.
       Acceptance criteria: {{input.criteria}}
+      Changed paths the caller names (a hint only: the diff decides the scope): {{input.paths}}{{^input.paths}}none named{{/input.paths}}
+      Verification results the caller already ran on this diff: {{input.verification}}{{^input.verification}}none given{{/input.verification}}
+      Put the named paths into `files` when the diff confirms them, and state both in `criteria`, so the requirements lens judges each criterion against the verification results the caller already has.
       {{/input.base}}
       {{^input.base}}
       Scope: PR #{{input.pr}} in {{input.repo}}: `gh pr view {{input.pr}} --repo {{input.repo}} --json title,body,headRefName,files`. stale is true when `git branch --show-current` is not the PR head branch.

@@ -1,6 +1,6 @@
 name: olko-review-review
 version: 0.4.1
-description: "REVIEW route: a read-only review of someone else's PR or a fresh review of your own, from scope to posted comments. On the LOCAL route (a working tree against input.base) the ranked findings go back to the caller and nothing is posted."
+description: "REVIEW route: a read-only review of someone else's PR or a fresh review of your own, from scope to posted comments. On the LOCAL route (a working tree against input.base) the ranked findings go back to the caller and nothing is posted; the caller's changed paths and verification results reach the scope and the ranking."
 source: "agents/opencode/olko-review-orchestrator.md (REVIEW ROUTE)"
 roles:
   orchestrator: medium
@@ -46,7 +46,7 @@ nodes:
     kind: script
     op: builtin.pass
   - id: local-rank
-    description: "LOCAL route only: the review orchestrator ranks the kept findings by severity tier and returns the report to the caller."
+    description: "LOCAL route only: the review orchestrator ranks the kept findings by severity tier, judging the criteria against the verification results the caller already ran, and returns the report to the caller."
     kind: llm
     role: orchestrator
     agent: olko-review-orchestrator
@@ -66,6 +66,7 @@ nodes:
       Lenses run: {{#state.scope.scope.lenses}}{{agentName}} {{/state.scope.scope.lenses}}
       Lenses missing: {{#state.merge.merge.missing}}{{.}} {{/state.merge.merge.missing}}
       Acceptance criteria: {{state.scope.scope.criteria}}
+      Verification results the caller already ran on this diff: {{input.verification}}{{^input.verification}}none given{{/input.verification}}
       File types reviewed only by the bugs lens: {{#state.scope.scope.unreviewed}}{{.}} {{/state.scope.scope.unreviewed}}
       Not reviewed (excluded): {{#state.scope.scope.excluded}}{{.}} {{/state.scope.scope.excluded}}
       Dropped by the verifier:

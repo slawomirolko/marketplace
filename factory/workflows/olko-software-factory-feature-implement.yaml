@@ -1,0 +1,122 @@
+name: olko-software-factory-feature-implement
+version: 0.1.0
+description: "Step 6: the feature agent splits the implementation into exclusive chunks with one writer per path and a disjoint generated-artifact owner, each chunk carrying only its relevant plan excerpt, its acceptance criteria, the tests from the tests-first step and its verification commands. The react implementer owns the viewer and the TypeScript implementer owns factory/src, factory/spec, factory/workflows and the required tests and scripts; a blocked chunk goes to the user as one question with the child's options and a recommendation, and a test dispute goes back to the test author."
+source: "agents/opencode/olko-software-factory-feature.md (IMPLEMENTATION, DELEGATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 6: implementation)"
+entry: chunk-plan
+roles:
+  orchestrator: high
+  implementer: medium
+  author: medium
+limits:
+  maxCycleIterations: 4
+nodes:
+  - id: chunk-plan
+    description: "Step 6: the feature agent splits the approved implementation into small ordered chunks, gives each file to exactly one chunk, names each chunk's implementer and the generated artifacts its owner rebuilds, and never hands a child the whole plan."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read]
+    dirs: ["{{state.write-plan.write-plan.planFile}}"]
+    parse: { json: [chunks] }
+    prompt: |
+      Step 6, read only: split the implementation of the feature `{{state.write-plan.write-plan.slug}}` into chunks for the worktree {{state.worktree.worktree.path}}. Delegate nothing, edit nothing and ask nothing.
+      Approved plan: {{state.write-plan.write-plan.planFile}}
+      Acceptance criteria: {{state.write-plan.write-plan.criteria}}
+      Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
+      One phase, mechanism or file slice per chunk; give each file to exactly one chunk; parallel work only when file, fixture and generated-artifact ownership are disjoint. `factory/app/**` goes to olko-react-implementer, `factory/src/**`, `factory/spec/**`, `factory/workflows/**` and the required Node tests and root scripts to olko-software-factory-typescript-implementer in `implement` mode. Implementers must not modify the tests from the tests-first step, commit, push, or change an agent or skill file. A brief never asks for comments, plan ids or PR ids in code.
+      Keep each chunk brief to its relevant plan excerpt, its criteria and its verification commands; never give a child the whole plan.
+      End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "", "files": ["<path>"], "artifacts": ["<generated artifact this chunk rebuilds, or empty>"], "criteria": ["<acceptance criterion>"], "brief": "<the relevant plan excerpt and what to change>", "commands": ["<verification command>"], "agents": [{"id": "<stack>", "agentName": "<the implementer of that stack>"}]}]}
+  - id: chunk-next
+    description: "Takes the next implementation chunk; when every chunk is done the implementation step is complete."
+    kind: script
+    op: list.next
+    maxVisits: 60
+    with: { over: chunk-plan.chunk-plan.chunks }
+  - id: chunk-write
+    description: "Step 6: the chosen implementer changes only its own files for this chunk, keeps behavior outside the approved scope, runs its verification commands and reports `Blocked:`, `Test dispute:` or `Edge cases:` when they apply; it never writes tests, commits, pushes or changes an agent or skill file."
+    kind: llm
+    role: implementer
+    agentsFrom: state.chunk-next.item.agents
+    tools: [read, edit, bash]
+    maxVisits: 8
+    dirs: ["{{state.write-plan.write-plan.planFile}}"]
+    parse: { line: [chunk, verdict, detail] }
+    prompt: |
+      Step 6, chunk {{state.chunk-next.number}} of {{state.chunk-next.total}} of the feature `{{state.write-plan.write-plan.slug}}`, in the worktree {{state.worktree.worktree.path}}.
+      {{state.chunk-next.item.title}}
+      Files you own: {{#state.chunk-next.item.files}}{{.}} {{/state.chunk-next.item.files}}
+      Generated artifacts you own: {{#state.chunk-next.item.artifacts}}{{.}} {{/state.chunk-next.item.artifacts}}
+      Criteria: {{#state.chunk-next.item.criteria}}{{.}}; {{/state.chunk-next.item.criteria}}
+      Relevant plan excerpt: {{state.chunk-next.item.brief}}
+      Verification commands: {{#state.chunk-next.item.commands}}{{.}}; {{/state.chunk-next.item.commands}}
+      The failing tests already exist and are read-only input: {{#state.test-check.test-check.tests}}{{.}}; {{/state.test-check.test-check.tests}}
+      Rules: no explanatory or inline comments; no acceptance-criterion, plan or PR ids in code; do not write new tests or change the given tests; no CI/CD workflow files; never choose a new dependency or convention alone; preserve behavior outside the approved scope and report edge cases in words instead of writing extra tests.
+      {{#state.chunk-check.chunk-check.violations.length}}
+      Fix these rule violations first:
+      {{/state.chunk-check.chunk-check.violations.length}}
+      {{#state.chunk-check.chunk-check.violations}}
+      - {{.}}
+      {{/state.chunk-check.chunk-check.violations}}
+      {{#state.ask-blocked.answer}}
+      Your blocked question was decided: {{state.ask-blocked.answer}}
+      {{/state.ask-blocked.answer}}
+      Report the changed files with `git status --porcelain` and `git diff`, and the result of your verification commands. Use `Blocked:` with 2-3 options when you need a new dependency, convention or unresolved behavior, `Test dispute:` when a test looks wrong, and `Edge cases:` for behavior you found but did not implement.
+      End with one line: `chunk | <done|blocked|dispute|edge-cases> | <one-line summary>`
+  - id: chunk-check
+    description: "Step 6: the feature agent checks the chunk result against the delegation rules on the reported diff, records it in the plan, and routes it: fix the same chunk, ask the user about a blocked chunk, send a test dispute to the author, or take the next chunk; after three tries on one chunk it stops."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash, edit]
+    maxVisits: 60
+    parse: { json: [verdict, violations, report] }
+    prompt: |
+      Step 6, chunk {{state.chunk-next.number}} of {{state.chunk-next.total}} ({{state.chunk-next.item.title}}). Delegate nothing, ask nothing and change no code or test.
+      Implementer result:
+      {{#each.state.chunk-write}}
+      {{key}}: {{value.verdict}} | {{value.detail}}
+      {{/each.state.chunk-write}}
+      Check the reported diff in {{state.worktree.worktree.path}} against the rules: no test from the tests-first step changed, no commit and no push, no agent or skill file changed, no CI/CD workflow file touched without explicit permission, no unrelated file staged, no comments or plan ids in code.
+      Record the chunk result and its files under the implementation section of the plan {{state.write-plan.write-plan.planFile}}.
+      Verdicts: `fix` when a rule is broken (the same chunk runs again), `stop` when it is still broken after three tries on this chunk, `blocked` when the implementer returned `Blocked:`, `dispute` when it returned `Test dispute:`, `done` otherwise.
+      End with one ```json block: {"verdict": "<done|fix|stop|blocked|dispute>", "violations": ["<broken rule with the file it is in>"], "report": "<one line for the plan>"}
+  - id: ask-blocked
+    description: "Step 6: a chunk returned `Blocked:` for a new dependency, convention or unresolved behavior, so the user gets the child's options with a recommendation, and the answer re-dispatches that chunk."
+    kind: interrupt
+    askedBy: chunk-write
+    maxVisits: 6
+    question:
+      id: q-feature-blocked
+      text: "Chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) is blocked: {{state.chunk-check.chunk-check.report}}\n\n{{#each.state.chunk-write}}{{value.text}}\n{{/each.state.chunk-write}}Answer with the option to take (or state your own decision); the chunk is re-dispatched with it, or answer stop."
+  - id: chunk-dispute
+    description: "Step 6: the test author resolves a `Test dispute:` against the acceptance criterion, keeping a correct test correct and fixing only a wrong one; the chunk is re-dispatched after the resolution."
+    kind: llm
+    role: author
+    agent: olko-test-first-author
+    tools: [read, edit, bash]
+    maxVisits: 6
+    dirs: ["{{state.write-plan.write-plan.planFile}}"]
+    parse: { line: [dispute, verdict, detail] }
+    prompt: |
+      Step 6: resolve the test dispute of chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) in the worktree {{state.worktree.worktree.path}}, against the acceptance criterion it proves. Never weaken a correct test to make the implementation pass; fix the test only when the criterion says the test is wrong. Change no production code, change no agent or skill file and do not commit or push.
+      Criteria: {{#state.chunk-next.item.criteria}}{{.}}; {{/state.chunk-next.item.criteria}}
+      Dispute: {{state.chunk-check.chunk-check.report}}
+      End with one line: `dispute | <kept|fixed> | <one-line reason>`
+  - id: stop-chunks
+    description: "Stops: a chunk still breaks the delegation rules or the user stopped at a blocked chunk, so implementation does not continue."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}): {{state.chunk-check.chunk-check.report}}\n{{#state.chunk-check.chunk-check.violations}}- {{.}}\n{{/state.chunk-check.chunk-check.violations}}" }
+edges:
+  - { from: chunk-plan, to: chunk-next }
+  - { from: chunk-next, to: END, when: "chunk-next.done == true", description: "every implementation chunk is done: verification starts" }
+  - { from: chunk-next, to: chunk-write, description: "a chunk is left" }
+  - { from: chunk-write, to: chunk-check }
+  - { from: chunk-check, to: chunk-write, when: 'chunk-check.chunk-check.verdict == "fix"', description: "the chunk broke a delegation rule: the same implementer runs again with the violations" }
+  - { from: chunk-check, to: stop-chunks, when: 'chunk-check.chunk-check.verdict == "stop"', description: "the rules are still broken after three tries on this chunk" }
+  - { from: chunk-check, to: ask-blocked, when: 'chunk-check.chunk-check.verdict == "blocked"', description: "the implementer needs a decision it must not take alone" }
+  - { from: chunk-check, to: chunk-dispute, when: 'chunk-check.chunk-check.verdict == "dispute"', description: "the implementer disputes a test: the test author decides it against the criterion" }
+  - { from: chunk-check, to: chunk-next, description: "the chunk is done" }
+  - { from: ask-blocked, to: stop-chunks, when: 'ask-blocked.answer == "stop"', description: "you answered stop at the blocked chunk" }
+  - { from: ask-blocked, to: chunk-write, description: "your decision goes back to the implementer of the same chunk" }
+  - { from: chunk-dispute, to: chunk-write }

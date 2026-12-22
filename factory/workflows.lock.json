@@ -87,9 +87,9 @@
     }
   },
   "olko-impl-checks": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0"
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130"
     }
   },
   "olko-impl-closure": {
@@ -100,9 +100,9 @@
     }
   },
   "olko-impl-context": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0"
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130"
     }
   },
   "olko-impl-deliver": {
@@ -114,22 +114,23 @@
     }
   },
   "olko-impl-docker": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0",
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130",
       "skills/workflow/olko-worktree-compose-isolation/SKILL.md": "a5fc1d88b38a599c"
     }
   },
   "olko-impl-editor": {
     "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
     "files": {
+      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0",
       "skills/workflow/olko-implementation-pr-gates/SKILL.md": "b0770e29fb5b7513"
     }
   },
   "olko-impl-entry": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0"
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130"
     }
   },
   "olko-impl-obsidian": {
@@ -146,15 +147,15 @@
     }
   },
   "olko-impl-review": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0"
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130"
     }
   },
   "olko-impl-scope": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0",
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130",
       "skills/workflow/olko-task-scope-gates/SKILL.md": "0b8c95a15f8ca8c3"
     }
   },
@@ -166,9 +167,9 @@
     }
   },
   "olko-impl-tracker-task": {
-    "commit": "4493b8b5841b5e49e2cbcdd23982c5fe33793229",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-implementation-orchestrator.md": "299465af31390ee0"
+      "agents/opencode/olko-implementation-orchestrator.md": "e2370ab7fe3d4130"
     }
   },
   "olko-impl-verify": {
@@ -200,9 +201,9 @@
     }
   },
   "olko-marketplace-skill-sync": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a",
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05",
       "agents/opencode/olko-marketplace-sync-risk.md": "d27437e0ba6a0c7f"
     }
   },
@@ -237,24 +238,24 @@
     }
   },
   "olko-plan-audit": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-discovery": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
       "skills/workflow/olko-plan-backlog-discovery/SKILL.md": "361ff718f0926587"
     }
   },
   "olko-plan-documentation": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-editor-open": {
@@ -264,65 +265,65 @@
     }
   },
   "olko-plan-entry": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-finalize": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-gate": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-grill": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-package": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-readiness": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-review-files": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-tracker-context": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
-      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "a07afbed2e2807d4"
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
+      "skills/workflow/olko-feature-plan-workflow/SKILL.md": "2a60083482c6954a"
     }
   },
   "olko-plan-tracker-publish": {
-    "commit": "49ee037e7262b9fcaf025ba83612a7367dad92b7",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-plan-documentation-orchestrator.md": "c86dc9bf9892d999",
+      "agents/opencode/olko-plan-documentation-orchestrator.md": "7d6cdca269d885d4",
       "skills/workflow/olko-plan-backlog-discovery/SKILL.md": "361ff718f0926587"
     }
   },
@@ -333,9 +334,9 @@
     }
   },
   "olko-pr-merge": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a",
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05",
       "plugins/olko-sync/agents/olko-claude-sync-manager.md": "029a02425bb84334",
       "skills/git/olko-commit/SKILL.md": "0e786b220ac7e31d"
     }
@@ -449,64 +450,64 @@
     }
   },
   "olko-skill-sync-adapt": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-apply": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-compare": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-decide": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a",
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05",
       "agents/opencode/olko-marketplace-sync-risk.md": "d27437e0ba6a0c7f"
     }
   },
   "olko-skill-sync-install": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-local": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-path": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-prepare": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-publish": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-skill-sync-sources": {
-    "commit": "5cc4c6e",
+    "commit": "9b670cc7f02363643c17e280ba1499cea2d2bc50",
     "files": {
-      "agents/opencode/olko-marketplace-skill-sync-manager.md": "6774a2f307e7e87a"
+      "agents/opencode/olko-marketplace-skill-sync-manager.md": "9dcc2bd0c91d6d05"
     }
   },
   "olko-workflow-sync": {

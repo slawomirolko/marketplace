@@ -1,7 +1,7 @@
 name: olko-plan-audit
-version: 0.4.1
-description: "Step 5: stack auditors chosen from the technologies the plan implements review the plan (implementation.md, or technical.md for a standalone Task, and its Task files); verified findings are folded in and the consistency gate runs again."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (STANDALONE TASK PACKAGE: a standalone Task's technical plan is technical.md, so the auditor selection and audit read implementation.md for a Feature plan or technical.md for a standalone Task); skills/workflow/olko-feature-plan-workflow/workflow.md (step 5: stack auditors chosen by technology, verified findings folded, consistency gate)"
+version: 0.4.2
+description: "Step 5: stack auditors chosen from the technologies the plan implements review the plan (implementation.md, or technical.md for a standalone Task, and its Task files); a stack auditor that the agent's own permission block allows is available, so it is never skipped as unavailable without the harness refusal quoted verbatim; verified findings are folded in and the consistency gate runs again."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (STANDALONE TASK PACKAGE: a standalone Task's technical plan is technical.md, so the auditor selection and audit read implementation.md for a Feature plan or technical.md for a standalone Task; CAPABILITY EVIDENCE GATE: a stack auditor named under the agent's own `task: ... allow` block is available, only a verbatim harness refusal counts as evidence); skills/workflow/olko-feature-plan-workflow/workflow.md (step 5: stack auditors chosen by technology, verified findings folded, consistency gate)"
 roles:
   auditor: medium
   plan-gate: medium
@@ -18,7 +18,7 @@ nodes:
     tools: [read]
     parse: { json: [agents, skipped] }
     prompt: |
-      Do only the selection part of step 5 of olko-feature-plan-workflow: read the implementation scope of {{state.feature.feature.featureDir}}/implementation.md (for a standalone Task its technical plan is {{state.feature.feature.featureDir}}/technical.md) and its Task files (project {{input.project}}) and choose an auditor only for each technology that the technical document says will be implemented. Do not choose an auditor for a technology outside the implementation scope. Read only; change no file, delegate nothing and ask nothing.
+      Do only the selection part of step 5 of olko-feature-plan-workflow: read the implementation scope of {{state.feature.feature.featureDir}}/implementation.md (for a standalone Task its technical plan is {{state.feature.feature.featureDir}}/technical.md) and its Task files (project {{input.project}}) and choose an auditor only for each technology that the technical document says will be implemented. Do not choose an auditor for a technology outside the implementation scope. A specialist named under this agent's own `task: ... allow` block is available: probe before reporting one unavailable, treat only the harness refusal quoted verbatim (for example `Permission denied: shell`) as evidence, and never end the selection over a claimed unavailability. Read only; change no file, delegate nothing and ask nothing.
       Auditors, with these ids and agent names exactly:
       - .NET: {"id": "dotnet", "agentName": "olko-dotnet-auditor"}
       - Android/Kotlin: {"id": "mobile", "agentName": "olko-mobile-auditor"}
