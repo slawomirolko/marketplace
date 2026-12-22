@@ -1,6 +1,6 @@
 ---
 name: olko-task-scope-gates
-version: 1.0.0
+version: 1.1.0
 description: "Task-to-PR scope gate with the code-path budget (step 7b), and the procedure for work found outside a Task's scope, for olko-implementation-orchestrator."
 ---
 
@@ -21,7 +21,7 @@ TASK-TO-PR SCOPE GATE (step 7b): before you delegate commit/PR delivery, identif
 
    PATH BUDGET: the budget counts code paths only. Count every distinct repository path changed from the PR target that carries production code, tests, migrations, or runtime configuration, and count both paths for a rename. Documentation and knowledge-base paths are excluded from the budget and reported as a separate `documentation paths` line with their own count: markdown notes under `docs/` (including `docs/knowledge/`), files under `plans/`, and co-located documentation such as `AGENTS.md`, `CODING_STYLE.md`, `TESTING.md`, and `README.md`. An exclusion never authorizes unrelated documentation churn; every documentation path must still belong to this Task's approved scope.
 
-   Target about 10 code paths; the preferred range is 5–15, with no minimum. Fifteen is the default maximum for counted code paths. An explicit developer request to extend the scope is approval and must be honored: apply the full change in this Task and PR, and record the approved count and the approval in the journal and PR body. Do not re-ask, refuse, split, defer, or renegotiate the extension. Without an explicit extension, stop before commit, push, or PR creation and report the count and all paths, then re-scope through the approved Epic/Feature/Task workflow. Do not move code into documentation paths to evade the budget.
+   Target about 10 code paths; the preferred range is 5–15, with no minimum. Fifteen is the default maximum for counted code paths. A path-budget extension of up to 10% of the approved count (minimum one path) is a derived decision: extend the budget, record the previous count, the new count and the tolerance basis in the journal and PR body, and do not ask the owner. An explicit developer request to extend the scope is approval and must be honored: apply the full change in this Task and PR, and record the approved count and the approval in the journal and PR body. Do not re-ask, refuse, split, defer, or renegotiate the extension. Without an explicit extension or a derived extension within tolerance, stop before commit, push, or PR creation and report the count and all paths, then re-scope through the approved Epic/Feature/Task workflow. Do not move code into documentation paths to evade the budget.
 
    Recount after every later PR change, including approved knowledge-base edits. Record the Epic outcome, Feature milestone, Task, estimate, actual code-path count, documentation-path count, and gate result in the implementation journal. Each Task maps to one PR. Report that PR URL against its Task.
 
