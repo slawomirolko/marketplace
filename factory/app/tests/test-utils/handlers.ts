@@ -13,6 +13,7 @@ export const handlers = [
   http.get(API.agents, () => HttpResponse.json(agents)),
   http.get(API.config, () => HttpResponse.json(config)),
   http.get(API.projects, () => HttpResponse.json({ roots: [], projects: [], statusWorkflow: STATUS_WORKFLOW, statusWorkflowInstalled: true, mergeWorkflow: MERGE_WORKFLOW, mergeWorkflowInstalled: true, canAnalyze: true })),
+  http.get(API.opencodeAudit, () => HttpResponse.json({ blocks: [], findings: [], total: 0, unmeasured: ["base system prompt", "tool schemas"], comparison: null, runId: null, upstream: null })),
   http.get(API.models, () => HttpResponse.json(tierModels)),
   http.get(API.stale, () => HttpResponse.json({ marketplace: "", stale: [] })),
   http.get(API.pending, () => HttpResponse.json([])),

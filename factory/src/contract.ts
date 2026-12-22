@@ -13,6 +13,23 @@ export const OPERATION_CONTRACTS: Record<string, z.ZodType> = {
     failures: z.array(z.object({ key: z.string(), verdict: z.string(), detail: z.string() })),
     summary: z.string(),
   }),
+  "builtin.opencodeAudit": z.object({
+    blocks: z.array(z.object({ id: z.string(), file: z.string(), chars: z.number(), tokens: z.number(), owner: z.enum(["marketplace", "project-local"]) })),
+    findings: z.array(z.object({ rule: z.string(), file: z.string(), detail: z.string(), severity: z.string(), estTokens: z.number() })),
+    total: z.number(),
+    unmeasured: z.array(z.string()),
+  }),
+  "builtin.opencodeCompare": z.object({ beforeTokens: z.number(), afterTokens: z.number(), savedTokens: z.number(), savedPercent: z.number(), improved: z.boolean() }),
+  "builtin.planFiles": z.object({
+    hasUi: z.boolean(),
+    htmlFile: z.string(),
+    hasLink: z.boolean(),
+    steps: z.number(),
+    arrows: z.number(),
+    zoomed: z.boolean(),
+    filtered: z.boolean(),
+    ok: z.boolean(),
+  }),
   "list.count": z.object({ counts: z.array(z.object({ value: z.string(), count: z.number() })), total: z.number() }),
 };
 

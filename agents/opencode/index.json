@@ -812,6 +812,54 @@
         "olko-marketplace-upstream",
         "olko-agents-optimizer"
       ]
+    },
+    {
+      "name": "olko-software-factory-feature",
+      "version": "0.1.0",
+      "file": "olko-software-factory-feature.md",
+      "stack": "software-factory",
+      "role": "orchestrator",
+      "skills": [
+        "olko-software-factory-feature-workflow",
+        "olko-software-factory-typescript",
+        "olko-factory-workflow-yaml",
+        "olko-design-rules"
+      ],
+      "delegates": [
+        "olko-worktree-lifecycle-manager",
+        "olko-investigation-flow-worker",
+        "olko-investigation-runtime-worker",
+        "olko-investigation-test-worker",
+        "olko-investigation-readiness-worker",
+        "olko-review-orchestrator",
+        "olko-test-first-author",
+        "olko-react-implementer",
+        "olko-react-test-runner",
+        "olko-software-factory-typescript-implementer"
+      ]
+    },
+    {
+      "name": "olko-software-factory-typescript-implementer",
+      "version": "0.1.0",
+      "file": "olko-software-factory-typescript-implementer.md",
+      "stack": "software-factory",
+      "role": "implementer",
+      "skills": [
+        "olko-software-factory-typescript",
+        "olko-software-factory-feature-workflow",
+        "olko-factory-workflow-yaml",
+        "olko-design-rules"
+      ]
+    },
+    {
+      "name": "olko-opencode-cache-optimizer",
+      "version": "0.1.0",
+      "file": "olko-opencode-cache-optimizer.md",
+      "stack": "software-factory",
+      "role": "implementer",
+      "skills": [
+        "olko-opencode-cache-audit"
+      ]
     }
   ]
 }

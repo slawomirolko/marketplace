@@ -1,9 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import Mustache from "mustache";
+import { auditOpenCode, compareAudits } from "./opencode-audit.ts";
+import { planFiles, planFilesProblem } from "./plan-files.ts";
 import { homeDataDir } from "./paths.ts";
 import { aggregateMeasurements, isSessionId, isSessionTool, readMeasurements } from "./sessions.ts";
 import { evaluateWhen, withEach } from "./when.ts";
+import { workflowsDir } from "./workflows.ts";
 import type { Operation } from "./types.ts";
 
 /** Passes on; `with.note` (a template over input, state and answers) is its output, for a readable note on a normal end. */
@@ -198,10 +201,42 @@ const sessionReport: Operation = async ({ input, dataDir }) => {
   return { state: aggregate, metrics: { requests: aggregate.requests }, output };
 };
 
+/** Renders every `with:` value of the audit unescaped, so an absolute project path keeps its slashes. */
+const opencodeAudit: Operation = async ({ args, state, input, answers }) => {
+  if (typeof args.project !== "string" || typeof args.workflow !== "string") throw new Error("with.project and with.workflow must be templates");
+  const view = withEach({ state, input, answers });
+  const render = (template: string) => Mustache.render(template, view, {}, { escape: (value: unknown) => String(value) });
+  const audit = auditOpenCode({ projectDir: render(args.project), workflow: render(args.workflow), workflowsDir: workflowsDir() });
+  return { state: audit, metrics: { total: audit.total }, output: `${audit.total} estimated tokens in ${audit.blocks.length} blocks.` };
+};
+
+/** Reads the two audits the `with:` values name and reports the saving between them. */
+const opencodeCompare: Operation = async ({ args, state }) => {
+  const read = (name: unknown) => {
+    const value = readState(state, String(name));
+    if (value === null || typeof value !== "object") throw new Error(`state.${String(name)} is not a recorded audit`);
+    return value as Parameters<typeof compareAudits>[0];
+  };
+  const comparison = compareAudits(read(args.before), read(args.after));
+  return { state: comparison, metrics: { savedTokens: comparison.savedTokens }, output: `${comparison.beforeTokens} -> ${comparison.afterTokens} estimated tokens (${comparison.savedPercent}%).` };
+};
+
+/** Checks the plan and its click-path preview before the approval question; an unready plan fails the step with the exact gap. */
+const planFilesCheck: Operation = async ({ args, state, input, answers }) => {
+  if (typeof args.plan !== "string" || !args.plan) throw new Error("with.plan must name the plan file");
+  const plan = Mustache.render(args.plan, withEach({ state, input, answers }), {}, { escape: (value: unknown) => String(value) });
+  const files = planFiles(plan);
+  if (!files.ok) throw new Error(planFilesProblem(plan, files));
+  return { state: files, metrics: { steps: files.steps, arrows: files.arrows }, output: `Plan ready: ${files.steps} preview steps${files.hasUi ? "" : " (no UI change)"}.` };
+};
+
 export const OPERATIONS: Record<string, Operation> = {
   "builtin.exec": builtinExec,
   "builtin.pass": pass,
   "builtin.sessionReport": sessionReport,
+  "builtin.opencodeAudit": opencodeAudit,
+  "builtin.opencodeCompare": opencodeCompare,
+  "builtin.planFiles": planFilesCheck,
   "builtin.count": async ({ state, nodeId }) => {
     const count = ((nodeId ? (state[nodeId] as { count?: number } | undefined)?.count : 0) ?? 0) + 1;
     return { state: { count }, metrics: { count }, output: `Round ${count}.` };

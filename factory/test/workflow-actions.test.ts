@@ -104,6 +104,15 @@ test("the check of an installed workflow passes and is ok with its size", () => 
   assert.match(missing.errors[0] ?? "", /^no workflow file no-such-workflow\.yaml in /);
 });
 
+test("the cache optimizer workflow passes workflow validation", () => {
+  const { data } = harness();
+
+  const check = data.checkWorkflow("olko-opencode-cache-optimizer");
+  assert.equal(check.ok, true, check.errors.join("; "));
+  assert.ok(check.nodes > 0, "the checked workflow has nodes");
+  assert.ok(check.edges > 0, "the checked workflow has edges");
+});
+
 test("an inlined part is checked without its own state references", () => {
   const { data } = harness();
 

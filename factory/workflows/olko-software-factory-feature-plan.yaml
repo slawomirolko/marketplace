@@ -1,6 +1,6 @@
 name: olko-software-factory-feature-plan
-version: 0.1.0
-description: "Steps 2-4: the four read-only investigation workers report file:line evidence in parallel, the feature agent writes the only plan file under plans/features/<slug>/ from the workflow template, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed when it changed, then you answer approve, revise or stop. A revision updates the plan and repeats the review and the question; a criterion that cannot be tested without guessing returns here as an open decision."
+version: 0.2.0
+description: "Steps 2-4: the four read-only investigation workers report file:line evidence in parallel, the feature agent writes the only plan file under plans/features/<slug>/ from the workflow template, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed when it changed, the plan opens in Visual Studio Code, its UI section, preview link, click-path mockup and dependency diagram are checked, then you answer approve, revise or stop. A revision updates the plan and repeats the review and the question; a criterion that cannot be tested without guessing returns here as an open decision."
 source: "agents/opencode/olko-software-factory-feature.md (PLAN-FIRST GATE, DELEGATION, TESTS FIRST) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 2-4: parallel investigation, write the plan, plan review and approval)"
 entry: plan-enter
 roles:
@@ -46,6 +46,8 @@ nodes:
       {{/each.state.investigate}}
       Write the plan from the plan template of `olko-software-factory-feature-workflow` to plans/features/{{state.scope.scope.slug}}/plan.md. Resolve contradictions by reading the code, never by guessing.
       Include: goal, testable acceptance criteria, out of scope, evidence, approach, affected paths, tests-first plan, verification commands, dependencies and build artifacts, risks, and open decisions. No shadow modes and no default-off replacement paths: the new behavior replaces the old path in the same change and rollback is `git revert`. No code yet.
+      Every plan carries `## Dependencies` with a Mermaid diagram. `## Goal` is a list whose first item is a Markdown link to `ui/preview.html` whenever the `## UI` section declares a change; a plan whose UI section says exactly `No UI change` carries no preview link. `## UI` names the exact viewer view and component, shows an ASCII wireframe and lists the screenshots to capture; a feature with no interface change says exactly `No UI change` there and needs no preview file. Whenever the UI section declares a change, create `ui/preview.html` beside the plan as a click path: at least three screens whose `data-step` values are `1..n` in document order, exactly one `data-arrow="next"` between each consecutive pair, `data-zoom="last"` on the last screen as a zoom on the new control, and the `data-filter="step"` switch the renderer uses.
+      You are the plan agent: edit only plans/** in the worktree and never code, tests, configuration or skills.
       Never stage or commit this plan.
       {{#state.worktree.worktree.plansIgnored}}{{/state.worktree.worktree.plansIgnored}}{{^state.worktree.worktree.plansIgnored}}`plans/features/` is not ignored by Git in the worktree yet: add the `.gitignore` entry as an explicit implementation chunk in the affected paths, because you edit only plans/** and an implementer makes that change.{{/state.worktree.worktree.plansIgnored}}
       End with one ```json block: {"planFile": "<absolute path of the plan>", "slug": "<slug>", "criteria": "<the acceptance criteria section, as written>", "affectedPaths": ["<path>"], "summary": "<three sentences: scope, approach, verification>"}
@@ -77,8 +79,27 @@ nodes:
       - no kept finding
       {{/state.plan-review.plan-report.plan-report.kept}}
       {{/state.plan-rereview.plan-report.plan-report.kept}}
+      Keep the plan's required shape while folding: `## Dependencies` with a Mermaid diagram; `## Goal` as a list whose first item is a Markdown link to `ui/preview.html` whenever the UI section declares a change, and no such link when the plan says exactly `No UI change`; `## UI` naming the exact viewer view and component with an ASCII wireframe and the screenshots to capture, or exactly `No UI change`; and, whenever the UI section declares a change, `ui/preview.html` as a click path of at least three `data-step` screens `1..n` in document order, exactly one `data-arrow="next"` between each consecutive pair, `data-zoom="last"` on the last screen and the `data-filter="step"` switch. Edit only plans/** and change no code.
       Set `changed` to true only when a finding required a change to the plan.
       End with one ```json block: {"changed": <true|false>, "kept": ["<finding kept as a reported gap, not folded into the plan>"], "summary": "<what changed, or that the plan stayed as it was>"}
+  - id: open-plan-editor
+    description: "Step 4: opens the absolute plan file in Visual Studio Code with a direct `code --new-window <plan file>` (never --wait, never the main checkout, never another editor) and reports whether the window opened; an absent or failing code is recorded verbatim and the approval question is still asked, so no inspection is claimed."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [opened, planFile, detail] }
+    prompt: |
+      Step 4: open the plan in Visual Studio Code with a direct shell invocation before the approval question. Never use `--wait`, never target the main checkout and never substitute another editor.
+      Feature: `{{state.write-plan.write-plan.slug}}`.
+      Run `code --new-window {{state.write-plan.write-plan.planFile}}` directly. Never target the main checkout {{input.project}}.
+      When `code` is absent or the command fails, record the exact error and still report it; the approval question is asked anyway and no inspection is claimed.
+      End with one ```json block: {"opened": <true|false>, "planFile": "{{state.write-plan.write-plan.planFile}}", "detail": "<the code result, or the exact error>"}
+  - id: plan-files
+    description: "Step 4 gate: reads the plan and its ui/preview.html click path before the approval question and fails the run with the exact missing path, link, step, zoom or filter, so a plan that changes the interface is proved before it is put to you; a plan whose UI section says `No UI change` needs no preview file."
+    kind: script
+    op: builtin.planFiles
+    with: { plan: "{{state.write-plan.write-plan.planFile}}" }
   - id: plan-rereview
     description: "Step 4: olko-review runs its PLAN route again over the plan as changed, with the acceptance criteria and the target paths; its confirmed findings go back to the fold step, so a plan is only put to the approval question while the review still has a finding to fold."
     kind: call
@@ -126,6 +147,7 @@ nodes:
       {{#state.test-split.test-split.untestable}}
       - {{.}}
       {{/state.test-split.test-split.untestable}}
+      Keep the plan's required shape while revising: `## Dependencies` with a Mermaid diagram; `## Goal` as a list whose first item is a Markdown link to `ui/preview.html` whenever the UI section declares a change, and no such link when the plan says exactly `No UI change`; `## UI` naming the exact viewer view and component with an ASCII wireframe and the screenshots to capture, or exactly `No UI change`; and, whenever the UI section declares a change, `ui/preview.html` as a click path of at least three `data-step` screens `1..n` in document order, exactly one `data-arrow="next"` between each consecutive pair, `data-zoom="last"` on the last screen and the `data-filter="step"` switch. Edit only plans/** and change no code.
       Re-read the plan after the edit and state in one line what changed. Reply with that line only.
   - id: plan-not-approved
     description: "Stops: the plan is not approved, so nothing is implemented."
@@ -140,7 +162,9 @@ edges:
   - { from: plan-review, to: fold-plan, description: "the plan review returned its confirmed findings: fold them into the plan before approval" }
   - { from: plan-rereview, to: fold-plan, description: "the re-review of the changed plan returned confirmed findings: fold them in turn, so confirmed findings are never left out of the plan" }
   - { from: fold-plan, to: plan-rereview, when: "fold-plan.fold-plan.changed == true", description: "a confirmed finding changed the plan: review the changed plan again before asking" }
-  - { from: fold-plan, to: ask-plan, description: "the plan stayed as the review left it: put it to the approval question" }
+  - { from: fold-plan, to: open-plan-editor, description: "the plan stayed as the review left it: open it in Visual Studio Code before the approval question" }
+  - { from: open-plan-editor, to: plan-files }
+  - { from: plan-files, to: ask-plan }
   - { from: ask-plan, to: END, when: 'ask-plan.answer == "approve"', description: "you approved the plan: tests first may start" }
   - { from: ask-plan, to: plan-not-approved, when: 'ask-plan.answer == "stop"', description: "you stopped at the plan gate: nothing is implemented" }
   - { from: ask-plan, to: ask-revision, description: "you asked for a revision: one question collects the change" }

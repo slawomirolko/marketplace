@@ -83,6 +83,111 @@
       "files": [
         "SKILL.md"
       ]
+    },
+    {
+      "name": "olko-opencode-cache-audit",
+      "category": "software-factory",
+      "version": "0.1.0",
+      "description": "Audit and reduce what OpenCode loads on every request of one workflow: the root AGENTS.md and opencode.json, the memory block, agent files, installed skill descriptions and declared MCP servers, measured as chars/4 token estimates with a marketplace or project-local owner per path. Use when you optimize an OpenCode project for prompt caching or run the cache optimizer workflow. Triggers: 'opencode cache audit', 'optimize opencode cache', 'opencode request prefix', 'olko-opencode-cache-audit'.",
+      "tags": [
+        "software-factory",
+        "opencode",
+        "cache",
+        "audit"
+      ],
+      "capabilities": [
+        "software-factory",
+        "software-factory.opencode.cache.audit"
+      ],
+      "cost": 3,
+      "files": [
+        "SKILL.md",
+        "edge-cases.md",
+        "examples.md",
+        "overview.md",
+        "references/cache-rules.md",
+        "workflow.md"
+      ],
+      "loading": {
+        "mode": "progressive",
+        "first": "overview.md",
+        "sections": [
+          "overview",
+          "workflow",
+          "examples",
+          "edge-cases"
+        ]
+      }
+    },
+    {
+      "name": "olko-software-factory-feature-workflow",
+      "category": "software-factory",
+      "version": "0.1.0",
+      "description": "End-to-end OpenCode workflow for one new Software Factory feature: worktree and branch, investigation, approved plan in plans/features, tests-first backend and viewer work, verification, review, automatic commit/PR, VS Code inspection and merge decision. Triggers: 'software factory feature'.",
+      "tags": [
+        "software-factory",
+        "software",
+        "factory",
+        "feature",
+        "workflow"
+      ],
+      "capabilities": [
+        "software-factory",
+        "software-factory.software.factory.feature.workflow"
+      ],
+      "cost": 3,
+      "files": [
+        "SKILL.md",
+        "edge-cases.md",
+        "examples.md",
+        "overview.md",
+        "plan-template.md",
+        "workflow.md"
+      ],
+      "loading": {
+        "mode": "progressive",
+        "first": "overview.md",
+        "sections": [
+          "overview",
+          "workflow",
+          "examples",
+          "edge-cases"
+        ]
+      }
+    },
+    {
+      "name": "olko-software-factory-typescript",
+      "category": "software-factory",
+      "version": "0.1.0",
+      "description": "Modern TypeScript and Node rules for Software Factory backend, MCP, workflow, spec and tests: repo tsconfig strict options, erasable syntax, ESM imports, node:test, boundary validation and concrete implementation plans. Triggers: 'software factory typescript', 'typescript node conventions'.",
+      "tags": [
+        "software-factory",
+        "software",
+        "factory",
+        "typescript"
+      ],
+      "capabilities": [
+        "software-factory",
+        "software-factory.software.factory.typescript"
+      ],
+      "cost": 3,
+      "files": [
+        "SKILL.md",
+        "edge-cases.md",
+        "examples.md",
+        "overview.md",
+        "workflow.md"
+      ],
+      "loading": {
+        "mode": "progressive",
+        "first": "overview.md",
+        "sections": [
+          "overview",
+          "workflow",
+          "examples",
+          "edge-cases"
+        ]
+      }
     }
   ]
 }

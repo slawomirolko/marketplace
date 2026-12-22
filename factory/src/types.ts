@@ -119,6 +119,8 @@ export interface RunInput {
   taskId?: string;
   adopt?: boolean;
   workflowsDir?: string;
+  /** The workflow the optimizer measures in the target project; the factory fills `project` from it. */
+  workflow?: string;
   /** The harness session a diagnostic run reads measurements for; only the viewer sets it. */
   session?: string;
   sessionTool?: SessionTool;
