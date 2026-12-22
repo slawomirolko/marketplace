@@ -977,14 +977,14 @@ test("accepts a nested-namespace chain left by a shorter imported prefix", () =>
   assert.deepEqual(validateDotnetSource(source, { file: "HeaderFactory.cs" }), []);
 });
 
-test("flags an imported type followed by a member access", () => {
+test("flags an imported type whose namespace is the whole qualification", () => {
   const source = [
     "using System.Net;",
     "namespace PricePredictor.Api.Weather.Models;",
     "",
     "public sealed class StatusFactory",
     "{",
-    "    public HttpStatusCode Status() => System.Net.HttpStatusCode.OK;",
+    "    public System.Type Status() => typeof(System.Net.HttpStatusCode);",
     "}",
   ].join("\n");
   const violations = validateDotnetSource(source, { file: "StatusFactory.cs" });
@@ -993,6 +993,19 @@ test("flags an imported type followed by a member access", () => {
     ["simplifiable-name"],
   );
   assert.match(violations[0].detail, /HttpStatusCode/);
+});
+
+test("accepts a type whose imported prefix leaves a nested namespace", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class ClientFactory",
+    "{",
+    "    public object Create() => new System.Net.Http.HttpClient();",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "ClientFactory.cs" }), []);
 });
 
 test("flags a type imported by its own nested-namespace using", () => {
