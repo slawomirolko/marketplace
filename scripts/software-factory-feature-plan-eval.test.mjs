@@ -65,6 +65,18 @@ function expects(text, patterns, label) {
   for (const pattern of patterns) assert.match(text, pattern, `${label} carries ${pattern}`);
 }
 
+const PR_BODY_SURFACES = [
+  { file: DELIVER_WORKFLOW, section: (text) => nodeBlock(text, "delivery-pr") },
+  { file: SKILL_WORKFLOW, section: (text) => sectionAt(text, /^#{1,6}\s*(?:Step\s*)?9\b/im) },
+  { file: FEATURE_AGENT, section: (text) => sectionAt(text, /AUTOMATIC DELIVERY/i) },
+];
+
+function prBodySection(surface) {
+  const text = surface.section(read(surface.file));
+  assert.ok(text, `${path.relative(root, surface.file)} has the section that writes the pull request body`);
+  return text;
+}
+
 const UI_PATTERNS = [/## UI/, /## Goal/, /ui\/preview\.html/, /wireframe/i, /screenshot/i, /first/i];
 const CLICK_PATH_PATTERNS = [/data-step/, /data-arrow/, /data-zoom/, /data-filter/, /## Dependencies/, /mermaid/i];
 const DELIVERY_PATTERNS = [/Plan walkthrough/i, /plan-shots\.mjs/, /e2e-screenshots/, /plan\/<slug>\//, /proof/i, /never replaces/i];
@@ -179,4 +191,21 @@ test("the mockup images never replace the proof screenshots", () => {
   assert.match(text, /proof/i);
   assert.match(text, /(never replaces|not replace|instead of)/i);
   assert.match(text, /--comment none/);
+});
+
+test("the delivery puts a real proof screenshot in the pull request when the interface changed", () => {
+  for (const surface of PR_BODY_SURFACES) {
+    const label = `the section that writes the pull request body in ${path.relative(root, surface.file)}`;
+    expects(prBodySection(surface), [/proof/i, /real cypress screenshot/i, /never replaces/i], label);
+  }
+});
+
+test("the walkthrough stays the plan mockup and the proof stays the evidence", () => {
+  for (const surface of PR_BODY_SURFACES) {
+    const text = prBodySection(surface);
+    const label = `the section that writes the pull request body in ${path.relative(root, surface.file)}`;
+
+    assert.match(text, /Plan walkthrough/, `${label} keeps the Plan walkthrough label`);
+    assert.match(text, /Proof/, `${label} keeps the Proof label`);
+  }
 });

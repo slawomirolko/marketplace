@@ -21,7 +21,7 @@ export function commandFor({ step, preview, out, browser }) {
   const number = typeof step === "number" ? step : (step?.step ?? step?.n ?? step?.number);
   const output = path.join(out ?? step?.outDir ?? step?.out, `step-${number}.png`);
   const target = `${pathToFileURL(preview).href}?step=${number}`;
-  return [browser, "--headless", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900", `--screenshot=${output}`, target];
+  return [browser, "--headless", "--disable-gpu", "--hide-scrollbars", "--window-size=1280,620", `--screenshot=${output}`, target];
 }
 
 /** The first available browser: CHROME_PATH, then chromium, chromium-browser, google-chrome; null when none exists. */
