@@ -63,6 +63,15 @@ STRUCTURE FINDINGS — ALWAYS REPORT (owner directive):
 - ✅ Flag a `private static` helper in a test class that constructs an entity or DTO (`BuildFeedback`, `BuildEvent`, `Snapshot`, `Computed`); require the shared `<Type>TestBuilder` and deletion of the helper.
 - ✅ Flag any added XML-doc/parameter-doc block; the project disables the missing-parameter-doc warning, so docs are never the fix.
 - ✅ Flag a property initializer in a `*Settings.cs` type (`= 30`, `= true`, `= "x"`); the value belongs in the host's base `appsettings*.json`, so the property stays unset (evaluator rule `settings-default-value`). A test supplying an explicit value to the options object is correct, not a finding.
+- ✅ Flag `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` attributes; an endpoint slice uses typed results, `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>`, and a source-generated `JsonSerializerContext` registered as `TypeInfoResolver` (evaluator rule `trim-attribute`).
+- ✅ Flag per-endpoint `[Authorize]` attributes; authorization belongs once on the endpoint group via `RequireAuthorization` (evaluator rule `endpoint-authorize-attribute`).
+- ✅ Flag any endpoint that takes a repository/unit of work, or any dependency other than `I<Thing>ReadService`, or that contains loading/loops/LINQ composition/defaults/clamps/`if`/`else`/`switch`/ternary/DTO construction; the Application read service owns the logic (evaluator rules `endpoint-data-access`, `endpoint-dependency`, `endpoint-defaulting`, `endpoint-clamp`, `endpoint-linq-composition`, `endpoint-loop`, `endpoint-condition-ladder`, `endpoint-dto-construction`).
+- ✅ Flag shortcut identifiers and query names (`q`, `topK`, `topN`, `TopK`, `TopN`) and single-letter identifiers/lambda parameters (except loop counters `i`/`j` and `_`) (evaluator rule `shortcut-identifier`).
+- ✅ Flag a non-async method with an `Async` suffix (RCS1047 is an error) and an unused `CancellationToken` (evaluator rules `async-suffix`, `unused-cancellation-token`).
+- ✅ Flag a qualified type name that repeats an imported `using` or the enclosing namespace (IDE0001, evaluator rule `simplifiable-name`); verify the short name compiles and require the simplification eagerly instead of keeping the prefix.
+- ✅ Flag a DTO/response type with more than 10 top-level public properties instead of nested sub-DTOs (evaluator rule `dto-too-many-fields`).
+- ✅ Flag mapper logic (`DateTime.Now`/`UtcNow`, `TimeProvider`, resolver/service/calculator/engine/provider calls, `Math.*`, `??`, branching, loops, ternary) and any mapper helper outside the extension block (evaluator rules `mapper-logic`, `extension-helper-outside`); a mapper translates fields only.
+- ✅ Flag a test that hardcodes a seeded/catalog count (`ShouldBe(30)`, `Count.ShouldBe(30)`, `HaveCount(30)`); assert a non-zero invariant such as `ShouldBeGreaterThan(0)` instead.
 Load the `olko-dotnet-architecture`, `olko-dotnet-style`, and
 `olko-dotnet-testing` skills in that order through the `skill` tool. Audit the
 given scope for architecture, style, test architecture, and test quality, then

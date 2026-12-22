@@ -1,6 +1,7 @@
 ---
 name: olko-design-rules
-description: "Read-only rule catalogue for design and code review across stacks. Design rules (DRY, YAGNI, KISS) apply at plan time and code time. Code rules (nesting, cryptic identifiers, visibility, magic values, nested try/catch, collection-population blocks, linear scans, repeated mapping) apply at code time. .NET-only rules cover explicit enum values, sealed leaf types, and static field order. Never edits code; callers report findings with the rule id. Use when a stack style skill, plan review, or code review applies design rules. Triggers: 'design rules', 'DRY YAGNI KISS', 'check duplication', 'speculative abstraction', 'overengineering', 'olko-design-rules'."
+version: 1.1.0
+description: "Read-only rule catalogue for design and code review across stacks. Design rules (DRY, YAGNI, KISS) apply at plan time and code time. Code rules (nesting, cryptic identifiers, visibility, magic values, nested try/catch, collection-population blocks, linear scans, repeated mapping, mapper purity, thin request boundaries) apply at code time. .NET-only rules cover explicit enum values, sealed leaf types, and static field order. Never edits code; callers report findings with the rule id. Use when a stack style skill, plan review, or code review applies design rules. Triggers: 'design rules', 'DRY YAGNI KISS', 'check duplication', 'speculative abstraction', 'overengineering', 'olko-design-rules'."
 ---
 
 # olko-design-rules
@@ -21,7 +22,7 @@ Read-only rule catalogue for design and code review across stacks. Design rules 
 - `overview.md` - purpose, configuration keys, scope limits, rules covered elsewhere, and rules not adopted.
 - `workflow.md` - ordered scan procedure and finding format.
 - `references/design-rules.md` - design rules D1-D9 (all stacks; plan time and code time).
-- `references/code-rules.md` - code rules C1-C8 (all stacks; code time only).
+- `references/code-rules.md` - code rules C1-C10 (all stacks; code time only).
 - `references/dotnet-rules.md` - .NET-only rules N1-N3 (code time only).
 - `examples.md` - finding report shape.
 - `edge-cases.md` - failure handling and strict rules.

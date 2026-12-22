@@ -14,7 +14,7 @@
     },
     {
       "name": "olko-implementation-orchestrator",
-      "version": "3.4.0",
+      "version": "3.5.0",
       "file": "olko-implementation-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -305,7 +305,7 @@
     },
     {
       "name": "olko-dotnet-auditor",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "file": "olko-dotnet-auditor.md",
       "stack": "dotnet",
       "role": "auditor",
@@ -336,7 +336,7 @@
     },
     {
       "name": "olko-dotnet-implementer",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "file": "olko-dotnet-implementer.md",
       "stack": "dotnet",
       "role": "implementer",
@@ -552,7 +552,7 @@
     },
     {
       "name": "olko-review-orchestrator",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "file": "olko-review-orchestrator.md",
       "stack": "cross-stack",
       "role": "orchestrator",
@@ -574,7 +574,7 @@
     },
     {
       "name": "olko-review-bugs-lens",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "file": "olko-review-bugs-lens.md",
       "stack": "cross-stack",
       "role": "investigator",
@@ -584,7 +584,7 @@
     },
     {
       "name": "olko-review-dotnet-lens",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "file": "olko-review-dotnet-lens.md",
       "stack": "dotnet",
       "role": "investigator",
@@ -599,7 +599,7 @@
     },
     {
       "name": "olko-review-react-lens",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "file": "olko-review-react-lens.md",
       "stack": "react",
       "role": "investigator",
@@ -615,7 +615,7 @@
     },
     {
       "name": "olko-review-mobile-lens",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "file": "olko-review-mobile-lens.md",
       "stack": "mobile",
       "role": "investigator",
@@ -630,7 +630,7 @@
     },
     {
       "name": "olko-review-python-lens",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "file": "olko-review-python-lens.md",
       "stack": "army-python",
       "role": "investigator",
@@ -644,7 +644,7 @@
     },
     {
       "name": "olko-review-verifier",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "file": "olko-review-verifier.md",
       "stack": "cross-stack",
       "role": "investigator",

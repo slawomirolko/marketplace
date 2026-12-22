@@ -36,7 +36,7 @@ A cited skill fails to load → mark the finding `CONFIRMED-UNCHECKED` instead o
 `CONFIRMED` when the problem is real.
 
 For each supplied finding, read the cited file and line and decide:
-- `CONFIRMED`: the line is in the diff, the problem is real, and the cited rule applies to this file's path.
+- `CONFIRMED`: the file is in the supplied changed/new/moved/renamed set, the line is in that supplied file (even when it predates the diff), the problem is real, and the cited rule applies to this file's path.
 - `REJECTED`: anything else.
 
 Plan findings cite `plan: <quoted step>` instead of `path:line`. Confirm one only when the quoted step is in the supplied plan text and the problem is real for that step; files the plan names may be read for context.
@@ -46,7 +46,7 @@ When the prompt has a `Project store digest`, an ADR that is not in it (overridd
 Requirements findings (`req.*`): confirm `req.missing`/`req.partial` only when no changed line (or plan step) delivers the cited criterion; confirm `req.out-of-scope` only when the change alters behavior that no criterion asks for.
 
 Reject when the finding:
-- points at pre-existing code, not a diff-added or modified line;
+- points at an untouched file outside the supplied changed/new/moved/renamed files (a line inside a supplied changed file stays in scope even when it predates the diff);
 - looks wrong but is correct in context;
 - is a pedantic nit a senior engineer would not raise;
 - would be caught by a linter or compiler warning the repo already runs;

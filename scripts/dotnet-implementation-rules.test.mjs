@@ -580,3 +580,459 @@ test("testing skill requires shared builders and bans private static factories",
   assert.match(testingWorkflow, /ONLY comments allowed in test code/);
   assert.doesNotMatch(testingWorkflow, /when a second test class needs the same data/);
 });
+
+function validateLines(lines, file = "Endpoints.cs", isTest = false) {
+  return validateDotnetSource(lines.join("\n"), { file, isTest });
+}
+
+test("flags RequiresUnreferencedCode and RequiresDynamicCode attributes", () => {
+  const violations = validateLines([
+    "public static class WeatherEndpoints",
+    "{",
+    '    [RequiresUnreferencedCode("Uses JSON.")]',
+    '    [RequiresDynamicCode("Uses JSON.")]',
+    "    public static RouteGroupBuilder MapWeather(RouteGroupBuilder group) => group;",
+    "}",
+  ], "WeatherEndpoints.cs");
+  assert.deepEqual(
+    violations.filter((v) => v.rule === "trim-attribute").map((v) => v.line),
+    [3, 4],
+  );
+});
+
+test("accepts a typed-results endpoint with an IReadService and Match", () => {
+  const source = [
+    "public static class WeatherRegionEndpoints",
+    "{",
+    "    public static RouteGroupBuilder MapRegions(RouteGroupBuilder group)",
+    "    {",
+    '        group.MapGet("regions", GetRegionsAsync);',
+    "        return group;",
+    "    }",
+    "",
+    "    private static async Task<Results<Ok<WeatherRegionsResponseDto>, BadRequest<WeatherErrorResponseDto>>> GetRegionsAsync(",
+    "        IWeatherRegionReadService readService,",
+    "        CancellationToken cancellationToken)",
+    "    {",
+    "        var result = await readService.ReadRegionsAsync(cancellationToken);",
+    "        return result.Match(",
+    "            regions => TypedResults.Ok(regions.ToResponseDto()),",
+    "            failure => TypedResults.BadRequest(failure.ToErrorDto()));",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "WeatherRegionEndpoints.cs" }), []);
+});
+
+test("flags per-endpoint Authorize attributes", () => {
+  const violations = validateLines([
+    '    [Authorize(AuthenticationSchemes = "Bearer")]',
+    "    private static Task<IResult> GetRegionsAsync() => Task.FromResult(Results.Ok());",
+  ]);
+  assert.deepEqual(violations.map((v) => v.rule), ["endpoint-authorize-attribute"]);
+});
+
+test("flags repository, unit-of-work and non-read-service endpoint dependencies", () => {
+  const violations = validateLines([
+    "    private static async Task<IResult> GetMemoryAsync(",
+    "        IWeatherUnitOfWork unitOfWork,",
+    "        IWeatherMemoryEventRepository repository,",
+    "        IWeatherLearningService learningService)",
+    "    {",
+    "        var events = await unitOfWork.WeatherMemoryEvents.ListAsync();",
+    "        return Results.Ok(events);",
+    "    }",
+  ]);
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["endpoint-data-access", "endpoint-data-access", "endpoint-dependency"],
+  );
+});
+
+test("flags endpoint defaults, clamps, LINQ, loops, branches and DTO construction", () => {
+  const violations = validateLines([
+    "    private static IResult GetRegions(int? topN, int topK, IEnumerable<WeatherRegion> regions)",
+    "    {",
+    "        var limit = Math.Min(topK, 20);",
+    "        var ordered = regions.Where(region => region.IsActive).OrderBy(region => region.Id).ToList();",
+    "        foreach (var region in ordered)",
+    "        {",
+    "            if (region.Role is null) { continue; }",
+    "            var dto = new WeatherRegionDto();",
+    "            return Results.Ok(dto);",
+    "        }",
+    "        return Results.Ok(topN ?? 10);",
+    "    }",
+  ]);
+  const rules = violations.map((v) => v.rule);
+  assert.ok(rules.includes("endpoint-clamp"));
+  assert.ok(rules.includes("endpoint-linq-composition"));
+  assert.ok(rules.includes("endpoint-loop"));
+  assert.ok(rules.includes("endpoint-condition-ladder"));
+  assert.ok(rules.includes("endpoint-dto-construction"));
+  assert.ok(rules.includes("endpoint-defaulting"));
+  assert.ok(rules.includes("shortcut-identifier"));
+});
+
+test("flags shortcut identifiers, single-letter lambdas and TopK property names", () => {
+  const violations = validateLines([
+    "public sealed record FindSimilarEventsRequest",
+    "{",
+    "    public required string Query { get; init; }",
+    "    public int TopK { get; init; } = 10;",
+    "}",
+    "public sealed class Search",
+    "{",
+    "    public void Run(string q, int topK, int topN)",
+    "    {",
+    "        var x = 1;",
+    "        var items = new[] { 1 }.Select(item => item + 1);",
+    "        var pair = (a, b) => a + b;",
+    "        Func<int, int> single = x => x;",
+    "    }",
+    "}",
+  ], "FindSimilarEventsRequest.cs");
+  const shortcutLines = violations
+    .filter((v) => v.rule === "shortcut-identifier")
+    .map((v) => v.line);
+  assert.ok(shortcutLines.includes(4));
+  assert.ok(shortcutLines.includes(8));
+  assert.ok(shortcutLines.includes(10));
+  assert.ok(shortcutLines.includes(12));
+  assert.ok(shortcutLines.includes(13));
+});
+
+test("allows loop counters i and j and the discard identifier", () => {
+  const violations = validateLines([
+    "public sealed class Service",
+    "{",
+    "    public void Run()",
+    "    {",
+    "        for (var i = 0; i < 3; i++)",
+    "        {",
+    "            _ = i;",
+    "        }",
+    "        for (var j = 0; j < 3; j++)",
+    "        {",
+    "            _ = j;",
+    "        }",
+    "    }",
+    "}",
+  ], "Service.cs");
+  assert.deepEqual(violations, []);
+});
+
+test("flags a non-async method carrying an Async suffix and an unused CancellationToken", () => {
+  const violations = validateLines([
+    "public sealed class RegionEndpoint",
+    "{",
+    "    public static List<WeatherRegionDto> GetRegionsAsync(CancellationToken cancellationToken)",
+    "    {",
+    "        return [];",
+    "    }",
+    "}",
+  ], "RegionEndpoint.cs");
+  assert.deepEqual(
+    violations.map((v) => v.rule).sort(),
+    ["async-suffix", "unused-cancellation-token"],
+  );
+});
+
+test("accepts a real async method with an Async suffix and forwarded token", () => {
+  const violations = validateLines([
+    "public sealed class RegionEndpoint",
+    "{",
+    "    public static async Task<List<WeatherRegionDto>> GetRegionsAsync(",
+    "        IWeatherRegionReadService readService,",
+    "        CancellationToken cancellationToken)",
+    "    {",
+    "        return await readService.ReadRegionsAsync(cancellationToken);",
+    "    }",
+    "}",
+  ], "RegionEndpoint.cs");
+  assert.deepEqual(violations, []);
+});
+
+test("flags a DTO above ten public properties and accepts exactly ten", () => {
+  const tooMany = [
+    "public sealed record BigDto",
+    "{",
+    ...Array.from({ length: 11 }, (_, index) => `    public string Field${index} { get; init; } = string.Empty;`),
+    "}",
+  ];
+  assert.deepEqual(
+    validateLines(tooMany, "BigDto.cs").map((v) => v.rule),
+    ["dto-too-many-fields"],
+  );
+  const tenFields = [
+    "public sealed record TenDto",
+    "{",
+    ...Array.from({ length: 10 }, (_, index) => `    public string Field${index} { get; init; } = string.Empty;`),
+    "}",
+  ];
+  assert.deepEqual(validateLines(tenFields, "TenDto.cs"), []);
+});
+
+test("flags mapper logic and a helper outside the extension block", () => {
+  const violations = validateLines([
+    "internal static class WeatherMapper",
+    "{",
+    "    extension(WeatherRegion region)",
+    "    {",
+    "        internal WeatherRegionDto ToRegionDto()",
+    "        {",
+    "            var phase = SeasonPhaseResolver.Resolve(region.Role, DateTime.UtcNow.Month);",
+    "            var clamped = Math.Min(region.Weight, 1);",
+    "            return new WeatherRegionDto { CurrentPhase = phase is null ? null : phase.Phase.Name };",
+    "        }",
+    "    }",
+    "",
+    "    private static string ToMemoryEventCore(WeatherMemoryEvent item) =>",
+    "        item.Reason ?? string.Empty;",
+    "}",
+  ], "WeatherMapper.cs");
+  const rules = violations.map((v) => v.rule);
+  assert.ok(rules.filter((rule) => rule === "mapper-logic").length >= 4);
+  assert.ok(rules.includes("extension-helper-outside"));
+});
+
+test("accepts a pure mapper with helpers inside the extension block", () => {
+  const source = [
+    "internal static class WeatherMapper",
+    "{",
+    "    extension(WeatherRegion region)",
+    "    {",
+    "        internal WeatherRegionDto ToRegionDto(string currentPhase) =>",
+    "            new WeatherRegionDto",
+    "            {",
+    "                Id = region.Id,",
+    "                Name = region.Name,",
+    "                CurrentPhase = currentPhase,",
+    "            };",
+    "",
+    "        private string Describe(WeatherRegion value) => value.Name;",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "WeatherMapper.cs" }), []);
+});
+
+test("implementer and auditor carry the new endpoint, naming, DTO and mapper hard rules", () => {
+  for (const heading of [
+    "HARD RULE — TYPED RESULTS, REQUEST DELEGATE GENERATOR AND SOURCE-GENERATED JSON",
+    "HARD RULE — ENDPOINTS ARE THIN, READ SERVICES OWN THE LOGIC",
+    "HARD RULE — FULL NAMES AND HONEST ASYNC",
+    "HARD RULE — DTO SIZE, NESTING AND MAPPER PURITY",
+  ]) {
+    assertContainsExactlyOnce(implementer, heading, "olko-dotnet-implementer.md");
+  }
+  assert.match(implementer, /EnableRequestDelegateGenerator/);
+  assert.match(implementer, /RequireAuthorization/);
+  assert.match(implementer, /only `I<Thing>ReadService`/);
+  assert.match(implementer, /endpoint-condition-ladder/);
+  assert.match(implementer, /`q`, `topK`, `topN`, `TopK`, `TopN`/);
+  assert.match(implementer, /RCS1047/);
+  assert.match(implementer, /dto-too-many-fields/);
+  assert.match(implementer, /extension-helper-outside/);
+  assert.match(auditor, /trim-attribute/);
+  assert.match(auditor, /endpoint-authorize-attribute/);
+  assert.match(auditor, /dto-too-many-fields/);
+  assert.match(auditor, /ShouldBeGreaterThan\(0\)/);
+});
+
+test("planning, implementation and style docs carry the new structural rules", () => {
+  assert.match(planOrchestrator, /RequiresUnreferencedCode/);
+  assert.match(planOrchestrator, /ShouldBeGreaterThan\(0\)/);
+  assert.match(planOrchestrator, /RCS1047/);
+  assert.match(planOrchestrator, /pure field translation/);
+  assert.match(implementationOrchestrator, /typed results with RDG/);
+  assert.match(implementationOrchestrator, /pure field-mapping mappers/);
+  assert.match(styleWorkflow, /endpoint-data-access/);
+  assert.match(styleWorkflow, /endpoint-condition-ladder/);
+  assert.match(styleWorkflow, /RequiresUnreferencedCode/);
+  assert.match(styleWorkflow, /RCS1047/);
+  assert.match(styleWorkflow, /dto-too-many-fields/);
+  assert.match(styleWorkflow, /mapper-logic/);
+  assert.match(styleWorkflow, /extension-helper-outside/);
+  assert.match(testingWorkflow, /Do not hardcode seeded or catalog counts/);
+  assert.match(testingWorkflow, /ShouldBeGreaterThan\(0\)/);
+});
+
+test("review lenses scope changed files in full and remove the pre-existing-code waiver", () => {
+  const lenses = [
+    read("agents/opencode/olko-review-dotnet-lens.md"),
+    read("agents/opencode/olko-review-python-lens.md"),
+    read("agents/opencode/olko-review-react-lens.md"),
+    read("agents/opencode/olko-review-mobile-lens.md"),
+    read("agents/opencode/olko-review-bugs-lens.md"),
+  ];
+  for (const lens of lenses) {
+    assert.doesNotMatch(lens, /Do not flag pre-existing code/i);
+    assert.doesNotMatch(lens, /Do NOT flag: pre-existing code/i);
+    assert.match(lens, /moved\s+or\s+copied code counts as new/i);
+    assert.match(lens, /IN FULL/i);
+  }
+  for (const lens of lenses.slice(0, 4)) {
+    assert.match(lens, /mapper translates fields only/i);
+    assert.match(lens, /predates the diff/i);
+  }
+  const verifierDoc = read("agents/opencode/olko-review-verifier.md");
+  assert.doesNotMatch(verifierDoc, /points at pre-existing code/);
+  assert.match(verifierDoc, /untouched file outside the supplied changed/);
+  assert.match(verifierDoc, /predates the diff/);
+  assert.match(read("agents/opencode/olko-review-orchestrator.md"), /changed, new, moved, and renamed files are review scope IN FULL/);
+});
+
+test("design rules and every stack style skill carry mapper purity and thin boundary rules", () => {
+  const codeRules = read("skills/workflow/olko-design-rules/references/code-rules.md");
+  assert.match(codeRules, /### C9 - Mapper with logic \(all stacks\)/);
+  assert.match(codeRules, /### C10 - Request handler or endpoint with business logic \(all stacks\)/);
+  assert.match(codeRules, /`q`, `topK`, `topN`, `TopK`, `TopN`/);
+  assert.match(codeRules, /more than 10 top-level fields/);
+  assert.match(read("skills/python/olko-python-style/SKILL-style-rules.md"), /A mapper, converter, serializer or presenter translates fields only/);
+  assert.match(read("skills/kotlin/olko-kotlin-style/SKILL-style-rules.md"), /A mapper, converter, presenter or adapter translates fields only/);
+  assert.match(read("skills/react/olko-react-style/workflow.md"), /A mapper, adapter, presenter or API response transformer translates fields only/);
+  assert.match(read("skills/react-native/olko-react-native-style/SKILL.md"), /A mapper, adapter or presenter translates fields only/);
+  assert.match(read("skills/python/olko-python-style/SKILL-style-rules.md"), /more than 10 top-level fields/);
+  assert.match(read("skills/kotlin/olko-kotlin-style/SKILL-style-rules.md"), /more than 10 top-level fields/);
+  assert.match(read("skills/react/olko-react-style/workflow.md"), /more than 10 top-level fields/);
+  assert.match(read("skills/react-native/olko-react-native-style/SKILL.md"), /more than 10 top-level fields/);
+});
+
+test("flags a qualified type name imported through a using", () => {
+  const source = [
+    "using System.Text.Json.Serialization;",
+    "using PricePredictor.Api.Weather.Models.Regions;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "[JsonSerializable(typeof(PricePredictor.Api.Weather.Models.Regions.WeatherRegionDto))]",
+    "public sealed class WeatherJsonContext",
+    "{",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "WeatherJsonContext.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /WeatherRegionDto/);
+  assert.match(violations[0].detail, /IDE0001/);
+});
+
+test("flags a repeated enclosing-namespace prefix without a using", () => {
+  const source = [
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class RegionDtoFactory",
+    "{",
+    "    public Type Create() => typeof(PricePredictor.Api.Weather.Models.Regions.WeatherRegionDto);",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "RegionDtoFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /Regions\.WeatherRegionDto/);
+});
+
+test("accepts a name imported through a using and the list forms", () => {
+  const source = [
+    "using PricePredictor.Api.Weather.Models.Regions;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "[JsonSerializable(typeof(WeatherRegionDto))]",
+    "[JsonSerializable(typeof(IReadOnlyList<WeatherRegionDto>))]",
+    "[JsonSerializable(typeof(List<WeatherRegionDto>))]",
+    "public sealed class WeatherJsonContext",
+    "{",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "WeatherJsonContext.cs" }), []);
+});
+
+test("accepts a qualified name whose namespace is neither imported nor enclosing", () => {
+  const source = [
+    "using System.Text.Json.Serialization;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class SerializerOptionsFactory",
+    "{",
+    "    public System.Text.Json.JsonSerializerOptions Create() => new();",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "SerializerOptionsFactory.cs" }), []);
+});
+
+test("accepts a nested-namespace chain left by a shorter imported prefix", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class HeaderFactory",
+    "{",
+    '    public object Create() => new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "x");',
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "HeaderFactory.cs" }), []);
+});
+
+test("flags an imported type whose namespace is the whole qualification", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class StatusFactory",
+    "{",
+    "    public System.Type Status() => typeof(System.Net.HttpStatusCode);",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "StatusFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /HttpStatusCode/);
+});
+
+test("accepts a type whose imported prefix leaves a nested namespace", () => {
+  const source = [
+    "using System.Net;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class ClientFactory",
+    "{",
+    "    public object Create() => new System.Net.Http.HttpClient();",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "ClientFactory.cs" }), []);
+});
+
+test("flags a type imported by its own nested-namespace using", () => {
+  const source = [
+    "using System.Net.Http.Headers;",
+    "namespace PricePredictor.Api.Weather.Models;",
+    "",
+    "public sealed class HeaderFactory",
+    "{",
+    '    public object Create() => new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "x");',
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "HeaderFactory.cs" });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["simplifiable-name"],
+  );
+  assert.match(violations[0].detail, /AuthenticationHeaderValue/);
+});
+
+test("implementer, auditor and style docs carry the simplifiable-name rule", () => {
+  for (const [doc, file] of [
+    [implementer, "olko-dotnet-implementer.md"],
+    [auditor, "olko-dotnet-auditor.md"],
+    [styleWorkflow, "olko-dotnet-style/workflow.md"],
+  ]) {
+    assert.match(doc, /IDE0001/, `${file} must name IDE0001`);
+    assert.match(doc, /simplifiable-name/, `${file} must name the evaluator rule`);
+  }
+});

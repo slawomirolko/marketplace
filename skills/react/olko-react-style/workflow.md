@@ -62,6 +62,11 @@ Also apply the `olko-design-rules` catalogue to the changed lines: its design ru
 - Centralize headers/auth/timeouts in the client's request wrapper.
 - Client methods throw a typed error on failure — never swallow and return `undefined`/`null` silently.
 
+### Mapping and request boundaries
+- A mapper, adapter, presenter or API response transformer translates fields only: never read the clock, call a service/client, apply defaults or clamps, do math, or branch inside it; compute those values in the calling hook/service and pass them in.
+- Keep route loaders, API handlers and data-layer hooks thin: delegate loading and business rules to a read service/use case returning a result; never filter/compose collections, apply defaults/clamps, branch with `if`/`else`/`switch`/ternary, loop, or construct response DTOs there.
+- A request/response type or DTO with more than 10 top-level fields must nest related fields into sub-types of at most 10 fields each.
+
 ### Functions and types
 - Keep functions short and focused on one responsibility.
 - Prefer explicit return types on exported functions/hooks; allow inference for short local helpers.

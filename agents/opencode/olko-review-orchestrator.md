@@ -60,7 +60,7 @@ ACCEPTANCE CRITERIA: use the criteria the caller passes (Task plan, Jira or YouT
 
 REVIEW ROUTE — follow in order:
 
-1. Resolve scope. PR → `gh pr view` + `gh pr diff`. Branch or nothing → `git merge-base` with the default branch, then `git diff`. No diff → stop and say so.
+1. Resolve scope. PR → `gh pr view`, `gh pr diff --name-only` and `gh pr diff`. Branch or nothing → `git merge-base` with the default branch, `git diff --name-only`, `git diff`, and untracked files. No diff → stop and say so. The changed, new, moved, and renamed files are review scope IN FULL: moved or copied code counts as new, and code inside a changed file is in scope even when it predates the diff.
 2. Detect stacks from changed paths:
    - `.cs`, `.csproj`, `.props`, `.targets` → `olko-review-dotnet-lens`
    - `.ts`, `.tsx` → `olko-review-react-lens`
@@ -73,7 +73,7 @@ REVIEW ROUTE — follow in order:
    - Pending: below both thresholds. Informational only; do not pass on.
    Pass Suppress and Prioritize to every lens.
    `olko-memory-layer` fails to load → stop and ask the user before step 4. Name the exact fix: permission denied → the rule to allow (`skill: olko-memory-layer: allow` in this agent's `permission`, or the matching host permission rule); skill not installed → the skill to install. Never skip memory silently. Continue without memory only if the user says so, and state it in the report.
-4. Run in parallel: `olko-review-bugs-lens` on the whole diff plus one stack lens per detected stack on its files, plus `olko-review-requirements-lens` in `code` mode on the whole diff when acceptance criteria exist. Pass each lens the PR title, PR description, its file list, and its diff hunks; pass the requirements lens the criteria too.
+4. Run in parallel: `olko-review-bugs-lens` on the whole diff plus one stack lens per detected stack on its files, plus `olko-review-requirements-lens` in `code` mode on the whole diff when acceptance criteria exist. Pass each lens the PR title, PR description, its full file paths, its diff hunks, and the full contents of its changed/new/moved/renamed files; instruct the lens that every changed/new/moved/renamed file is reviewed in full even where a line predates the diff. Pass the requirements lens the criteria too.
    Current branch (`git branch --show-current`) is not the PR head → tell every lens and the verifier that working-tree files are stale; judge changed lines from the hunks only.
 5. Merge results. Drop duplicates by `path:line + rule-id`; keep the most severe. Findings from different lenses on the same `path:line` that describe the same problem are duplicates too: keep the most severe and list the other rule ids after it. Never add findings of your own, including ones a lens listed under `skipped`.
 6. Send findings to `olko-review-verifier` in parallel batches. Keep `CONFIRMED` and `CONFIRMED-UNCHECKED` findings; mark the second kind `(rule unchecked)` in the report.

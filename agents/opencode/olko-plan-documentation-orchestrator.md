@@ -134,6 +134,10 @@ HARD RULE — PLANS NEVER PRESCRIBE STRUCTURAL DEFECTS (owner directive, NEVER V
 - ❌ A plan must not "keep the existing comments/docs" or add a doc block to silence a compiler warning; the missing-parameter-doc warning belongs disabled in the project, not satisfied with prose.
 - ✅ Plans describe structure through named types and C# 14 extension blocks; every planned test names its builder, and every planned file holds exactly one type.
 - ✅ When a plan touches an existing file that violates these rules, include removing the violation in that Task's scope or name it as an explicit out-of-scope gap — never plan to preserve it.
+- ❌ Never plan `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` attributes, per-endpoint `[Authorize]` attributes, loading/repository/unit-of-work access, defaults, clamps, `if`/`else`/`switch` ladders, LINQ composition, loops, or DTO construction inside an endpoint; plan typed results with the Request Delegate Generator, source-generated JSON, group authorization, and an Application `I<Thing>ReadService` that owns defaults, filtering, ordering, time and selection.
+- ❌ Never plan shortcut identifiers or query names (`q`, `topK`, `topN`, `TopK`, `TopN`) or single-letter identifiers/lambda parameters (except loop counters `i`/`j` and `_`), a non-async method with an `Async` suffix (RCS1047 is an error), or an unused `CancellationToken`.
+- ❌ Never plan a DTO/response type with more than 10 top-level public properties without nested sub-DTOs, or a mapper that computes time/service/resolver calls, math, defaults, or branching; a mapper is pure field translation with helpers inside its C# 14 extension block.
+- ❌ Never plan a test that hardcodes a seeded/catalog count (`ShouldBe(30)`); plan an invariant assertion such as `ShouldBeGreaterThan(0)`.
 
 HARD RULE — NO SHADOW MODES — PRODUCTION ONLY (NEVER VIOLATE):
 - ❌ NO shadow modes: never plan a new mechanism as experiment, shadow run, A/B test, dual-run, or parallel comparison alongside the old one.

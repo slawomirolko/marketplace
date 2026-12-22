@@ -40,7 +40,7 @@
     {
       "name": "olko-react-native-style",
       "category": "react-native",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Check style and static-quality conventions in React Native TypeScript and native-facing code. Read project rules, run configured ESLint/Prettier/type checks, and inspect hooks, components, platform boundaries, accessibility, and mobile performance patterns. Use when reviewing or formatting React Native changes.",
       "tags": [
         "react-native",
