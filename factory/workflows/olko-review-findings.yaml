@@ -1,6 +1,6 @@
 name: olko-review-findings
-version: 0.3.1
-description: "Runs the lenses in parallel on the diff, merges their findings and lets the verifier confirm or reject each one."
+version: 0.3.2
+description: "Runs the lenses in parallel on the diff hunks and, when not stale, the full contents of every changed, new, moved and renamed file, merges their findings and lets the verifier confirm or reject each one."
 source: "agents/opencode/olko-review-orchestrator.md (REVIEW ROUTE, steps 4 to 6: lenses, merge and verification)"
 roles:
   orchestrator: medium
@@ -11,7 +11,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: lenses
-    description: "Runs the selected lenses in parallel on the diff hunks (read only)."
+    description: "Runs the selected lenses in parallel on the diff hunks and, when not stale, the full contents of every changed, new, moved and renamed file in scope (read only)."
     kind: llm
     role: lens
     agentsFrom: state.scope.scope.lenses
@@ -38,10 +38,10 @@ nodes:
       The current branch is not the PR head: the working-tree files are stale. Judge changed lines from the hunks only.
       {{/state.scope.scope.stale}}
       {{^state.scope.scope.stale}}
-      The working tree matches the diff.
+      The working tree matches the diff. Review every changed, new, moved, and renamed file in scope IN FULL, not only the diff hunks: moved or copied code counts as new, and code inside a changed file is in scope even when it predates the diff.
       {{/state.scope.scope.stale}}
 
-      Diff hunks (review only the hunks of the files above):
+      Diff hunks and, when not stale, full file contents (review only these files):
       {{state.diff.diff}}
   - id: merge
     description: "The review orchestrator merges and de-duplicates the lens findings."
@@ -68,6 +68,9 @@ nodes:
       {{#state.scope.scope.pr}}PR #{{state.scope.scope.pr}}: {{/state.scope.scope.pr}}{{state.scope.scope.title}}
       {{#state.scope.scope.stale}}
       The current branch is not the PR head: the working-tree files are stale. Judge changed lines from the hunks only.
+      {{/state.scope.scope.stale}}
+      {{^state.scope.scope.stale}}
+      The working tree matches the diff: verify findings against the full files in scope, not only the hunks.
       {{/state.scope.scope.stale}}
 
       Findings ({{state.merge.merge.findings.length}}), one per line:

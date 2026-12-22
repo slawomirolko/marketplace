@@ -26,7 +26,8 @@ nodes:
       - { id: readiness, agent: olko-investigation-readiness-worker }
     parse: text
     prompt: |
-      Parallel investigation of the new feature `{{state.scope.scope.slug}}` ({{input.feature}}) in the worktree {{state.worktree.worktree.path}}. Read only: change no file and ask no plan question.
+      Read only: change no file and ask no plan question. Investigate the new feature in parallel within your remit.
+      Feature: `{{state.scope.scope.slug}}` ({{input.feature}}), worktree {{state.worktree.worktree.path}}.
       Affected areas named by the scope gate: {{#state.scope.scope.areas}}{{.}}, {{/state.scope.scope.areas}}
       Investigate only your remit: flow = entry points, boundaries, state, operations and parsers, workflow nodes and conditions; test = existing test contracts and reusable coverage; runtime = dependencies, configuration, build, packaging and runtime risks; readiness = domain models, ownership boundaries, dependencies, and whether the feature is implementable against current code.
       Give real `file:line` evidence and a candidate list of files and tests to change or add. Do not write the plan and do not edit anything.

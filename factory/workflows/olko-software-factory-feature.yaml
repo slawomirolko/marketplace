@@ -1,6 +1,6 @@
 name: olko-software-factory-feature
 version: 0.1.0
-description: "Plans and implements one new Software Factory feature end to end: scope gate and worktree first, four parallel read-only investigation workers, a plan written by the feature agent and reviewed until you approve it, failing tests before implementation, chunked implementation with one writer per path, deterministic verification and code review with at most three repair rounds each, an automatic commit and pull request, the Visual Studio Code inspection with the single merge, leave or stop question, and a final report in Polish. The plan lives only under plans/features/<slug> of the worktree and is never committed; the feature agent writes only that plan and delegates every code, test, configuration and skill change."
+description: "Plans and implements one new Software Factory feature end to end: scope gate and worktree first, four parallel read-only investigation workers, a plan written by the feature agent and reviewed until you approve it, failing tests before implementation, chunked implementation with one writer per path, deterministic verification and code review with at most three repair rounds each (asking you when a fix would change the approved scope), an automatic commit and pull request, the Visual Studio Code inspection with the single merge, leave or stop question, cleanup only when the user explicitly requests it after relocating live sessions, and a final report in Polish. The plan lives only under plans/features/<slug> of the worktree and is never committed; the feature agent writes only that plan and delegates every code, test, configuration and skill change."
 source: "agents/opencode/olko-software-factory-feature.md (SCOPE GATE, WORKTREE FIRST, PLAN-FIRST GATE, DELEGATION, TESTS FIRST, IMPLEMENTATION, VERIFICATION, REVIEW, AUTOMATIC DELIVERY, VS CODE AND MERGE GATE, FINAL REPORT) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 0-11; each phase is a group file)"
 entry: intake
 roles:
@@ -46,7 +46,7 @@ nodes:
     kind: group
     workflow: olko-software-factory-feature-deliver
   - id: merge
-    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report and the worktree stays in place."
+    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
     kind: group
     workflow: olko-software-factory-feature-merge
   - id: report
@@ -62,9 +62,10 @@ nodes:
       Worktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}
       Files staged and committed: {{state.delivery-commit.delivery-commit.files}}
       Verification: {{state.verify-matrix.verify-matrix.text}}
-      Review: {{state.review-check.review-check.text}}
+      Review: {{state.review-check.review-check.text}} | scope-change answer: {{state.ask-scope.answer}}
       Pull request: {{state.delivery-pr.delivery-pr.prUrl}} | merge gate answer: {{state.ask-merge.answer}} | merge: {{state.merge-pr.merge-pr.verdict}}
-      When the merge gate answer was `leave` or `stop`, no merge ran: report the pull request as open, name the merge gate as where the run stopped and still write the whole report, because the final report is unconditional.
+      Cleanup: {{state.cleanup-request.cleanup-request.detail}} | {{state.cleanup-worktree.cleanup-worktree.detail}}
+      When the merge gate answer was `leave` or `stop`, no merge ran: report the pull request as open, name the merge gate as where the run stopped and still write the whole report, because the final report is unconditional. Report whether the worktree was left in place or removed after an explicit cleanup request, and any cleanup-ready path and removal command.
       Report in Polish, keeping ids, paths, commands and hashes verbatim: the plan path, the branch and worktree path, the changed files, every verification command with its outcome, the review result and every recorded finding, the pull request URL, the merge status, and any open gap or blocked item.
       Never report the feature as complete when a required gate or verification is missing: name what is missing and where the run stopped.
 edges:

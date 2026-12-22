@@ -25,7 +25,8 @@ nodes:
     tools: [read, bash]
     parse: { json: [verdict, commands, failures, owners] }
     prompt: |
-      Step 7, verification of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}} against the final diff (branch base {{state.worktree.worktree.base}}). Change no file.
+      Step 7: run the verification matrix against the final diff. Change no file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, worktree {{state.worktree.worktree.path}}, branch base {{state.worktree.worktree.base}}.
       Run the verification matrix of `olko-software-factory-feature-workflow` for the paths this feature changed. Always run `cd factory && pnpm typecheck` and `cd factory && pnpm test`; add `pnpm test:viewer`, `pnpm workflows:validate`, `pnpm build`, `node --test scripts/*.test.mjs` or `pnpm test:integration` when their paths changed. Paid real-model tests: your consent answer was `{{state.ask-paid-tests.answer}}`; run them only when it is `run`, and record them as skipped by your choice instead of PASS when it is `skip`.
       Never skip a failed or unavailable command, never substitute one and never report a failed command as PASS: record the exact command, its exit code and the first actionable failure.
       Name the owner of each failure in `owners`, chosen from your permission.task allowlist: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows and the Node tests and scripts, olko-test-first-author for a failing test that is itself wrong.
@@ -42,10 +43,10 @@ nodes:
     agentsFrom: state.verify-matrix.verify-matrix.owners
     tools: [read, edit, bash]
     maxVisits: 4
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: text
     prompt: |
-      Step 7, repair round {{state.repair-round.count}} of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}. Fix only these failures of your stack; change nothing else.
+      Step 7: fix only these failures of your stack for this repair round; change nothing else.
+      Feature: `{{state.write-plan.write-plan.slug}}`, repair round {{state.repair-round.count}}, worktree {{state.worktree.worktree.path}}.
       {{#state.verify-matrix.verify-matrix.failures}}
       - {{.}}
       {{/state.verify-matrix.verify-matrix.failures}}

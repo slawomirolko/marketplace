@@ -1,6 +1,6 @@
 name: olko-review-scope
-version: 0.2.0
-description: "Reads the PR (title, body, diff) or the local diff and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria. On the LOCAL route it also takes the changed paths and the verification results the caller already ran and states both in the criteria the requirements lens judges."
+version: 0.2.1
+description: "Reads the PR (title, body, diff) or the local diff, resolves the review scope IN FULL (every changed, new, moved and renamed file, not only the diff hunks), and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria. On the LOCAL route it also takes the changed paths and the verification results the caller already ran and states both in the criteria the requirements lens judges."
 source: "agents/opencode/olko-review-orchestrator.md (REVIEW ROUTE, steps 1 and 2: scope and lens detection)"
 roles:
   orchestrator: medium
@@ -9,7 +9,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: scope
-    description: "The review orchestrator reads the PR or the local diff, drops generated lockfiles, flags a stale working tree and picks the lenses; on the LOCAL route it also takes the changed paths the caller names and the verification results the caller already ran, and folds both into the criteria the requirements lens judges."
+    description: "The review orchestrator reads the PR or the local diff, resolves every changed, new, moved and renamed file as review scope IN FULL, drops generated lockfiles, flags a stale working tree and picks the lenses; on the LOCAL route it also takes the changed paths the caller names and the verification results the caller already ran, and folds both into the criteria the requirements lens judges."
     kind: llm
     role: orchestrator
     agent: olko-review-orchestrator
@@ -25,8 +25,9 @@ nodes:
       Put the named paths into `files` when the diff confirms them, and state both in `criteria`, so the requirements lens judges each criterion against the verification results the caller already has.
       {{/input.base}}
       {{^input.base}}
-      Scope: PR #{{input.pr}} in {{input.repo}}: `gh pr view {{input.pr}} --repo {{input.repo}} --json title,body,headRefName,files`. stale is true when `git branch --show-current` is not the PR head branch.
+      Scope: PR #{{input.pr}} in {{input.repo}}: `gh pr view {{input.pr}} --repo {{input.repo}} --json title,body,headRefName`, `gh pr diff --name-only {{input.pr}} --repo {{input.repo}}`, and `gh pr diff {{input.pr}} --repo {{input.repo}}`. stale is true when `git branch --show-current` is not the PR head branch.
       {{/input.base}}
+      The changed, new, moved, and renamed files are review scope IN FULL: moved or copied code counts as new, and code inside a changed file is in scope even when it predates the diff. The diff decides the file list; changed paths named by the caller are only a hint.
       Leave generated lockfiles (pnpm-lock.yaml, package-lock.json, yarn.lock) out of files and list them in excluded. No file left: stop and say so.
       Lenses, with these ids and agent names exactly:
       - always: {"id": "bugs", "agentName": "olko-review-bugs-lens", "paths": <all files>}
@@ -35,7 +36,7 @@ nodes:
       End with one ```json block:
       {"pr": <PR number or null>, "repo": "<owner/name or empty>", "title": "...", "body": "...", "head": "<head branch>", "stale": <true|false>, "files": ["<path>"], "excluded": ["<path>"], "lenses": [...], "unreviewed": ["<file types reviewed only by the bugs lens>"], "criteria": "<PR description, given, or none>"}
   - id: diff
-    description: "The review orchestrator returns the diff hunks of the files in scope, for the lenses."
+    description: "The review orchestrator returns the raw unified diff hunks of the files in scope and, when the working tree is not stale, the full contents of every changed, new, moved and renamed file, for the lenses."
     kind: llm
     role: orchestrator
     agent: olko-review-orchestrator
@@ -44,12 +45,14 @@ nodes:
     prompt: |
       Do only the diff part of step 1 of your REVIEW ROUTE. Change nothing and post nothing.
       {{#input.base}}
-      Use `git diff <merge-base of {{input.base}} and HEAD> -- <path>`. An untracked file is a new-file diff of its whole text.
+      Use `git diff <merge-base of {{input.base}} and HEAD> -- <path>` for the hunks. An untracked file is a new-file diff of its whole text.
       {{/input.base}}
       {{^input.base}}
-      Use `gh pr diff {{input.pr}} --repo {{input.repo}}` and keep only the files below.
+      Use `gh pr diff {{input.pr}} --repo {{input.repo}}` and keep only the files below for the hunks.
       {{/input.base}}
-      Reply with the raw unified diff of these files and nothing else: no prose, no code fence.
+      When `state.scope.scope.stale` is false, also include the full contents of every changed, new, moved, and renamed file in scope, read from the working tree, not only the hunks: for a changed file include the whole file, and for a new, moved, or renamed file include its whole text because moved or copied code counts as new. Label each block `===== FULL FILE <path> =====` after its diff hunks.
+      When `state.scope.scope.stale` is true, return only the hunks so the lenses judge changed lines only.
+      Reply with the raw unified diff hunks of these files and, when not stale, their full contents, and nothing else: no prose, no code fence.
       {{#state.scope.scope.files}}
       - {{.}}
       {{/state.scope.scope.files}}

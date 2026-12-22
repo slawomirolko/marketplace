@@ -1,7 +1,7 @@
 name: olko-impl-deliver
-version: 0.7.0
-description: "Steps 8-9 under delivery autonomy (owner directive 2026-12-03): with the accepted Task plan and green readiness gates the orchestrator runs the FILE-SIZE GATE before every commit, then commits, pushes and opens a draft PR without asking, watches CI and fixes the PR feedback it selects itself. Step 8b starts only after every PR-feedback fix is committed and pushed and the PR is green. A business-scope or trade-off PR finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) and nothing is fixed before the answer. The owner is interrupted only at the two routine human gates - 8b Obsidian note text and 8c editor inspection - plus a concrete 8D PROMOTE and the 9.1 MAN IN THE MIDDLE case; the 8D memory gate is otherwise autonomous and 8E publishes an approved promotion to the marketplace without asking, stopping at the opened marketplace PR. Step 9.1 then merges that marketplace PR, reinstalls the artifact and proves the installed version equals the merged marketplace version, and only then the project adapter's merge-gate command must exit 0 and the adapter-defined merge-gate confirmation releases the worktree merge (9.2), which keeps the Task worktree intact. A merge gate that does not pass, or a PR that is not merged, stops before closure. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
-source: "agents/opencode/olko-implementation-orchestrator.md (DELIVERY AUTONOMY, USER QUESTION GATE, GRILL EVIDENCE GATE, MERGE GATE, MEMORY MERGE GATE, MARKETPLACE PROMOTION SYNC GATE, step 8E, MARKETPLACE CHANGE MERGE, step 9.1, WORKTREE MERGE, step 9.2, FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
+version: 0.7.1
+description: "Steps 8-9 under delivery autonomy (owner directive 2026-12-03): with the accepted Task plan and green readiness gates the orchestrator runs the FILE-SIZE GATE and the SOURCE-RULE EVALUATOR BEFORE COMMIT before every commit, verifying every changed and new .cs file against the marketplace .NET source rules together with the file-size gate, then commits, pushes and opens a draft PR without asking, watches CI and fixes the PR feedback it selects itself. A missing gate record is a failed gate; green CI is never evidence, and the marketplace checker is never copied into the project or claimed to have run when unreachable (report rules applied manually). Step 8b starts only after every PR-feedback fix is committed and pushed outside .opencode/memory/ and the PR is green. A business-scope or trade-off PR finding is a decision, not a confirmation: it goes through the USER QUESTION GATE (question reviewer when configured, then grill-with-docs) and nothing is fixed before the answer. The owner is interrupted only at the two routine human gates - 8b Obsidian note text and 8c editor inspection - plus a concrete 8D PROMOTE and the 9.1 MAN IN THE MIDDLE case; the 8D memory gate is otherwise autonomous and 8E publishes an approved promotion to the marketplace without asking, stopping at the opened marketplace PR. Step 9.1 then merges that marketplace PR, reinstalls the artifact and proves the installed version equals the merged marketplace version, and only then the project adapter's merge-gate command must exit 0 and the adapter-defined merge-gate confirmation releases the worktree merge (9.2), which keeps the Task worktree intact. A merge gate that does not pass, or a PR that is not merged, stops before closure. Then the closure group: steps 11, 12, 12a, 12b and last the cleanup (13). An over-cap file of a Task deliverable is never committed: the run stops until it is split, while a short-lived experiment stays unblocked on purpose because nothing stops a commit mechanically."
+source: "agents/opencode/olko-implementation-orchestrator.md (DELIVERY AUTONOMY, USER QUESTION GATE, GRILL EVIDENCE GATE, HARD RULE SOURCE-RULE EVALUATOR BEFORE COMMIT, MERGE GATE, MEMORY MERGE GATE, MARKETPLACE PROMOTION SYNC GATE, step 8E, MARKETPLACE CHANGE MERGE, step 9.1, WORKTREE MERGE, step 9.2, FILE-SIZE GATE) and skills/workflow/olko-task-implementation-workflow/SKILL.md (workflow.md gates 11-13: delivery, PR check, merge-retain; post-merge stages in olko-impl-closure) and skills/*/olko-implementation-pr-gates, olko-implementation-closure"
 roles:
   publisher: medium
   implementer: medium
@@ -29,6 +29,25 @@ nodes:
     kind: script
     op: builtin.stop
     with: { reason: "Implementation stopped before the commit: the FILE-SIZE GATE failed on a Task deliverable and an over-cap file is never committed. Split the over-cap files, then start the Task again:\n{{state.file-size.file-size.detail}}" }
+  - id: source-rules
+    description: "SOURCE-RULE EVALUATOR BEFORE COMMIT (HARD, NEVER VIOLATE): before every commit the implementation orchestrator verifies every changed and new .cs file against the marketplace .NET source rules - one type per file, zero comments outside AAA markers, bounded loops, C# 14 extension blocks, typed results with RDG and source-generated JSON, group authorization, thin endpoints with I<Thing>ReadService and no loading/defaults/clamps/conditionals/loops, full names with no q/topK/topN shortcuts, RCS1047 honest async, DTO nesting over 10 fields, pure field-mapping mappers - together with the repository file-size gate. When the marketplace checkout providing scripts/dotnet-implementation-rules.mjs is reachable it runs `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and records PASS <file> lines plus the checked=/violations= line in the Task journal and PR description; a missing record is a failed gate, green CI is never evidence, no project-local copy is ever added, and an unreachable checker is reported as rules applied manually, never as having run."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 4
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      SOURCE-RULE EVALUATOR BEFORE COMMIT (HARD, NEVER VIOLATE) for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}, before this commit. This gate runs together with the FILE-SIZE GATE; both must pass. Delegate nothing, change no code, stage nothing and commit nothing; only record the gate result in the implementation journal of {{state.task.task.taskFile}}.
+      Verify every changed and new `.cs` file against the marketplace .NET source rules: one type per file; zero comments outside the AAA markers; bounded loops; C# 14 extension blocks; typed results with the Request Delegate Generator and source-generated JSON; group authorization; thin endpoints with `I<Thing>ReadService` and no loading, defaults, clamps, conditionals or loops; full names with no `q`, `topK` or `topN` shortcuts; RCS1047 honest async; DTO nesting over 10 fields; and pure field-mapping mappers. A violation blocks the commit: fix the source, never bypass. Green CI is never evidence for this gate.
+      When the marketplace checkout providing `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed `.cs` file (use `--test` for test files) and record its `PASS <file>` lines plus the gate's `checked=/violations=` line; that file-size line is {{state.file-size.file-size.detail}}. A missing record is a failed gate. NEVER add a project-local copy of the checker (the owner forbids project-side eval scripts). When the checker is not reachable, never claim it ran: report `rules applied manually` and record the manual rule verification.
+      End with one line, the verdict in lowercase: `source-rules | <pass|fail> | <every PASS <file> line or rules applied manually, then the checked=/violations= line, then every violation to fix or none>`
+  - id: stop-source-rules
+    description: "Stops before the commit: the SOURCE-RULE EVALUATOR found a .cs source-rule violation or its record is missing; a violation blocks the commit, green CI is never evidence and the checker is never bypassed or copied into the project."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped before the commit: the SOURCE-RULE EVALUATOR BEFORE COMMIT did not pass, so the commit is blocked. Fix the .cs source rules, record every PASS line or rules applied manually with the checked=/violations= line, then start the Task again:\n{{state.source-rules.source-rules.detail}}" }
   - id: commit
     description: "Git delivery manager runs the style and Docker checks again, commits, pushes and opens a draft PR."
     kind: llm
@@ -43,7 +62,7 @@ nodes:
       - {{.}}
       {{/state.scope-gate.scope-gate.paths}}
       Open the PR as a draft; never mark it ready and never request reviewers. Do not merge. Do not add CI/CD workflow files.
-      Put the FILE-SIZE GATE line in the PR description: {{state.file-size.file-size.detail}}
+      Put the FILE-SIZE GATE line and the SOURCE-RULE EVALUATOR result in the PR description, with every reported PASS <file> line (or `rules applied manually`) and the checked=/violations= line: {{state.file-size.file-size.detail}} | {{state.source-rules.source-rules.detail}}
       End with one line: `delivery | <commit hash> | <PR url> | <code-path count>`
   - id: pr-check
     description: "olko-pr-check reads CI and the newest review comments and classifies each finding (read only)."
@@ -150,7 +169,7 @@ nodes:
     maxVisits: 2
     input: { plan: "{{state.task.task.taskFile}}", featureDir: "{{state.task.task.featureDir}}", base: "{{state.worktree.worktree.base}}" }
   - id: pr-push
-    description: "Git delivery manager commits and pushes the follow-up."
+    description: "Git delivery manager commits and pushes the follow-up after the FILE-SIZE GATE and the SOURCE-RULE EVALUATOR BEFORE COMMIT both passed."
     kind: llm
     role: publisher
     agent: olko-git-delivery-manager
@@ -159,9 +178,9 @@ nodes:
     parse: text
     prompt: |
       Delivery autonomy: this PR follow-up needs no approval. Commit and push the PR fixes in worktree {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Do not merge, mark the PR ready or request reviewers.
-      Keep the FILE-SIZE GATE line in the PR description current: {{state.file-size.file-size.detail}}
+      Keep the FILE-SIZE GATE line and the SOURCE-RULE EVALUATOR result in the PR description current (every PASS <file> line or `rules applied manually`, plus checked=/violations=): {{state.file-size.file-size.detail}} | {{state.source-rules.source-rules.detail}}
   - id: pr-ready
-    description: "8b entry condition (HARD), read only: the implementation orchestrator proves with commands that every PR-feedback fix is committed and pushed and that every required check of the PR passes, because step 8b starts only after the fixes are committed and the PR is green. A red or pending required check, or an uncommitted or unpushed fix, is not green and sends the run back to the PR check instead of into 8b."
+    description: "8b entry condition (HARD), read only: the implementation orchestrator proves with commands that every Task deliverable path outside .opencode/memory/ is committed and pushed and that every required check of the PR passes, because step 8b starts only after the fixes are committed and the PR is green; memory blocks may legitimately stay uncommitted until 8D after 8b. A red or pending required check, or an uncommitted or unpushed fix, is not green and sends the run back to the PR check instead of into 8b."
     kind: llm
     role: orchestrator
     agent: olko-implementation-orchestrator
@@ -170,7 +189,7 @@ nodes:
     parse: { json: [ci, detail] }
     prompt: |
       Step 8b entry condition, read only, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}, branch {{state.worktree.worktree.branch}}, draft PR {{state.commit.commit.url}}. Step 8b starts only after the PR-feedback fixes are committed and the PR is green.
-      Prove both halves with commands, never from your own reading of the code: `git status --porcelain` in the worktree is empty and the branch head equals the pushed PR head, so every selected PR-feedback fix is committed and pushed; every required check of the PR reports success (for example `gh pr checks {{state.worktree.worktree.branch}}` and `gh pr view {{state.worktree.worktree.branch}} --json statusCheckRollup,mergeStateStatus`). A red or pending required check, or a fix that is still uncommitted or unpushed, is not green.
+      Prove both halves with commands, never from your own reading of the code: run `git status --porcelain` in the worktree and require every modified, staged, deleted, renamed or untracked path outside `.opencode/memory/` to be empty, because `.opencode/memory/` blocks may legitimately stay uncommitted until 8D runs after 8b while every Task deliverable path must be committed; and the branch head equals the pushed PR head, so every selected PR-feedback fix is committed and pushed. Also every required check of the PR must report success (for example `gh pr checks {{state.worktree.worktree.branch}}` and `gh pr view {{state.worktree.worktree.branch}} --json statusCheckRollup,mergeStateStatus`). A red or pending required check, or a Task deliverable path outside `.opencode/memory/` still uncommitted or unpushed, is not green.
       Change no file, commit nothing, merge nothing and ask nothing.
       End with one ```json block: {"ci": "<green|pending|red>", "detail": "<the required checks with their state, and the commit that carries the last PR-feedback fix>"}
   - id: obsidian
@@ -274,7 +293,6 @@ nodes:
       The proposal composed by the implementation orchestrator: {{state.marketplace-drift-proposal.marketplace-drift-proposal.proposal}}
       The drift detected by the marketplace sync manager: {{state.marketplace-merge.marketplace-merge.detail}}
       The declaration approved before you, verbatim: {{state.marketplace-drift-gate.marketplace-drift-gate.detail}}
-      GRILL EVIDENCE GATE (HARD): every turn carries `**Already decided:**` before `**Options:**` with either `- <path>:<line> — <what the artifact already fixes>` or `- none — <why no artifact fixes it>`, and every option carries `- Reachable:` — either `- Reachable: <path>:<line>` emitting the state it names, or `- Reachable: design choice — <why it is new>`. A backticked state in an option needs a producer line that exists and contains that literal; `design choice` never excuses an existing state. A point the artifacts already decide is a defect to fix in the same change, never a question; an option no producer can emit is dropped.
       Never present a question the reviewer rejected. Return the question text only; the workflow puts it to the user and takes adopt, publish or abort as the answer. Do not add questions and do not change any file.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
       If the skill cannot be loaded, reply only with `blocker | grill-with-docs cannot be loaded`.
@@ -332,7 +350,7 @@ nodes:
       text: "Task {{state.task.task.taskName}}: PR {{state.commit.commit.url}} for branch {{state.worktree.worktree.branch}}. Gates recorded: 8b Obsidian, 8c editor, 8D memory (promotion result: {{state.promote-apply.promote-apply.verdict}}), 8E marketplace publication {{state.marketplace-sync.marketplace-sync.verdict}}, 9.1 marketplace change merge {{state.marketplace-merge.marketplace-merge.verdict}}, merge gate: {{state.merge-gate.merge-gate.detail}}. Merge the worktree now (step 9.2)? The merge runs only through olko-worktree-lifecycle-manager, and only after the project adapter's merge-gate command exits 0 or, with no command named, after your verbatim confirmation; the Task worktree stays intact. Answer merge, or leave to keep the PR open."
       allowed: [merge, "leave"]
   - id: merge-retain
-    description: "Step 9.2 WORKTREE MERGE: after the merge-gate command passed, the adapter-defined merge-gate confirmation and a closed 9.1, the question gate's registry audit runs and must exit 0, then the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch. The next step verifies the merge, so a merge that did not happen never runs closure."
+    description: "Step 9.2 WORKTREE MERGE: after the merge-gate command passed, the adapter-defined merge-gate confirmation and a closed 9.1, the recorded question gate's registry audit result is reused when no question was added since (re-run only after a new question) and must be a pass, then the worktree lifecycle manager merges the PR with merge-retain and keeps the Task worktree and branch. The next step verifies the merge, so a merge that did not happen never runs closure."
     kind: llm
     role: publisher
     agent: olko-worktree-lifecycle-manager
@@ -340,7 +358,7 @@ nodes:
     parse: text
     prompt: |
       Phase merge-retain only, step 9.2 WORKTREE MERGE, for PR {{state.commit.commit.url}} on branch {{state.worktree.worktree.branch}} into {{state.worktree.worktree.base}}. Load olko-implementation-pr-gates before the merge call. The MERGE GATE is a HARD STOP until every required gate is recorded - 8b Obsidian note text applied and committed, 8c editor inspection confirmed, the 8D memory gate recorded (audit count, every applied row, the promotion decision and the committed memory files), 8E closed (an approved rule published as its own marketplace PR, or recorded notApplicable with the reason) and 9.1 closed (the marketplace PR merged with the reinstall and the version equality proof, recorded notApplicable, or a recorded owner or registry decision). A 9.1 that did not run is recorded as notApplicable, never silently skipped. Merge only after the project adapter's merge-gate command exits 0 - its recorded result is {{state.merge-gate.merge-gate.detail}}; when the adapter names no command, the owner's verbatim confirmation of 8b and 8c plus the recorded 8D, 8E and 9.1 results is the recorded evidence. A gate that was not performed is never recorded as PASS.
-      QUESTION GATE AUDIT (HARD): with questionGateCommand from .agents/skill-config.md (unset: the gate is off), run its `audit` as one bare command against the registry resolved from questionRegistryPattern (default {{state.task.task.featureDir}}/questions.json). It must exit 0 before this merge; a non-zero exit is a blocker, so merge nothing and report the failing lines. Record the audit result in the implementation journal of {{state.task.task.taskFile}}; an audit that did not run is never written as passed.
+      QUESTION GATE AUDIT (HARD): with questionGateCommand from .agents/skill-config.md (unset: the gate is off), reuse the registry `audit` result already recorded in the implementation journal of {{state.task.task.taskFile}} by the earlier gate checks (the question gate audit before 9.1 and any audit recorded after a 9.1 man-in-the-middle declaration); do not run `audit` again when the recorded result is current and no question was added after it. Re-run `audit` as one bare command against the registry resolved from questionRegistryPattern (default {{state.task.task.featureDir}}/questions.json) only when a question was added since that recorded audit or no recorded audit exists; record the fresh result in the journal. When the audit is current, it must be a pass; a non-zero exit is a blocker, so merge nothing and report the failing lines. An audit that did not run is never written as passed.
       Merge the PR, update the target branch, and keep the Task worktree {{state.worktree.worktree.path}} and its branch intact: do not remove the worktree or the branch and do not delete any plan.
       Return the PR URL and the merge commit.
   - id: merge-verify
@@ -367,9 +385,11 @@ nodes:
     kind: group
     workflow: olko-impl-closure
 edges:
-  - { from: file-size, to: commit, when: 'commit.commit == null && file-size.file-size.verdict == "pass" || commit.commit == null && file-size.file-size.verdict == "experiment"', description: "delivery autonomy: the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, and no commit exists yet: commit, push and draft PR with the checked=/violations= line recorded" }
-  - { from: file-size, to: pr-push, when: 'file-size.file-size.verdict == "pass" || file-size.file-size.verdict == "experiment"', description: "the gate passed, or it failed only on short-lived experiment files that stay unblocked on purpose, before the follow-up commit: push the PR fixes" }
-  - { from: file-size, to: stop-file-size, description: "the gate failed on a Task deliverable: an over-cap file of a Task deliverable is never committed" }
+  - { from: file-size, to: source-rules, when: 'file-size.file-size.verdict == "pass" || file-size.file-size.verdict == "experiment"', description: "the file-size gate passed, or failed only on short-lived experiment files that stay unblocked on purpose: run the SOURCE-RULE EVALUATOR BEFORE COMMIT alongside it before any commit" }
+  - { from: file-size, to: stop-file-size, description: "the file-size gate failed on a Task deliverable: an over-cap file of a Task deliverable is never committed" }
+  - { from: source-rules, to: commit, when: 'commit.commit == null && source-rules.source-rules.verdict == "pass"', description: "both gates passed and no commit exists yet: commit, push and draft PR with the PASS lines and checked=/violations= line recorded" }
+  - { from: source-rules, to: pr-push, when: 'source-rules.source-rules.verdict == "pass"', description: "both gates passed before the follow-up commit: push the PR fixes" }
+  - { from: source-rules, to: stop-source-rules, description: "a .cs source-rule violation or a missing gate record blocks the commit" }
   - { from: commit, to: pr-check }
   - { from: pr-check, to: ask-fix-round }
   - { from: ask-fix-round, to: ask-fix }
@@ -389,7 +409,7 @@ edges:
   - { from: fix-register, to: pr-fix, when: 'ask-fix.ask-fix.selection != "none"', description: "the decision is registered: the selected findings are fixed" }
   - { from: fix-register, to: pr-ready, description: "the decision is registered and nothing is left to fix: the 8b entry condition checks that the fixes are committed and the PR is green" }
   - { from: pr-fix, to: pr-recheck }
-  - { from: pr-recheck, to: file-size, description: "the checks passed after the PR fixes: the file-size gate runs again before the follow-up commit" }
+  - { from: pr-recheck, to: file-size, description: "the checks passed after the PR fixes: the file-size gate and the SOURCE-RULE EVALUATOR run again before the follow-up commit" }
   - { from: pr-push, to: pr-check }
   - { from: pr-ready, to: obsidian, when: 'pr-ready.pr-ready.ci == "green"', description: "every required check passes and every PR-feedback fix is committed and pushed: step 8b starts and the knowledge manager proposes the Obsidian note text" }
   - { from: pr-ready, to: pr-check, description: "the PR is not green - a required check is red or pending, or a PR-feedback fix is still uncommitted or unpushed - so 8b never starts: the PR check reads the PR again and the orchestrator fixes what it selects" }

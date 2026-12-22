@@ -16,10 +16,10 @@ nodes:
     role: orchestrator
     agent: olko-software-factory-feature
     tools: [read]
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: { json: [chunks] }
     prompt: |
-      Step 6, read only: split the implementation of the feature `{{state.write-plan.write-plan.slug}}` into chunks for the worktree {{state.worktree.worktree.path}}. Delegate nothing, edit nothing and ask nothing.
+      Step 6, read only: split the approved implementation into chunks. Delegate nothing, edit nothing and ask nothing.
+      Feature: `{{state.write-plan.write-plan.slug}}`, worktree {{state.worktree.worktree.path}}.
       Approved plan: {{state.write-plan.write-plan.planFile}}
       Acceptance criteria: {{state.write-plan.write-plan.criteria}}
       Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
@@ -39,7 +39,6 @@ nodes:
     agentsFrom: state.chunk-next.item.agents
     tools: [read, edit, bash]
     maxVisits: 8
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: { line: [chunk, verdict, detail] }
     prompt: |
       Step 6, chunk {{state.chunk-next.number}} of {{state.chunk-next.total}} of the feature `{{state.write-plan.write-plan.slug}}`, in the worktree {{state.worktree.worktree.path}}.
@@ -95,7 +94,6 @@ nodes:
     agent: olko-test-first-author
     tools: [read, edit, bash]
     maxVisits: 6
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: { line: [dispute, verdict, detail] }
     prompt: |
       Step 6: resolve the test dispute of chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) in the worktree {{state.worktree.worktree.path}}, against the acceptance criterion it proves. Never weaken a correct test to make the implementation pass; fix the test only when the criterion says the test is wrong. Change no production code, change no agent or skill file and do not commit or push.

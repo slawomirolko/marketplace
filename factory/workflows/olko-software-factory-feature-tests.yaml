@@ -15,10 +15,10 @@ nodes:
     role: orchestrator
     agent: olko-software-factory-feature
     tools: [read]
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: { json: [chunks, untestable] }
     prompt: |
-      Step 5, read only: split the tests-first work of the feature `{{state.write-plan.write-plan.slug}}` into disjoint chunks for the worktree {{state.worktree.worktree.path}}. Delegate nothing and change no file.
+      Step 5, read only: split the tests-first work into disjoint chunks. Delegate nothing and change no file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, worktree {{state.worktree.worktree.path}}.
       Approved plan: {{state.write-plan.write-plan.planFile}}
       Acceptance criteria: {{state.write-plan.write-plan.criteria}}
       Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
@@ -38,7 +38,6 @@ nodes:
     agentsFrom: state.test-next.item.agents
     tools: [read, edit, bash]
     maxVisits: 6
-    dirs: ["{{state.write-plan.write-plan.planFile}}"]
     parse: { line: [tests, verdict, detail] }
     prompt: |
       Step 5, tests first, in the worktree {{state.worktree.worktree.path}}.

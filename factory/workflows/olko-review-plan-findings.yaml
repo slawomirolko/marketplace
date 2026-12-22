@@ -1,5 +1,5 @@
 name: olko-review-plan-findings
-version: 0.2.0
+version: 0.2.1
 description: "Runs the requirements lens in plan mode on the plan file and lets the verifier confirm each finding against the plan text."
 source: "agents/opencode/olko-review-orchestrator.md (PLAN ROUTE, steps 1 to 3: lens and verification)"
 roles:
