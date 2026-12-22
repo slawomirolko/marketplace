@@ -4,7 +4,7 @@ Example report:
 
 ```text
 .NET test convention violations:
-  1. tests/App.Tests/FooServiceTests.cs:12 - Test name uses one underscore between method and scenario; use `MethodUnderTest__scenario_expectedResult` (source: olko-dotnet-testing:Test authoring rules - Test naming and organization)
+  1. tests/App.Tests/FooServiceTests.cs:12 - Test name uses a double underscore between method and scenario; use `MethodUnderTest_Scenario_ExpectedResult` (source: olko-dotnet-testing:Test authoring rules - Test naming and organization)
   2. tests/App.Tests/FooServiceTests.cs:40 - Test body has no `// Arrange` / `// Act` / `// Assert` markers (source: olko-dotnet-testing:Test authoring rules - Arrange / Act / Assert markers are required)
 ```
 

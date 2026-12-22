@@ -12,6 +12,8 @@ const SETTINGS_UNSET_VALUE = /^(?:string\.Empty|\[\]|new\(\)|Array\.Empty<.+>\(\
 const EXTENSION_START = /^\s*extension\s*\(/;
 const PUBLIC_MEMBER = /^\s+public\s/;
 const TYPE_ACCESS = /^(public|internal|private|file)\b/;
+const DOUBLE_UNDERSCORE_TEST_METHOD =
+  /^\s*(?:public|private|internal|protected|file)\s+[^;=]*\b([A-Za-z][A-Za-z0-9]*__[A-Za-z0-9_]+)\s*\(/;
 
 const USING_NAMESPACE = /^\s*using\s+(?!static\b)([\w.]+)\s*;/;
 const NAMESPACE_DECLARATION = /^\s*namespace\s+([\w.]+)\s*(?:;|\{)/;
@@ -270,6 +272,15 @@ export function validateDotnetSource(source, context) {
         line: lineNumber,
         detail:
           "comments and XML docs are forbidden; only the AAA markers in tests, each on its own line and in order - // Arrange, // Act, // Assert, or one line joining ADJACENT markers with & (// Arrange & Act, // Act & Assert, // Arrange & Act & Assert; // Arrange & Assert and reordered forms are violations)",
+      });
+    }
+
+    if (context.isTest && DOUBLE_UNDERSCORE_TEST_METHOD.test(line)) {
+      violations.push({
+        rule: "test-name-double-underscore",
+        line: lineNumber,
+        detail:
+          "double underscore in test name; use MethodUnderTest_Scenario_ExpectedResult with one underscore between method, scenario and expected result",
       });
     }
 
