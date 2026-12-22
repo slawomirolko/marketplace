@@ -28,7 +28,7 @@ Check only changed files plus directly related project files. Common checks:
 - missing `// Arrange` / `// Act` / `// Assert` markers (one line joining ADJACENT markers with `&` covers both it names; `// Arrange & Assert` is not a valid join), or assertions placed in Arrange/Act
 - a local test-only record, class, or constant that mirrors a production wire type or contract value
 - a per-test duplicated object graph where a shared builder exists
-- test names that do not use `MethodUnderTest__scenario_expectedResult`
+- test names that do not use `MethodUnderTest_Scenario_ExpectedResult`
 - mixed naming styles inside one touched test file
 - invalid `InternalsVisibleTo` location or target
 - reflection access to non-public members outside architecture tests
@@ -191,11 +191,11 @@ Owner directives; they apply to every project that uses this skill.
 - Name the builder `<Type>TestBuilder` and its entry point `Create` (for example `WeatherMemoryFeedbackTestBuilder.Create(regionId, ruleId, MarketReactionHorizon.OneHour)`); a `private static` helper in a test class that builds an entity or DTO is a violation even when only one test uses it.
 
 ### Test naming and organization
-- Name tests after one behavior using `MethodUnderTest__scenario_expectedResult` with exactly TWO underscores between the method under test and the scenario.
+- Name tests after one behavior using `MethodUnderTest_Scenario_ExpectedResult` with one underscore between the method under test, the scenario and the expected result.
 - Use the real production entry point as the method under test, never `Test` or `Should`.
 - Rename an existing test to this shape whenever you touch it; a full-suite rename needs separate approval.
 - Never mix naming styles inside one touched test file: convert every test name in the file you edit.
-- Do not use one underscore between method and scenario; it is indistinguishable from the scenario words.
+- Do not use a double underscore between method and scenario; the evaluator rule `test-name-double-underscore` fails the build.
 - Do not use `Or` or `And` in test names.
 - Do not combine multiple outcomes in one test name, such as `returnsSuccessOrBlocked` or `createsAndPublishes`.
 - If two outcomes must be covered, write two separate tests.

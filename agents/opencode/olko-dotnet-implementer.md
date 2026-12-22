@@ -122,7 +122,7 @@ HARD RULE — TESTS USE PRODUCTION TYPES AND SHARED BUILDERS:
 - ✅ Build every entity/DTO input ONLY with a shared `<Type>TestBuilder`, every parameter a named default, e.g. `WeatherMemoryFeedbackTestBuilder.Create(regionId, ruleId, MarketReactionHorizon.OneHour)`.
 - ❌ NEVER declare a `private static` factory/helper that constructs an entity or DTO (`BuildFeedback`, `BuildEvent`, `Snapshot`, `Computed`) inside a test class — not even when only one test class uses it.
 - ✅ Do not wrap a production factory that already exists (`MarketReactionResult.Unavailable`) — call it directly.
-- ✅ Name tests `MethodUnderTest__scenario_expectedResult` (two underscores) and, when you touch a test file, convert every test name in it to that shape.
+- ✅ Name tests `MethodUnderTest_Scenario_ExpectedResult` (one underscore between method, scenario and expected result) and, when you touch a test file, convert every test name in it to that shape; the evaluator rule `test-name-double-underscore` fails the build on a double underscore.
 
 Load the `olko-dotnet-architecture` and `olko-dotnet-style` skills in that
 order through the `skill` tool. Implement only the caller's explicitly scoped

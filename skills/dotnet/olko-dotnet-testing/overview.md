@@ -1,6 +1,6 @@
 # Olko Dotnet Testing Overview
 
-Checks .NET test conventions plus project docs/adapters: test tiers, coverage expectations, `InternalsVisibleTo` placement, reflection ban, fixtures and builders, integration database reset, skip/silent-pass policy, assertion library, test doubles, test authoring rules (Arrange/Act/Assert markers, production-type reuse, internal builders, two-underscore naming), saga/serialization conventions, and timeouts.
+Checks .NET test conventions plus project docs/adapters: test tiers, coverage expectations, `InternalsVisibleTo` placement, reflection ban, fixtures and builders, integration database reset, skip/silent-pass policy, assertion library, test doubles, test authoring rules (Arrange/Act/Assert markers, production-type reuse, internal builders, single-underscore naming), saga/serialization conventions, and timeouts.
 
 Load `workflow.md` for the ordered check procedure and the rule catalogue. Load `examples.md` for the report shape.
 

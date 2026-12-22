@@ -60,7 +60,7 @@ test("allows only the three AAA markers in a test file", () => {
     "public sealed class ServiceTests",
     "{",
     "    [Fact]",
-    "    public void Run__case_passes()",
+    "    public void Run_case_passes()",
     "    {",
     "        // Arrange",
     "        // Act",
@@ -89,7 +89,7 @@ for (const marker of acceptedMarkers) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void All__defines_the_three_states()",
+      "    public void All_defines_the_three_states()",
       "    {",
       `        ${marker}`,
       "        Service.All.Count.ShouldBe(3);",
@@ -121,7 +121,7 @@ for (const marker of rejectedMarkers) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void All__defines_the_three_states()",
+      "    public void All_defines_the_three_states()",
       "    {",
       `        ${marker}`,
       "        Service.All.Count.ShouldBe(3);",
@@ -146,7 +146,7 @@ for (const [shape, lines] of Object.entries(combinedBodyShapes)) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void Create__returns_the_value()",
+      "    public void Create_returns_the_value()",
       "    {",
       ...lines.map((line) => `        ${line}`),
       "    }",
@@ -164,7 +164,7 @@ test("names the adjacent-merge rule in the comment violation detail", () => {
     "public sealed class ServiceTests",
     "{",
     "    [Fact]",
-    "    public void All__defines_the_three_states()",
+    "    public void All_defines_the_three_states()",
     "    {",
     "        // Arrange & Assert",
     "        Service.All.Count.ShouldBe(3);",
@@ -532,7 +532,8 @@ test("test runner reports builder, naming and comment violations read-only", () 
     "olko-dotnet-test-runner.md",
   );
   assert.match(testRunner, /`<Type>TestBuilder`/);
-  assert.match(testRunner, /MethodUnderTest__scenario_expectedResult/);
+  assert.match(testRunner, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.doesNotMatch(testRunner, /MethodUnderTest__/);
   assert.match(testRunner, /missing `\/\/ Arrange`, `\/\/ Act`, or `\/\/ Assert`/);
 });
 
@@ -572,6 +573,72 @@ test("style skill carries the one-type, bounded-loop, zero-comment and mapper ru
   assert.match(styleWorkflow, /extension blocks are required/);
   assert.match(styleWorkflow, /A settings\/options type \(`\*Settings\.cs`\) carries no property initializer/);
   assert.match(styleWorkflow, /evaluator rule `settings-default-value`/);
+});
+
+test("flags a double-underscore test name in a test file", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void Create__case_passes()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["test-name-double-underscore"],
+  );
+  assert.equal(violations[0].line, 4);
+});
+
+test("flags a double-underscore async test name in a test file", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public async Task GetByRunAsync__returns_rows()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["test-name-double-underscore"],
+  );
+});
+
+test("does not apply the test-name rule to a production file", () => {
+  const source = [
+    "public sealed class Service",
+    "{",
+    "    public void Create__helper()",
+    "    {",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "Service.cs" }), []);
+});
+
+test("test naming rule uses one underscore and is documented across dotnet agents and the testing skill", () => {
+  assert.match(implementer, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(implementer, /test-name-double-underscore/);
+  assert.match(auditor, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(testRunner, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(testingWorkflow, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(testingWorkflow, /test-name-double-underscore/);
+  assert.doesNotMatch(implementer, /MethodUnderTest__/);
+  assert.doesNotMatch(auditor, /MethodUnderTest__/);
+  assert.doesNotMatch(testRunner, /MethodUnderTest__/);
+  assert.doesNotMatch(testingWorkflow, /MethodUnderTest__/);
 });
 
 test("testing skill requires shared builders and bans private static factories", () => {
