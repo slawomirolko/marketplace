@@ -1,6 +1,10 @@
 import { http, HttpResponse } from "msw";
-import { agents, config, mainWorkflow, RUN_ID, runDetail, runListItem, tierModels } from "./data.ts";
+import { agents, CODEX_SESSION, config, mainWorkflow, OPENCODE_ATTACHMENT, OPENCODE_MEASUREMENTS, OPENCODE_SESSION, RUN_ID, runDetail, runListItem, tierModels } from "./data.ts";
+import type { SessionAttachmentFixture, SessionsFixture } from "./data.ts";
 import { API, MERGE_WORKFLOW, STATUS_WORKFLOW } from "./paths.ts";
+
+const OPENCODE_SESSIONS: SessionsFixture = { candidates: [OPENCODE_SESSION], attachment: null, reason: null };
+const CODEX_SESSIONS: SessionsFixture = { candidates: [CODEX_SESSION], attachment: null, reason: null };
 
 export const handlers = [
   http.get(API.workflows, () => HttpResponse.json([mainWorkflow])),
@@ -14,4 +18,12 @@ export const handlers = [
   http.get(API.pending, () => HttpResponse.json([])),
   http.get(API.runs, () => HttpResponse.json([runListItem])),
   http.get(API.run(RUN_ID), () => HttpResponse.json(runDetail)),
+  http.get(API.sessions, ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get("tool") === "codex" ? CODEX_SESSIONS : OPENCODE_SESSIONS)),
+  http.get(API.sessionMeasurements, () => HttpResponse.json(OPENCODE_MEASUREMENTS)),
+  http.post(API.attachSession, async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as Partial<SessionAttachmentFixture>;
+    return HttpResponse.json({ attachment: { tool: body.tool ?? OPENCODE_ATTACHMENT.tool, sessionId: body.sessionId ?? OPENCODE_ATTACHMENT.sessionId } });
+  }),
+  http.post(API.diagnoseSession, () => HttpResponse.json({ runId: RUN_ID, status: "running", reused: false })),
+  http.get(API.runStream(RUN_ID), () => HttpResponse.json({ error: "stream unavailable" }, { status: 503 })),
 ];

@@ -322,3 +322,36 @@ test("a second request after the first run is live starts a second run", async (
   assert.equal(factory.cancel(first.runId).status, "cancelled");
   assert.equal(factory.cancel(second.runId).status, "cancelled");
 });
+
+/**
+ * The diagnostic run of an attached session: POST /api/sessions/diagnose with the viewer's
+ * `run-session-diagnose` header and `{ tool, sessionId }` starts the diagnostic workflow with
+ * `input.session`/`input.sessionTool`, one run per session.
+ */
+const diagnoseHeaders = { "x-factory-action": "run-session-diagnose", origin: ALLOWED_ORIGIN };
+const SESSION_A = "ses_aaaaaaaa";
+const SESSION_B = "ses_bbbbbbbb";
+
+test("starts one diagnostic run per session", async () => {
+  const { factory, call, release } = harness();
+
+  const first = await call("POST", "/api/sessions/diagnose", { headers: diagnoseHeaders, body: { tool: "opencode", sessionId: SESSION_A } });
+  assert.equal(first.status, 200, JSON.stringify(first.body ?? { status: first.status }));
+  const second = await call("POST", "/api/sessions/diagnose", { headers: diagnoseHeaders, body: { tool: "opencode", sessionId: SESSION_B } });
+  assert.equal(second.status, 200, JSON.stringify(second.body ?? { status: second.status }));
+
+  const firstRun = first.body as StartedBody;
+  const secondRun = second.body as StartedBody;
+  assert.notEqual(firstRun.runId, secondRun.runId, "two different sessions are two runs, not one reused run");
+  assert.equal(factory.runs.size, 2);
+  assert.deepEqual(
+    [factory.get(firstRun.runId).input?.session, factory.get(secondRun.runId).input?.session],
+    [SESSION_A, SESSION_B],
+    "each run carries its own session",
+  );
+  assert.deepEqual([factory.get(firstRun.runId).input?.sessionTool, factory.get(secondRun.runId).input?.sessionTool], ["opencode", "opencode"]);
+
+  release();
+  assert.equal(factory.cancel(firstRun.runId).status, "cancelled");
+  assert.equal(factory.cancel(secondRun.runId).status, "cancelled");
+});

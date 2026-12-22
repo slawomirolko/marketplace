@@ -145,6 +145,9 @@ vite.config.ts.timestamp-*
 # skill factory viewer data
 factory/.viewer-data/
 
+# local feature plans stay out of the repository; the factory feature workflow writes them here
+plans/features/
+
 # locally installed marketplace artifacts (OpenCode agents, skills, project config)
 .opencode/
 opencode.json

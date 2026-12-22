@@ -1,4 +1,5 @@
 import type { ParseSpec } from "./parse-spec.ts";
+import type { SessionTool } from "./sessions.ts";
 export type Tier = "low" | "medium" | "high";
 export type BackendKind = "fake" | "cli" | "delegate";
 export type CliName = "claude" | "opencode";
@@ -118,6 +119,9 @@ export interface RunInput {
   taskId?: string;
   adopt?: boolean;
   workflowsDir?: string;
+  /** The harness session a diagnostic run reads measurements for; only the viewer sets it. */
+  session?: string;
+  sessionTool?: SessionTool;
   /** The registered project this run belongs to; the factory fills `project` from it. */
   projectId?: string;
   /** "true" when the lock status reported this exact change as approved; shown only: olko-marketplace-upstream skips its question only after its own lock check. */
@@ -196,6 +200,8 @@ export interface ScriptContext {
   cwd?: string;
   nodeId?: string;
   runId?: string;
+  /** The factory data folder, so a script operation can read what a viewer feature stores there. */
+  dataDir?: string;
 }
 
 export interface ScriptResult {

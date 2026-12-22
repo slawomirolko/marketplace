@@ -667,6 +667,8 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
     const visit = run.visits?.[node.id] ?? 1;
     if (run.nodeTurn === 0 && !run.events.some((event) => event.type === "node_started" && event.node === node.path && event.visit === visit)) {
       this.event(run, "node_started", { node: node.path, visit });
+      /** Written before the node runs, so a long step is visible in the run file while it still runs. */
+      this.checkpoint(run);
     }
     switch (node.kind) {
       case "interrupt":
@@ -799,7 +801,7 @@ Your previous reply was rejected: ${reason}. Reply again in full and follow the 
       throw new Error(`script node ${node.path} has no operation`);
     }
     const view = this.view(run, node);
-    const result = await node.script({ input: view.input, state: view.state, exec: this.executors.exec, goal: run.goal, answers: view.answers, cwd: workspace(run), nodeId: view.key, runId: run.runId });
+    const result = await node.script({ input: view.input, state: view.state, exec: this.executors.exec, goal: run.goal, answers: view.answers, cwd: workspace(run), nodeId: view.key, runId: run.runId, dataDir: this.dataDir });
     this.storedState(run, node)[view.key] = result.state;
     if (result.workspace) {
       this.moveWorkspace(run, node, result.workspace);

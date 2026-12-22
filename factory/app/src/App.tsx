@@ -12,6 +12,7 @@ import type { FlowNode } from "./layout.ts";
 import { nodeAriaLabel } from "./node-labels.ts";
 import { PendingDecisions } from "./Pending.tsx";
 import { Projects } from "./Projects.tsx";
+import { Sessions } from "./Sessions.tsx";
 import { configDisabledKeys, disabledKeys } from "./switches.ts";
 import { allItems, ancestorKeys, findItem } from "./tree.ts";
 import type { Item } from "./types.ts";
@@ -164,6 +165,8 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
         return <RunControls workflows={workflows} stale={stale} projectIds={projectIds} filters={filters} onProjectFilter={setProjectFilter} onRunFilter={setRunFilter} onOnlyRan={setOnlyRan} runId={runId} onRunId={setRunId} shownRuns={shownRuns} runError={runError} runDetail={runDetail} live={live} onShowCurrent={showCurrent} />;
       case "projects":
         return null;
+      case "sessions":
+        return null;
     }
   };
 
@@ -177,6 +180,8 @@ function Viewer({ liveRefreshMs = LIVE_REFRESH_MS }: AppProps) {
         <PendingDecisions onOpenRun={openRun} />
         {mode === "projects" ? (
           <Projects onShowRuns={showProjectRuns} updater={{ marketplace, updating, updateNote, onUpdate: update }} />
+        ) : mode === "sessions" ? (
+          <Sessions refreshMs={liveRefreshMs} />
         ) : (
           <main>
             <div className="canvas">

@@ -23,7 +23,10 @@ import { execFileSync } from "node:child_process";
 import { cliModelId, hostExec } from "./cli-backend.ts";
 import { checkWorkflow as checkWorkflowFromYaml } from "./validate-workflows.ts";
 import type { AgentInfo } from "./marketplace-agents.ts";
-import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunInput, Tier, WorkflowSpec } from "./types.ts";
+import { appendMeasurements, isSessionId, isSessionTool, readAttachment, readMeasurements, writeAttachment } from "./sessions.ts";
+import type { Attachment, SessionAdapter, SessionCandidate, SessionMeasurement, SessionSummary, SessionTool } from "./sessions.ts";
+import { defaultSessionAdapters } from "./session-watch.ts";
+import type { Coverage, FactoryConfigFile, QuestionItem, Report, Run, RunEvent, RunInput, Tier, WorkflowSpec } from "./types.ts";
 import { TIERS, parseTierModelsEnv, readTierModels, saveTierModels, tierModels } from "./model-settings.ts";
 import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
@@ -32,6 +35,9 @@ const RUN_ID = /^r-[a-f0-9]{8}$/;
 
 /** The workflow the stale badge starts: it brings the factory workflows back in line with their changed sources. */
 export const SYNC_WORKFLOW = "olko-workflow-sync";
+
+/** The workflow the session view starts for one attached session: it reports that session's measurements without a model call. */
+export const SESSION_DIAGNOSE_WORKFLOW = "session-diagnose";
 
 /** A run the viewer started: its id, its status, and whether it returned the run already in progress. */
 export interface StartedRun {
@@ -66,6 +72,34 @@ export interface DataApiOptions {
   factory?: Factory;
   /** The model discovery of a backend; the tests pass a stub instead of running a CLI. */
   listModels?: (cli: string) => Promise<string[] | null>;
+  /** The harness readers; the tests inject stubs and the viewer server passes the readers of this machine. */
+  sessionAdapters?: Partial<Record<SessionTool, SessionAdapter>>;
+}
+
+/** The sessions of one harness as the page lists them: the detected rows, the attachment and why the list is empty. */
+export interface SessionsView {
+  tool: SessionTool;
+  candidates: SessionCandidate[];
+  attachment: Attachment | null;
+  reason: string | null;
+}
+
+/** The measurements of one session: its row with the request count, and the newest records. */
+export interface SessionMeasurementsView {
+  summary: SessionSummary;
+  records: SessionMeasurement[];
+}
+
+/** A request to attach or diagnose a session, after the tool and id allowlists. */
+export interface SessionRequest {
+  tool: SessionTool;
+  sessionId: string;
+}
+
+/** The events of one run as the stream reads them: the live run of this process, else the run file. */
+export interface RunEventSnapshot {
+  status: Run["status"];
+  events: RunEvent[];
 }
 
 /** The tier-to-model map of this device, what the models.json sets, and whether the CLI lists those models. */
@@ -172,6 +206,16 @@ export interface DataApi {
   saveModels(body: unknown): Promise<TierModelsView>;
   pending(): PendingDecision[];
   answer(runId: string, questionId: string, answer: string): PendingDecision[];
+  /** The sessions one harness reports, with the persisted attachment and the reason the list is empty. */
+  sessions(tool: SessionTool): Promise<SessionsView>;
+  /** One session's stored measurements and its row with the request count. */
+  sessionMeasurements(tool: SessionTool, sessionId: string): Promise<SessionMeasurementsView>;
+  /** Measures the session once, appends its new requests and records the attachment. */
+  attachSession(tool: SessionTool, sessionId: string): Promise<{ attachment: Attachment }>;
+  /** Starts the diagnostic workflow for one session, reusing only a live run of that same session. */
+  diagnoseSession(tool: SessionTool, sessionId: string): Promise<StartedRun>;
+  /** The events of one run for the live stream, or null when the id names no run this viewer can read. */
+  runEvents(runId: string): RunEventSnapshot | null;
 }
 
 export interface ApiRequest {
@@ -182,6 +226,8 @@ export interface ApiRequest {
 }
 
 const MAX_BODY = 64 * 1024;
+/** How many of a session's newest measurements the readings endpoint answers with. */
+const MAX_SESSION_RECORDS = 200;
 
 function readBody(req: ApiRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -207,6 +253,21 @@ export type ViewerProjectsRequest = Omit<ProjectsActionRequest, "action"> & { ac
 
 const PROJECT_ACTIONS = new Set(["add", "remove", "add_root", "remove_root", "discover", "analyze", "merge"]);
 const IN_PROGRESS = new Set<Run["status"]>(["needs_confirmation", "running", "waiting_for_user", "waiting_for_client"]);
+const ENDED_STATUS = new Set<Run["status"]>(["done", "stopped", "cancelled", "failed"]);
+
+/** The allowlist check every session route, attach and run input passes before a store or a path is touched. */
+function checkedSession(tool: unknown, sessionId: unknown): SessionRequest {
+  if (!isSessionTool(tool)) throw new Error("tool must be codex or opencode");
+  if (!isSessionId(sessionId)) throw new Error("sessionId must be eight to sixty-four letters, digits, underscores or hyphens");
+  return { tool, sessionId };
+}
+
+/** `{ tool, sessionId }` of an attach or diagnose request, refused when either is outside the allowlists. */
+export function parseSessionRequest(body: unknown): SessionRequest {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+  const b = body as Record<string, unknown>;
+  return checkedSession(b.tool, b.sessionId);
+}
 
 /** A project action from the viewer: only the known fields, only strings. */
 export function parseProjectsAction(body: unknown): ViewerProjectsRequest {
@@ -232,8 +293,8 @@ const MAX_INPUT_KEYS = 30;
 const MAX_INPUT_TEXT = 20000;
 const MAX_INPUT_ITEMS = 50;
 const INPUT_PATH_KEYS = ["project", "marketplace", "factory", "target", "olko", "user", "workflowsDir"] as const;
-const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir"]);
-const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir"]);
+const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir", "session", "sessionTool"]);
+const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir", "session"]);
 const RUN_ROUTES = new Set(["discovery", "planning", "both"]);
 const SWITCH_NAME = /^[a-z][a-z0-9-]*$/;
 const ARTIFACT_NAME = /^[a-z0-9-]+$/;
@@ -268,6 +329,10 @@ function inputFieldError(key: string, value: unknown): string | null {
     case "fresh":
     case "adopt":
       return typeof value === "boolean" ? null : `input.${key} must be true or false`;
+    case "session":
+      return isSessionId(value) ? null : "input.session must be eight to sixty-four letters, digits, underscores or hyphens";
+    case "sessionTool":
+      return isSessionTool(value) ? null : "input.sessionTool must be codex or opencode";
     default:
       return RUN_INPUT_TEXT_KEYS.has(key) ? (typeof value === "string" && value.length <= MAX_INPUT_TEXT ? null : `input.${key} must be a string of at most ${MAX_INPUT_TEXT} characters`) : isScalarInputValue(value) ? null : `input.${key} must be a string, a number or a boolean`;
   }
@@ -343,6 +408,10 @@ export function statusFileOf(state: unknown, statusDir = path.join(homeDataDir()
 
 export interface JsonResponse {
   writeHead(status: number, headers: Record<string, string>): { end(body: string): unknown };
+  /** The stream routes write chunk by chunk; the JSON routes never use it. */
+  write?(chunk: string): unknown;
+  end?(): unknown;
+  on?(event: string, listener: () => void): unknown;
 }
 
 function readJson(file: string): unknown {
@@ -377,6 +446,14 @@ export function createDataApi(options: DataApiOptions): DataApi {
   };
   const runsDir = path.join(dataDir, "runs");
   const listModels = options.listModels ?? availableModels;
+  let fallbackAdapters: Record<SessionTool, SessionAdapter> | null = null;
+
+  /** The injected readers of the tests and the viewer server, else the readers of this machine, built on first use. */
+  function sessionAdapters(): Partial<Record<SessionTool, SessionAdapter>> {
+    if (options.sessionAdapters) return options.sessionAdapters;
+    fallbackAdapters ??= defaultSessionAdapters();
+    return fallbackAdapters;
+  }
 
   function runFiles(): string[] {
     if (!fs.existsSync(runsDir)) return [];
@@ -503,6 +580,75 @@ export function createDataApi(options: DataApiOptions): DataApi {
       if (!factory || !run) throw new Error("this run does not wait for an answer from the viewer; answer it in the session that owns it");
       factory.answer(runId, questionId, answer);
       return this.pending();
+    },
+
+    async sessions(tool) {
+      if (!isSessionTool(tool)) throw new Error("tool must be codex or opencode");
+      const attachment = readAttachment(dataDir);
+      const adapter = sessionAdapters()[tool];
+      if (!adapter) return { tool, candidates: [], attachment, reason: `No ${tool} session reader is available in this process.` };
+      try {
+        const rows = await adapter.list();
+        const candidates: SessionCandidate[] = rows.flatMap((row) => (isSessionTool(row.tool) ? [{ ...row, tool: row.tool, lastActivity: row.updatedAt }] : []));
+        return { tool, candidates, attachment, reason: null };
+      } catch (error) {
+        return { tool, candidates: [], attachment, reason: errorMessage(error) };
+      }
+    },
+
+    async sessionMeasurements(tool, sessionId) {
+      const checked = checkedSession(tool, sessionId);
+      const records = readMeasurements(dataDir, checked.tool, checked.sessionId);
+      const adapter = sessionAdapters()[checked.tool];
+      const candidates = adapter ? await adapter.list().catch(() => []) : [];
+      const candidate = candidates.find((row) => row.sessionId === checked.sessionId) ?? null;
+      const last = records.at(-1) ?? null;
+      const lastActivity = candidate?.updatedAt ?? last?.at ?? null;
+      const summary: SessionSummary = {
+        tool: checked.tool,
+        sessionId: checked.sessionId,
+        projectPath: candidate?.projectPath ?? last?.projectPath ?? null,
+        title: candidate?.title ?? null,
+        model: candidate?.model ?? last?.model ?? null,
+        state: candidate?.state ?? null,
+        updatedAt: lastActivity,
+        lastActivity,
+        requests: records.length,
+        lastRequestAt: last?.at ?? null,
+      };
+      return { summary, records: records.slice(-MAX_SESSION_RECORDS) };
+    },
+
+    async attachSession(tool, sessionId) {
+      const checked = checkedSession(tool, sessionId);
+      const adapter = sessionAdapters()[checked.tool];
+      if (!adapter) throw new Error(`no ${checked.tool} session reader is available in this process`);
+      appendMeasurements(dataDir, await adapter.measure(checked.sessionId));
+      const attachment: Attachment = { tool: checked.tool, sessionId: checked.sessionId, attachedAt: new Date().toISOString() };
+      writeAttachment(dataDir, attachment);
+      return { attachment };
+    },
+
+    async diagnoseSession(tool, sessionId) {
+      const checked = checkedSession(tool, sessionId);
+      if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
+      if (!loadedWorkflows().has(SESSION_DIAGNOSE_WORKFLOW)) throw new Error(`workflow ${SESSION_DIAGNOSE_WORKFLOW} is not installed`);
+      const input: RunInput = { session: checked.sessionId, sessionTool: checked.tool };
+      return startViewerRun(SESSION_DIAGNOSE_WORKFLOW, `Diagnose session ${checked.sessionId}`, input, () => activeSessionRun(factory, checked.sessionId));
+    },
+
+    runEvents(runId) {
+      if (!RUN_ID.test(runId)) return null;
+      const live = factory?.runs.get(runId);
+      if (live) return { status: live.status, events: live.events };
+      const file = allRunFiles().find((candidate) => path.basename(candidate.file, ".json") === runId)?.file;
+      if (!file) return null;
+      try {
+        const run = readJson(file) as Run;
+        return { status: run.status, events: run.events };
+      } catch {
+        return null;
+      }
     },
 
     async update() {
@@ -666,7 +812,8 @@ export function createDataApi(options: DataApiOptions): DataApi {
     if (!factory) throw new Error("this viewer cannot start runs; open the viewer of the factory server");
     const active = running();
     if (active) return { runId: active.runId, status: active.status, reused: true };
-    const pending = starting.get(workflow);
+    const flightKey = input.session ? `${workflow}\u0000${input.session}` : workflow;
+    const pending = starting.get(flightKey);
     if (pending) return pending;
     const start = (async (): Promise<StartedRun> => {
       const { statusBackend } = loadFactoryConfig().projects;
@@ -683,11 +830,11 @@ export function createDataApi(options: DataApiOptions): DataApi {
         throw error;
       }
     })();
-    starting.set(workflow, start);
+    starting.set(flightKey, start);
     try {
       return await start;
     } finally {
-      starting.delete(workflow);
+      starting.delete(flightKey);
     }
   }
 
@@ -721,6 +868,11 @@ export function createDataApi(options: DataApiOptions): DataApi {
 
 function activeStatus(runs: { run: Run }[], workflow: string): Run | null {
   return runs.find((r) => r.run.workflow === workflow && IN_PROGRESS.has(r.run.status))?.run ?? null;
+}
+
+/** The live diagnostic run of one session: another session's run is never reused. */
+function activeSessionRun(factory: Factory, sessionId: string): Run | null {
+  return [...factory.runs.values()].find((run) => run.workflow === SESSION_DIAGNOSE_WORKFLOW && run.input?.session === sessionId && IN_PROGRESS.has(run.status)) ?? null;
 }
 
 function latestStatus(runs: { run: Run; createdAt: string | null }[], workflow: string): { run: Run; createdAt: string | null } | null {
@@ -769,11 +921,83 @@ function isViewerAction(req: ApiRequest, action: string, allowedHosts: ReadonlyS
   }
 }
 
+/** How often the run stream reads the events; one SSE event per new run event, then close on a terminal status. */
+const STREAM_INTERVAL_MS = 250;
+
+function lastEventId(req: ApiRequest): number {
+  const header = req.headers?.["last-event-id"];
+  const value = Number(Array.isArray(header) ? header[0] : header);
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** `GET /api/runs/<id>/stream`: reads the owned in-memory run, else its file, and never invents an event. */
+function streamRun(api: DataApi, runId: string, req: ApiRequest, res: JsonResponse): void {
+  if (typeof res.write !== "function") {
+    res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "this server cannot stream a run" }));
+    return;
+  }
+  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", connection: "keep-alive" });
+  res.write("retry: 250\n\n");
+  const write = (chunk: string) => res.write?.(chunk);
+  let sent = lastEventId(req);
+  let closed = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const finish = () => {
+    if (closed) return;
+    closed = true;
+    if (timer) clearInterval(timer);
+    res.end?.();
+  };
+  const tick = () => {
+    if (closed) return;
+    const snapshot = api.runEvents(runId);
+    if (!snapshot) {
+      write(`data: ${JSON.stringify({ type: "stream_error", error: "run not found" })}\n\n`);
+      finish();
+      return;
+    }
+    for (let index = sent; index < snapshot.events.length; index += 1) {
+      const event = snapshot.events[index];
+      if (!event) continue;
+      write(`id: ${index + 1}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+    sent = Math.max(sent, snapshot.events.length);
+    if (ENDED_STATUS.has(snapshot.status)) finish();
+  };
+  timer = setInterval(tick, STREAM_INTERVAL_MS);
+  timer.unref();
+  res.on?.("close", finish);
+  tick();
+}
+
 /** The viewer API; `allowedHosts` are the viewer's own `host:port` values, the only origins its actions accept. */
 export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
   return async (req: ApiRequest, res: JsonResponse, next: () => unknown): Promise<unknown> => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const send = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (req.method === "POST" && url.pathname === "/api/sessions/attach") {
+      if (!isViewerAction(req, "attach-session", allowedHosts)) return send(403, { error: "attaching a session needs the viewer's own request" });
+      try {
+        const { tool, sessionId } = parseSessionRequest(await readBody(req));
+        return send(200, await api.attachSession(tool, sessionId));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/api/sessions/diagnose") {
+      if (!isViewerAction(req, "run-session-diagnose", allowedHosts)) return send(403, { error: "starting a diagnostic needs the viewer's own request" });
+      let request: SessionRequest;
+      try {
+        request = parseSessionRequest(await readBody(req));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+      try {
+        return send(200, await api.diagnoseSession(request.tool, request.sessionId));
+      } catch (error) {
+        return send(409, { error: errorMessage(error) });
+      }
+    }
     if (req.method === "POST" && url.pathname === "/api/update") {
       if (!isViewerAction(req, "update", allowedHosts)) return send(403, { error: "update needs the viewer's own request" });
       try {
@@ -831,6 +1055,19 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
     }
     if (req.method !== "GET") return next();
     try {
+      const streamMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/stream$/);
+      if (streamMatch?.[1] !== undefined) return streamRun(api, streamMatch[1], req, res);
+      if (url.pathname === "/api/sessions") {
+        const tool = url.searchParams.get("tool");
+        if (!isSessionTool(tool)) return send(400, { error: "tool must be codex or opencode" });
+        return send(200, await api.sessions(tool));
+      }
+      if (url.pathname === "/api/sessions/measurements") {
+        const tool = url.searchParams.get("tool");
+        const sessionId = url.searchParams.get("session");
+        if (!isSessionTool(tool) || !isSessionId(sessionId)) return send(400, { error: "tool must be codex or opencode and session a session id" });
+        return send(200, await api.sessionMeasurements(tool, sessionId));
+      }
       if (url.pathname === "/api/stale") return send(200, api.stale());
       if (url.pathname === "/api/pending") return send(200, api.pending());
       if (url.pathname === "/api/workflows") return send(200, api.workflows());

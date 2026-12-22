@@ -1,0 +1,18 @@
+name: session-diagnose
+version: 1.0.0
+description: "Reports the measured model requests of one attached Codex or OpenCode session: the first step reads that session's measurements from the factory store without a model call, and the second step ends the run with the aggregate. It reads the session named in the run input, never the session attached now."
+entry: collect
+nodes:
+  - id: collect
+    description: "Aggregates the measurements of the run's session without zero-filling: a counter is summed only when every request reports it, and a counter no request reports stays unknown."
+    kind: script
+    op: builtin.sessionReport
+  - id: report
+    description: "Ends the run with a one-line note built from the aggregate of the collect step; no model is called."
+    kind: script
+    op: builtin.pass
+    with:
+      note: "Session report: {{state.collect.requests}} request(s), input {{state.collect.inputTokens}} tokens, output {{state.collect.outputTokens}} tokens, cost {{state.collect.costUsd}} USD; a blank counter is unknown."
+edges:
+  - { from: collect, to: report, description: "The aggregate is always handed to the report step." }
+  - { from: report, to: END, description: "The report ends the run." }
