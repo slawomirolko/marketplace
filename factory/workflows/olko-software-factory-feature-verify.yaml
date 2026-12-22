@@ -1,0 +1,66 @@
+name: olko-software-factory-feature-verify
+version: 0.1.0
+description: "Step 7: before the matrix runs, one question asks whether to run the paid real-model tests, which cost money and run only with your explicit consent; skipping them is recorded as skipped by your choice and never as PASS. The feature agent then runs the verification matrix from the workflow skill in the worktree against the final diff, always the factory typecheck and tests and the viewer tests, workflow validation, build, root script tests or integration tests whose paths changed; a failed or unavailable command is recorded with its exit code and first actionable failure, never skipped and never reported as PASS. Failures go to the owning implementers and verification repeats, and the run stops after three failed repair rounds."
+source: "agents/opencode/olko-software-factory-feature.md (VERIFICATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 7: deterministic verification)"
+entry: ask-paid-tests
+roles:
+  orchestrator: high
+  implementer: medium
+limits:
+  maxCycleIterations: 4
+nodes:
+  - id: ask-paid-tests
+    description: "Step 7 gate: asks one question before the matrix runs, whether this verification runs the paid real-model tests, because they cost money and run only with your explicit consent; the answer is the only permission the matrix has for those commands."
+    kind: interrupt
+    askedBy: [verify-matrix]
+    question:
+      id: q-feature-paid-tests
+      text: "Verification of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}.\nThe matrix always runs `cd factory && pnpm typecheck` and `cd factory && pnpm test`, plus the free commands whose paths changed; the paid real-model tests run only with your explicit consent.\nRun the paid real-model tests, or skip them?"
+      allowed: [run, skip]
+  - id: verify-matrix
+    description: "Step 7: runs the verification matrix in the worktree against the final diff, records the exact command, exit code and first actionable failure of each one, and names the implementers who own the failures; the paid real-model tests run only when your consent answer was run."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [verdict, commands, failures, owners] }
+    prompt: |
+      Step 7: run the verification matrix against the final diff. Change no file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, worktree {{state.worktree.worktree.path}}, branch base {{state.worktree.worktree.base}}.
+      Run the verification matrix of `olko-software-factory-feature-workflow` for the paths this feature changed. Always run `cd factory && pnpm typecheck` and `cd factory && pnpm test`; add `pnpm test:viewer`, `pnpm workflows:validate`, `pnpm build`, `node --test scripts/*.test.mjs` or `pnpm test:integration` when their paths changed. Paid real-model tests: your consent answer was `{{state.ask-paid-tests.answer}}`; run them only when it is `run`, and record them as skipped by your choice instead of PASS when it is `skip`.
+      Never skip a failed or unavailable command, never substitute one and never report a failed command as PASS: record the exact command, its exit code and the first actionable failure.
+      Name the owner of each failure in `owners`, chosen from your permission.task allowlist: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows and the Node tests and scripts, olko-test-first-author for a failing test that is itself wrong.
+      End with one ```json block: {"verdict": "<pass|fail>", "commands": ["<command -> exit code -> outcome>"], "failures": ["<command, exit code and first actionable failure>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a failure>"}]}
+  - id: repair-round
+    description: "Counts the repair rounds that followed a failed verification."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: repair
+    description: "Step 7: the owning implementers fix only the reported failures, without changing the tests from the tests-first step, committing, pushing or touching agent and skill files; verification then runs again."
+    kind: llm
+    role: implementer
+    agentsFrom: state.verify-matrix.verify-matrix.owners
+    tools: [read, edit, bash]
+    maxVisits: 4
+    parse: text
+    prompt: |
+      Step 7: fix only these failures of your stack for this repair round; change nothing else.
+      Feature: `{{state.write-plan.write-plan.slug}}`, repair round {{state.repair-round.count}}, worktree {{state.worktree.worktree.path}}.
+      {{#state.verify-matrix.verify-matrix.failures}}
+      - {{.}}
+      {{/state.verify-matrix.verify-matrix.failures}}
+      Do not change the tests from the tests-first step, do not write new tests, do not commit or push, change no agent or skill file and touch no CI/CD workflow file. When a failing test looks wrong, report `Test dispute:` instead of changing it. Preserve behavior outside the approved scope.
+      Report the files you changed and the command output that shows the failure is gone.
+  - id: stop-verify
+    description: "Stops: verification still fails after three failed repair rounds, and the blocker is reported instead of a PASS."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: the verification matrix of {{state.write-plan.write-plan.slug}} still fails after {{state.repair-round.count}} repair rounds. Blocking failures:\n{{#state.verify-matrix.verify-matrix.failures}}- {{.}}\n{{/state.verify-matrix.verify-matrix.failures}}" }
+edges:
+  - { from: ask-paid-tests, to: verify-matrix, description: "the consent question is answered: the matrix runs and the paid real-model tests follow the answer" }
+  - { from: verify-matrix, to: END, when: 'verify-matrix.verify-matrix.verdict == "pass"', description: "every command of the matrix passed on the final diff: the code review follows" }
+  - { from: verify-matrix, to: stop-verify, when: "repair-round.count >= 3", description: "still failing after three repair rounds: the run stops with the blocker" }
+  - { from: verify-matrix, to: repair-round, description: "a command failed and a repair round is left" }
+  - { from: repair-round, to: repair }
+  - { from: repair, to: verify-matrix }

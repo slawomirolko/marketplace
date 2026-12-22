@@ -1,0 +1,87 @@
+name: olko-software-factory-feature-tests
+version: 0.1.0
+description: "Step 5: the feature agent splits the approved acceptance criteria into disjoint test chunks, names each chunk's author and its target test paths, and reports every criterion that cannot be tested without guessing. Each author writes one failing test per criterion and runs it: a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, and the feature agent checks that against the criterion."
+source: "agents/opencode/olko-software-factory-feature.md (TESTS FIRST, DELEGATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 5: tests first)"
+entry: test-split
+roles:
+  orchestrator: high
+  author: medium
+limits:
+  maxCycleIterations: 4
+nodes:
+  - id: test-split
+    description: "Step 5: the feature agent reads the approved plan and splits the tests by area into disjoint chunks, each with its author (the react test author for factory/app/**, the TypeScript implementer in tests-first mode for backend, workflow, schema and script tests), its criteria and its target paths; criteria that cannot be tested without guessing stay out of the chunks and are reported."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read]
+    parse: { json: [chunks, untestable] }
+    prompt: |
+      Step 5, read only: split the tests-first work into disjoint chunks. Delegate nothing and change no file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, worktree {{state.worktree.worktree.path}}.
+      Approved plan: {{state.write-plan.write-plan.planFile}}
+      Acceptance criteria: {{state.write-plan.write-plan.criteria}}
+      Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
+      Each chunk owns exclusive test paths and carries only its own criteria; never give a chunk the whole plan. Choose the author of each chunk from your permission.task allowlist: `factory/app/**` viewer tests go to olko-test-first-author with stack react, Node/TypeScript backend, workflow, schema and root script tests to olko-software-factory-typescript-implementer in `tests-first` mode.
+      A criterion that cannot be tested without guessing is never assigned: it goes to `untestable`, because it returns to the plan approval gate as an open decision.
+      End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "<what behavior this test proves>", "criteria": ["<acceptance criterion>"], "paths": ["<test path>"], "agents": [{"id": "<stack>", "agentName": "<the author of this chunk>"}]}], "untestable": ["<acceptance criterion that needs a decision>"]}
+  - id: test-next
+    description: "Takes the next test chunk; when every chunk is written the tests-first step is done."
+    kind: script
+    op: list.next
+    maxVisits: 60
+    with: { over: test-split.test-split.chunks }
+  - id: test-author
+    description: "Step 5: the chosen author writes the failing tests of this chunk, runs them, and reports criterion -> test name -> failing reason; a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior."
+    kind: llm
+    role: author
+    agentsFrom: state.test-next.item.agents
+    tools: [read, edit, bash]
+    maxVisits: 6
+    parse: { line: [tests, verdict, detail] }
+    prompt: |
+      Step 5, tests first, in the worktree {{state.worktree.worktree.path}}.
+      Chunk {{state.test-next.number}} of {{state.test-next.total}}: {{state.test-next.item.title}}
+      Criteria this chunk proves: {{#state.test-next.item.criteria}}{{.}}; {{/state.test-next.item.criteria}}
+      Test paths you own: {{#state.test-next.item.paths}}{{.}} {{/state.test-next.item.paths}}
+      Approved plan excerpt: {{state.write-plan.write-plan.planFile}} (read only the sections you need)
+      Write one failing test per criterion where practical, run each test, and report `criterion -> test name -> failing reason`. A test that fails for a compile error, a bad import or a broken fixture is not a failing test: fix it until it fails for the missing behavior. Never write production code, never weaken a test, never commit or push, and change no agent or skill file.
+      {{#state.test-check.test-check.disputes.length}}
+      The feature agent disputed these tests; resolve them against the acceptance criterion, keeping the test correct:
+      {{/state.test-check.test-check.disputes.length}}
+      {{#state.test-check.test-check.disputes}}
+      - {{.}}
+      {{/state.test-check.test-check.disputes}}
+      End with one line: `tests | <pass|fix> | <criterion -> test -> failing reason, or the first problem to fix>`
+  - id: test-check
+    description: "Step 5: the feature agent reads the reported tests and their run output, confirms every test fails for the missing behavior and not for a compile error, bad import or broken fixture, and sends a dispute back to the author; after three tries on the same chunk it stops the run."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    maxVisits: 6
+    parse: { json: [verdict, tests, disputes] }
+    prompt: |
+      Step 5, chunk {{state.test-next.number}} of {{state.test-next.total}} of the feature `{{state.write-plan.write-plan.slug}}`: check the tests-first result before the next chunk. Change no code and no test.
+      Chunk criteria: {{#state.test-next.item.criteria}}{{.}}; {{/state.test-next.item.criteria}}
+      Author result:
+      {{#each.state.test-author}}
+      {{key}}: {{value.verdict}} | {{value.detail}}
+      {{/each.state.test-author}}
+      Check that every criterion of the chunk has a test and that each test fails for the missing behavior, not for a compile error, a bad import or a broken fixture. Run or re-read what you need in the worktree {{state.worktree.worktree.path}}.
+      Set `fix` with the disputes when a test is wrong, and `stop` after three tries on this chunk (never weaken a correct test to make the implementation pass).
+      End with one ```json block: {"verdict": "<pass|fix|stop>", "tests": ["<criterion -> test -> failing reason>"], "disputes": ["<test that does not fail for the missing behavior, and why>"]}
+  - id: stop-tests
+    description: "Stops: the tests of a chunk still do not fail for the missing behavior, so no implementation starts on them."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: the tests of chunk {{state.test-next.number}} ({{state.test-next.item.title}}) still do not fail for the missing behavior after three tries. Disputes:\n{{#state.test-check.test-check.disputes}}- {{.}}\n{{/state.test-check.test-check.disputes}}Nothing was implemented." }
+edges:
+  - { from: test-split, to: END, when: "test-split.test-split.untestable > 0", description: "an acceptance criterion cannot be tested without guessing: the plan gate runs again before any test is written" }
+  - { from: test-split, to: test-next, description: "every criterion can be tested: write the failing tests chunk by chunk" }
+  - { from: test-next, to: END, when: "test-next.done == true", description: "every test chunk is written and checked" }
+  - { from: test-next, to: test-author, description: "a test chunk is left" }
+  - { from: test-author, to: test-check }
+  - { from: test-check, to: test-next, when: 'test-check.test-check.verdict == "pass"', description: "the chunk fails for the missing behavior: take the next chunk" }
+  - { from: test-check, to: stop-tests, when: 'test-check.test-check.verdict == "stop"', description: "still not failing for the missing behavior after three tries" }
+  - { from: test-check, to: test-author, description: "the author fixes the disputed tests against the criterion" }

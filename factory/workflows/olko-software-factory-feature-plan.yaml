@@ -1,0 +1,150 @@
+name: olko-software-factory-feature-plan
+version: 0.1.0
+description: "Steps 2-4: the four read-only investigation workers report file:line evidence in parallel, the feature agent writes the only plan file under plans/features/<slug>/ from the workflow template, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed when it changed, then you answer approve, revise or stop. A revision updates the plan and repeats the review and the question; a criterion that cannot be tested without guessing returns here as an open decision."
+source: "agents/opencode/olko-software-factory-feature.md (PLAN-FIRST GATE, DELEGATION, TESTS FIRST) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 2-4: parallel investigation, write the plan, plan review and approval)"
+entry: plan-enter
+roles:
+  orchestrator: high
+  investigator: medium
+limits:
+  maxCycleIterations: 4
+nodes:
+  - id: plan-enter
+    description: "Entry of the plan phase: a first pass investigates and writes the plan; a return from the tests-first step because a criterion cannot be tested without guessing goes straight to the plan update, so the open decision lands in the plan before it is approved again."
+    kind: script
+    op: builtin.pass
+  - id: investigate
+    description: "Step 2: the flow, test, runtime and readiness workers investigate in parallel, read only, each in its own remit with real file:line evidence and a candidate file and test list; they never edit a file and never ask a plan question."
+    kind: llm
+    role: investigator
+    maxVisits: 3
+    dirs: ["{{input.project}}"]
+    agents:
+      - { id: flow, agent: olko-investigation-flow-worker }
+      - { id: test, agent: olko-investigation-test-worker }
+      - { id: runtime, agent: olko-investigation-runtime-worker }
+      - { id: readiness, agent: olko-investigation-readiness-worker }
+    parse: text
+    prompt: |
+      Read only: change no file and ask no plan question. Investigate the new feature in parallel within your remit.
+      Feature: `{{state.scope.scope.slug}}` ({{input.feature}}), worktree {{state.worktree.worktree.path}}.
+      Affected areas named by the scope gate: {{#state.scope.scope.areas}}{{.}}, {{/state.scope.scope.areas}}
+      Investigate only your remit: flow = entry points, boundaries, state, operations and parsers, workflow nodes and conditions; test = existing test contracts and reusable coverage; runtime = dependencies, configuration, build, packaging and runtime risks; readiness = domain models, ownership boundaries, dependencies, and whether the feature is implementable against current code.
+      Give real `file:line` evidence and a candidate list of files and tests to change or add. Do not write the plan and do not edit anything.
+  - id: write-plan
+    description: "Step 3: the feature agent writes the only plan file under plans/features/<slug>/plan.md from the workflow template, with testable acceptance criteria, the tests-first plan, affected paths and verification commands, and no code; the ignore entry for plans/features/ becomes an implementation chunk when it is missing."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, edit, bash]
+    parse: { json: [planFile, slug, criteria, affectedPaths, summary] }
+    prompt: |
+      Step 3: write the plan of the feature `{{state.scope.scope.slug}}` ({{input.feature}}) in the worktree {{state.worktree.worktree.path}}. You are the only writer of that file. Load `olko-software-factory-typescript` before planning TypeScript or Node scope, `olko-factory-workflow-yaml` before planning any workflow YAML or schema change, and `olko-design-rules` for the DRY, YAGNI and KISS checks. Change no code.
+      Investigation evidence:
+      {{#each.state.investigate}}
+      {{key}}: {{value}}
+      {{/each.state.investigate}}
+      Write the plan from the plan template of `olko-software-factory-feature-workflow` to plans/features/{{state.scope.scope.slug}}/plan.md. Resolve contradictions by reading the code, never by guessing.
+      Include: goal, testable acceptance criteria, out of scope, evidence, approach, affected paths, tests-first plan, verification commands, dependencies and build artifacts, risks, and open decisions. No shadow modes and no default-off replacement paths: the new behavior replaces the old path in the same change and rollback is `git revert`. No code yet.
+      Never stage or commit this plan.
+      {{#state.worktree.worktree.plansIgnored}}{{/state.worktree.worktree.plansIgnored}}{{^state.worktree.worktree.plansIgnored}}`plans/features/` is not ignored by Git in the worktree yet: add the `.gitignore` entry as an explicit implementation chunk in the affected paths, because you edit only plans/** and an implementer makes that change.{{/state.worktree.worktree.plansIgnored}}
+      End with one ```json block: {"planFile": "<absolute path of the plan>", "slug": "<slug>", "criteria": "<the acceptance criteria section, as written>", "affectedPaths": ["<path>"], "summary": "<three sentences: scope, approach, verification>"}
+  - id: plan-review
+    description: "Step 4: olko-review runs its PLAN route on the plan text with the acceptance criteria and the target paths the plan names."
+    kind: call
+    workflow: olko-review
+    maxVisits: 3
+    input: { plan: "{{state.write-plan.write-plan.planFile}}", criteria: "{{state.write-plan.write-plan.criteria}}", paths: "{{state.write-plan.write-plan.affectedPaths}}" }
+  - id: fold-plan
+    description: "Step 4: the feature agent folds every confirmed finding of the latest plan review into the plan and reports whether the plan changed, because a changed plan is reviewed again before it goes to the approval question."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, edit]
+    maxVisits: 6
+    parse: { json: [changed, kept, summary] }
+    prompt: |
+      Step 4: fold the confirmed plan review findings into {{state.write-plan.write-plan.planFile}} and change nothing else. Edit only the plans folder; never stage or commit it.
+      Kept findings of the latest plan review:
+      {{#state.plan-rereview.plan-report.plan-report.kept}}
+      - {{tier}} | {{ruleId}} | {{sev}} | {{line}}
+      {{/state.plan-rereview.plan-report.plan-report.kept}}
+      {{^state.plan-rereview.plan-report.plan-report.kept}}
+      {{#state.plan-review.plan-report.plan-report.kept}}
+      - {{tier}} | {{ruleId}} | {{sev}} | {{line}}
+      {{/state.plan-review.plan-report.plan-report.kept}}
+      {{^state.plan-review.plan-report.plan-report.kept}}
+      - no kept finding
+      {{/state.plan-review.plan-report.plan-report.kept}}
+      {{/state.plan-rereview.plan-report.plan-report.kept}}
+      Set `changed` to true only when a finding required a change to the plan.
+      End with one ```json block: {"changed": <true|false>, "kept": ["<finding kept as a reported gap, not folded into the plan>"], "summary": "<what changed, or that the plan stayed as it was>"}
+  - id: plan-rereview
+    description: "Step 4: olko-review runs its PLAN route again over the plan as changed, with the acceptance criteria and the target paths; its confirmed findings go back to the fold step, so a plan is only put to the approval question while the review still has a finding to fold."
+    kind: call
+    workflow: olko-review
+    maxVisits: 8
+    input: { plan: "{{state.write-plan.write-plan.planFile}}", criteria: "{{state.write-plan.write-plan.criteria}}", paths: "{{state.write-plan.write-plan.affectedPaths}}" }
+  - id: ask-plan
+    description: "Step 4 gate: asks exactly one question with approve, revise or stop, presenting the plan path and a concise summary of scope and verification; implementation never starts without an explicit approve."
+    kind: interrupt
+    askedBy: [write-plan, fold-plan]
+    maxVisits: 6
+    question:
+      id: q-feature-approve
+      text: "Plan of the feature `{{state.write-plan.write-plan.slug}}`: {{state.write-plan.write-plan.planFile}}\n\n{{state.fold-plan.fold-plan.summary}}\n\nApprove it, ask for a revision, or stop?"
+      allowed: [approve, revise, stop]
+  - id: ask-revision
+    description: "Step 4: on revise, one free-text question collects what should change in the plan, so the revision is your request and never the agent's guess."
+    kind: interrupt
+    askedBy: write-plan
+    maxVisits: 5
+    question:
+      id: q-feature-revision
+      text: "What should change in the plan {{state.write-plan.write-plan.planFile}}? Name the section and the change; the revised plan is reviewed and put to you again."
+  - id: revision-round
+    description: "Counts the revision rounds; the edge after it stops before a fourth round."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: revise-plan
+    description: "Step 4: the feature agent applies your revision request, or an acceptance criterion that cannot be tested without guessing, to the plan and records it as an open decision; it edits only the plan file."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, edit]
+    maxVisits: 6
+    parse: text
+    prompt: |
+      Step 4: revise the plan {{state.write-plan.write-plan.planFile}} in the worktree {{state.worktree.worktree.path}}. Edit only that file and change no code; never stage or commit the plan.
+      {{#state.ask-revision.answer}}
+      What the user asked to change: {{state.ask-revision.answer}}
+      {{/state.ask-revision.answer}}
+      {{#state.test-split.test-split.untestable.length}}
+      These acceptance criteria cannot be tested without guessing, so they return here as open decisions. Never invent behavior: name the decision each criterion needs, with the options that are reachable today, and keep the criterion out of the tests-first plan until it is decided.
+      {{/state.test-split.test-split.untestable.length}}
+      {{#state.test-split.test-split.untestable}}
+      - {{.}}
+      {{/state.test-split.test-split.untestable}}
+      Re-read the plan after the edit and state in one line what changed. Reply with that line only.
+  - id: plan-not-approved
+    description: "Stops: the plan is not approved, so nothing is implemented."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: you stopped at the plan gate, or the plan was not approved after {{state.revision-round.count}} revision rounds. Plan: {{state.write-plan.write-plan.planFile}}. Nothing was implemented and no worktree change beyond the plan was made." }
+edges:
+  - { from: plan-enter, to: revise-plan, when: "test-split.test-split.untestable > 0", description: "a criterion cannot be tested without guessing: it becomes an open decision in the plan before the approval gate runs again" }
+  - { from: plan-enter, to: investigate, description: "first pass: research the feature before writing the plan" }
+  - { from: investigate, to: write-plan }
+  - { from: write-plan, to: plan-review }
+  - { from: plan-review, to: fold-plan, description: "the plan review returned its confirmed findings: fold them into the plan before approval" }
+  - { from: plan-rereview, to: fold-plan, description: "the re-review of the changed plan returned confirmed findings: fold them in turn, so confirmed findings are never left out of the plan" }
+  - { from: fold-plan, to: plan-rereview, when: "fold-plan.fold-plan.changed == true", description: "a confirmed finding changed the plan: review the changed plan again before asking" }
+  - { from: fold-plan, to: ask-plan, description: "the plan stayed as the review left it: put it to the approval question" }
+  - { from: ask-plan, to: END, when: 'ask-plan.answer == "approve"', description: "you approved the plan: tests first may start" }
+  - { from: ask-plan, to: plan-not-approved, when: 'ask-plan.answer == "stop"', description: "you stopped at the plan gate: nothing is implemented" }
+  - { from: ask-plan, to: ask-revision, description: "you asked for a revision: one question collects the change" }
+  - { from: ask-revision, to: revision-round }
+  - { from: revision-round, to: plan-not-approved, when: "revision-round.count >= 4", description: "the revision loop hit its fourth round without an approval: the run stops with the plan unapproved" }
+  - { from: revision-round, to: revise-plan, description: "a revision round is left: apply the requested change" }
+  - { from: revise-plan, to: plan-rereview }

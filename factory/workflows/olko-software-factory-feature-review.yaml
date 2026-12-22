@@ -1,0 +1,130 @@
+name: olko-software-factory-feature-review
+version: 0.1.0
+description: "Step 8: olko-review reviews the local diff of the worktree against the base branch with the local diff, the changed paths, the acceptance criteria and the verification results. The feature agent splits the confirmed findings into blocking (bug, security, missing or partial requirement, repository rule) and non-blocking, reports findings outside the feature scope as gaps without silent scope expansion, asks the user through a question when a fix would change the approved scope, sends each allowed blocking finding to the owning implementer, reruns the affected verification and reviews again, and stops after three repair rounds with the remaining blocker; a failed re-verification goes back to its owning implementer and reruns instead of moving on to delivery."
+source: "agents/opencode/olko-software-factory-feature.md (REVIEW: treat findings outside the feature scope as a report gap, not silent scope expansion; ask the user when the fix would change the approved scope) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 8: code review, scope-change question, gap report)"
+entry: local-review
+roles:
+  orchestrator: high
+  implementer: medium
+  author: medium
+limits:
+  maxCycleIterations: 3
+nodes:
+  - id: local-review
+    description: "Step 8: calls olko-review on the LOCAL route, the worktree against the base branch, with the local diff, the changed paths, the feature's acceptance criteria and the verification results of the current diff."
+    kind: call
+    workflow: olko-review
+    maxVisits: 4
+    input: { base: "{{state.worktree.worktree.base}}", criteria: "{{state.write-plan.write-plan.criteria}}", paths: "{{state.write-plan.write-plan.affectedPaths}}", verification: "{{state.verify-matrix.verify-matrix.text}}" }
+  - id: review-check
+    description: "Step 8: the feature agent reads the review findings of this local diff, separates in-scope blocking bug, security, requirement and repository-rule findings from scope-changing blocking findings and the rest, composes a scope-change question when fixing would change the approved scope, names the owning implementers, and records the review and its scope in the plan; a finding outside the feature scope is a reported gap, never silent scope expansion."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, edit, bash]
+    maxVisits: 4
+    parse: { json: [blocking, scopeBlocking, scopeQuestion, nonBlocking, owners, report] }
+    prompt: |
+      Step 8: review the kept findings of the local diff, classify them before any fix, record the review in the plan, and ask no question here. Delegate nothing and change no code or test.
+      Feature: `{{state.write-plan.write-plan.slug}}`, review round {{state.review-round.count}}, worktree {{state.worktree.worktree.path}} against {{state.worktree.worktree.base}}.
+      Kept review findings:
+      {{#state.local-review.local-rank.local-rank.kept}}
+      - {{tier}} | {{ruleId}} | {{sev}} | {{line}}
+      {{/state.local-review.local-rank.local-rank.kept}}
+      {{^state.local-review.local-rank.local-rank.kept}}
+      - no kept finding
+      {{/state.local-review.local-rank.local-rank.kept}}
+      Verification results of the current diff: {{state.verify-matrix.verify-matrix.text}}
+      A confirmed bug, security, missing or partial requirement, or repository-rule finding is blocking. A finding outside the approved feature scope is never a reason to expand the scope silently: if fixing it would change the approved scope, put it in `scopeBlocking` and compose one concise `scopeQuestion` naming the required scope change and findings and asking whether to allow it or keep them as reported gaps. Set `blocking` only for in-scope blocking findings whose fix stays inside the approved scope; put other findings and out-of-scope gaps in `nonBlocking`. The user's earlier answer to a scope-change question in this feature: {{state.ask-scope.answer}}. When it is `keep`, do not put those same scope-changing findings in `scopeBlocking` again: record them as report gaps in `nonBlocking` so they are not asked twice. When it is `allow`, treat the scope change you asked about as part of the approved scope and put those findings in `blocking`.
+      Record the review, its exact scope, its verdict and its file:line evidence under the implementation section of the plan {{state.write-plan.write-plan.planFile}}. Name the owner of each blocking and scope-changing finding in `owners`: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows, the Node tests and scripts, and olko-test-first-author for a test that is itself wrong.
+      End with one ```json block: {"blocking": ["<in-scope blocking finding line>"], "scopeBlocking": ["<blocking finding whose fix would change the approved scope>"], "scopeQuestion": "<one question naming the scope change and findings, or empty>", "nonBlocking": ["<other finding or out-of-scope gap>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a blocking finding>"}], "report": "<one line for the plan>"}
+  - id: ask-scope
+    description: "Step 8 scope-change gate: asks you whether a confirmed blocking finding may be fixed by changing the approved feature scope. Only `allow` expands the approved scope; `keep` records those findings as reported gaps and never expands the scope; nothing is fixed before your answer."
+    kind: interrupt
+    askedBy: review-check
+    maxVisits: 4
+    question:
+      id: "q-feature-scope-change-{{state.review-round.count}}"
+      text: "{{state.review-check.review-check.scopeQuestion}}"
+      allowed: [allow, keep]
+  - id: review-round
+    description: "Counts the code reviews of this feature."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: review-fix
+    description: "Step 8: the owning implementers fix only the in-scope blocking findings and, only when the user explicitly answered `allow` to the scope-change question, the approved scope-changing findings, without touching the tests from the tests-first step, committing, pushing or changing agent and skill files."
+    kind: llm
+    role: implementer
+    agentsFrom: state.review-check.review-check.owners
+    tools: [read, edit, bash]
+    maxVisits: 3
+    parse: text
+    prompt: |
+      Step 8: fix only the findings assigned to your stack for this review round; change nothing else and do not expand the feature scope beyond the user's explicit answer. Do not change the tests from the tests-first step, do not write new tests, do not commit or push, change no agent or skill file and touch no CI/CD workflow file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, review round {{state.review-round.count}}, worktree {{state.worktree.worktree.path}}.
+      In-scope blocking findings:
+      {{#state.review-check.review-check.blocking}}
+      - {{.}}
+      {{/state.review-check.review-check.blocking}}
+      Scope-changing findings (fix ONLY when the user answered `allow`; when the answer is `keep` they are reported gaps and you must not change code for them): {{#state.review-check.review-check.scopeBlocking}}
+      - {{.}}
+      {{/state.review-check.review-check.scopeBlocking}}
+      The user's scope-change answer: {{state.ask-scope.answer}}.
+      Report the files you changed and the command output that shows the finding is gone.
+  - id: reverify
+    description: "Step 8: reruns the affected verification commands of the changed paths in the worktree, so a review fix cannot pass the review while breaking the matrix; a failed command is never reported as PASS and goes back to its owning implementer."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    maxVisits: 8
+    parse: { json: [verdict, commands, failures, owners] }
+    prompt: |
+      Step 8: rerun the affected verification commands after the review fixes. Change no file.
+      Feature: `{{state.write-plan.write-plan.slug}}`, review round {{state.review-round.count}}, worktree {{state.worktree.worktree.path}}.
+      Run the commands whose paths the fixes touched, always `cd factory && pnpm typecheck` and `cd factory && pnpm test`, and never report a failed command as PASS: record the exact command, its exit code and the first actionable failure.
+      Paid real-model tests: the user's consent answer was `{{state.ask-paid-tests.answer}}`; rerun those commands only when it is `run`.
+      Name the owner of each failure in `owners`, chosen from your permission.task allowlist: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows and the Node tests and scripts, olko-test-first-author for a failing test that is itself wrong.
+      End with one ```json block: {"verdict": "<pass|fail>", "commands": ["<command -> exit code -> outcome>"], "failures": ["<command, exit code and first actionable failure>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a failure>"}]}
+  - id: reverify-round
+    description: "Counts the repair rounds that followed a failed re-verification; the edge after it stops the run before a fourth round."
+    kind: script
+    op: builtin.count
+    maxVisits: 4
+  - id: reverify-fix
+    description: "Step 8: the owning implementers fix only the failing re-verification commands, without changing the tests from the tests-first step, committing, pushing or touching agent, skill and CI/CD files; the affected commands then run again."
+    kind: llm
+    role: implementer
+    agentsFrom: state.reverify.reverify.owners
+    tools: [read, edit, bash]
+    maxVisits: 4
+    parse: text
+    prompt: |
+      Step 8: fix only the failed verification commands of your stack for this repair round; change nothing else. Do not change the tests from the tests-first step, do not write new tests, do not commit or push, change no agent or skill file and touch no CI/CD workflow file. When a failing test looks wrong, report `Test dispute:` instead of changing it. Preserve behavior outside the approved scope.
+      Feature: `{{state.write-plan.write-plan.slug}}`, verification repair round {{state.reverify-round.count}}, worktree {{state.worktree.worktree.path}}.
+      Failed commands:
+      {{#state.reverify.reverify.failures}}
+      - {{.}}
+      {{/state.reverify.reverify.failures}}
+      Report the files you changed and the command output that shows the failure is gone.
+  - id: stop-review
+    description: "Stops: blocking review findings remain after three reviews, and the remaining blocker is reported."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped: blocking review findings remain after {{state.review-round.count}} reviews of {{state.write-plan.write-plan.slug}}. Remaining blocker:\n{{#state.review-check.review-check.blocking}}- {{.}}\n{{/state.review-check.review-check.blocking}}Last verification: {{state.reverify.reverify.failures}}" }
+edges:
+  - { from: local-review, to: review-check }
+  - { from: review-check, to: ask-scope, when: "review-check.review-check.scopeBlocking != 0", description: "a blocking finding can be fixed only by changing the approved feature scope: ask the user before any fix, never expand the scope silently" }
+  - { from: review-check, to: END, when: "review-check.review-check.blocking == 0 && review-check.review-check.scopeBlocking == 0", description: "no blocking finding and no scope-changing finding: delivery may start" }
+  - { from: review-check, to: review-round, description: "in-scope blocking findings remain: count the review round before the fix" }
+  - { from: ask-scope, to: review-round, when: 'ask-scope.answer == "allow" || review-check.review-check.blocking != 0', description: "you allowed the scope change, or in-scope blocking findings still need a fix: the approved scope-changing findings (only on allow) and the in-scope blocking findings are fixed; on keep the scope-changing findings stay reported gaps" }
+  - { from: ask-scope, to: END, when: "review-check.review-check.blocking == 0 && review-check.review-check.scopeBlocking != 0", description: "you kept the scope unchanged and no in-scope blocking finding remains: delivery may start with the scope-changing findings recorded as gaps" }
+  - { from: review-round, to: stop-review, when: "review-round.count > 3", description: "blocking findings remain after three repair rounds: stop and report the blocker" }
+  - { from: review-round, to: review-fix, description: "blocking findings and a repair round is left" }
+  - { from: review-fix, to: reverify }
+  - { from: reverify, to: reverify-round, when: 'reverify.reverify.verdict != "pass"', description: "a rerun command failed after the review fix: the failures go to their owning implementers before any new review and never on to delivery" }
+  - { from: reverify, to: local-review, description: "the affected verification passed on the fixed diff: review the change again" }
+  - { from: reverify-round, to: stop-review, when: "reverify-round.count > 3", description: "verification still fails after three repair rounds of the review stage: the run stops with the blocker" }
+  - { from: reverify-round, to: reverify-fix, description: "a verification repair round is left: the owning implementers fix the failed commands" }
+  - { from: reverify-fix, to: reverify }

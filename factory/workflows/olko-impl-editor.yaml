@@ -1,9 +1,10 @@
 name: olko-impl-editor
-version: 0.2.0
-description: "Step 8c: the orchestrator opens the worktree in a new VS Code window; you confirm that the editor shows no syntax or structure problem before the merge. A failed launch is a blocker. Never skipped while the switch is on."
-source: "skills/*/olko-implementation-pr-gates (OBLIGATORY EDITOR VERIFICATION GATE)"
+version: 0.6.0
+description: "Steps 8c and 8D: the orchestrator opens the worktree in a new VS Code window; as the window opens it runs the memory audit and applies the 8D standing policy for MERGE, ADD, REMOVE and CAP without asking, and the one 8D question is a concrete PROMOTE (adding a rule to an agent definition or skill), presented as a single confirmation through the project question gate (question reviewer and registry first when the adapter sets them) and applied only on your approval. Then it asks you to confirm that the editor shows no syntax or structure problem (the 8c acceptance question), and the memory files and any approved promotion are committed in the same PR before the merge. A failed launch is a blocker. Never skipped while the switch is on."
+source: "skills/*/olko-implementation-pr-gates (OBLIGATORY EDITOR VERIFICATION GATE) and agents/opencode/olko-implementation-orchestrator.md (MEMORY MERGE GATE, step 8D, DELIVERY AUTONOMY, MERGE GATE)"
 roles:
   orchestrator: medium
+  reviewer: medium
 entry: open
 nodes:
   - id: open
@@ -18,20 +19,134 @@ nodes:
       Step 8c, OBLIGATORY EDITOR VERIFICATION GATE of olko-implementation-pr-gates, launch part only: run `code --new-window {{state.worktree.worktree.path}}` yourself by direct bash invocation. Never pass --wait, never target the main checkout and never substitute another editor. Delegate nothing and ask nothing; the workflow asks the user for the confirmation.
       Record the command and the worktree path in the implementation journal of {{state.task.task.taskFile}}. If the code CLI is absent or the launch fails, record the exact error as a blocker.
       End with one line, the verdict in lowercase: `editor | <opened|failed> | <command, or the exact error>`
+  - id: memory-audit
+    description: "Step 8D, audit part, run when the editor window opens and recorded before the 8c acceptance question: olko-memory-layer AUDIT MODE for every .opencode/memory/<agent>.md block this Task changed, with a hard coverage check against git status; every changed block is audited and recorded, and a block that would keep neither an applied row nor an explicit keep decision blocks 8D before anything is written."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, bash]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: { json: [count, proposals, promotion, covered, missing] }
+    prompt: |
+      Step 8D, MEMORY MERGE GATE, audit part (owner directive 2026-12-07), for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}: it is computed together with step 8c and must be recorded before the 8c acceptance question. The gate never asks the owner how lessons are selected: never author a merge/add/remove selector. Load `olko-memory-layer` with the skill tool and follow its AUDIT MODE with the audit command named by the project adapter for every `.opencode/memory/<agent>.md` block this Task's sessions changed.
+      COVERAGE IS HARD: compute the changed blocks with `git status --porcelain -- .opencode/memory`; every changed block - modified, added, renamed-to or deleted - MUST appear below with an audit row or an explicit keep decision. When even one block has neither, set covered to false and name those blocks in missing; the workflow then stops before anything is written.
+      Audit each block under the standing policy and propose the rows the next step applies without asking: MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block), ADD (keep a verified, reusable lesson), REMOVE (delete a DELETE-ELIGIBLE lesson classified DUPLICATE or SUPERSEDED, citing the evidence) and CAP (a block still over the 4000-character cap after MERGE evicts lessons by verification date, oldest first, a never-confirmed undated lesson before any dated one, until it fits). The cap is never raised, and age alone never deletes a lesson.
+      PROMOTE is checked for EVERY lesson this Task adds, not only for old delete-eligible rows: when the lesson is generic, reusable and no agent definition or skill states it in full, prepare the exact proposal - target agent definition or skill, exact sentence, memory line it replaces. Write nothing now: the next step applies the standing policy and records it.
+      End with one ```json block: {"count": <number of changed blocks audited>, "proposals": "<one line per proposed row: <id> | <merge|add|remove|cap> <target> | <exact before → after> | <reason>>", "promotion": "<the exact promotion proposal: target, exact sentence and the memory line it replaces, or empty when no lesson qualifies>", "covered": <true when every changed block has a row or an explicit keep decision, else false>, "missing": "<the changed blocks without either, or empty>"}
+  - id: stop-memory
+    description: "Stops 8D before anything is written: a changed memory block has no audit row and no explicit keep decision, so the memory merge gate is blocked and no question is asked."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at step 8D: a changed memory block has no audit row and no explicit keep decision and blocks the memory merge gate:\n{{state.memory-audit.memory-audit.missing}}" }
+  - id: apply-memory
+    description: "Step 8D, apply part, autonomous: applies the standing policy for MERGE, ADD, REMOVE and CAP without asking, re-runs the audit, records the audit counts and every applied row in the journal and the 8D merge-gate record, commits the memory files and prepares a PROMOTE proposal when a lesson qualifies (an agent definition or skill is never changed here)."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { json: [verdict, applied, promotion, gate, covered, missing] }
+    prompt: |
+      Step 8D, MEMORY MERGE GATE, apply part, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. The gate is autonomous for MERGE, ADD, REMOVE and CAP: apply the standing policy now and ask nothing. Audited blocks: {{state.memory-audit.memory-audit.count}}; proposed rows: {{state.memory-audit.memory-audit.proposals}}.
+      Apply MERGE (fold duplicate or overlapping lessons into one line, or compact an over-limit block), ADD (keep a verified, reusable lesson), REMOVE (delete a DELETE-ELIGIBLE lesson classified DUPLICATE or SUPERSEDED, citing the evidence) and CAP (a block still over 4000 characters after MERGE evicts lessons by verification date, oldest first, a never-confirmed undated lesson before any dated one, until it fits). The 4000-character cap is never raised; age alone never deletes a lesson, but the cap does. A lesson verified by the Task's own evidence counts as verified; a second verification date is required only when re-promoting an existing memory lesson.
+      Every changed block ends with an applied row or an explicit keep decision. When even one block ends with neither, write nothing further and set covered to false with those blocks in missing; the workflow then stops.
+      PROMOTE is the one approval and changes no agent definition or skill here: check it for every lesson this Task adds, and when the lesson is generic, reusable and no agent definition or skill states it in full, prepare the exact proposal - target agent definition or skill, exact sentence, memory line it replaces - for the owner's decision. Never modify an agent definition or skill without the owner's explicit approval.
+      QUESTION GATE: read questionReviewerAgent and questionGateCommand from .agents/skill-config.md of the main checkout {{input.project}}; with either unset the gate is off and the PROMOTE confirmation goes straight to the owner.
+      Re-run the audit, record the audit counts and every applied row (id, kind, target, before → after, reason) in the implementation journal of {{state.task.task.taskFile}} and in the `8D` record of the project's merge-gate record, then commit the memory files in the same PR before the merge; memory files are tracked deliveries, so never leave an uncommitted memory update for the worktree removal.
+      End with one ```json block: {"verdict": "<applied|none>", "applied": "<the applied rows, their commit and the 8D record, or why nothing changed>", "promotion": "<the exact promotion proposal: target, exact sentence and the memory line it replaces, or empty when no lesson qualifies>", "gate": "<on|off>", "covered": <true when every changed block has an applied row or an explicit keep decision, else false>, "missing": "<the changed blocks without either, or empty>"}
+  - id: promote-gate
+    description: "QUESTION GATE (only when the project adapter sets questionReviewerAgent and questionGateCommand): the question reviewer checks the one 8D PROMOTE confirmation against the decision registry before you see it. A promotion the registry already decides, or one that reverses an answered decision, is rejected; a blocked reviewer stops the run without asking."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      QUESTION GATE for Feature {{state.task.task.featureId}}, Task {{state.task.task.taskName}} (step 8D PROMOTE). Registry: questionRegistryPattern from .agents/skill-config.md of {{input.project}} (default {{state.task.task.featureDir}}/questions.json). Run your PROCEDURE on this one `kind: confirmation` proposal, composed by the implementation orchestrator from the 8D memory audit:
+      {{state.apply-memory.apply-memory.promotion}}
+      The proposal names the target agent definition or skill, the exact sentence and the memory line it replaces, and it asks for exactly one thing: approve or reject that promotion. The deliverables the answer changes are the target agent definition or skill file and the memory block. Approve it unless the registry already decides this promotion or it reverses an answered decision; never reword it, never answer it and never add an option.
+      Write your table. Number an approved question with the next free [Q<n>] id of the registry. Change no file.
+      End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question verbatim with its [Q<n>] id; none: why it is already decided, with the registry decision it cites; blocked: the missing input or command>`
+  - id: stop-promote
+    description: "Stops 8D without asking: the question gate cannot run because the question reviewer is blocked by a missing input or command, so nothing is promoted and no unapproved question is shown to you."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Implementation stopped at step 8D: the PROMOTE confirmation could not pass the question gate, so no unapproved question is shown to the user and no agent definition or skill is changed:\n{{state.promote-gate.promote-gate.detail}}" }
+  - id: promote-register
+    description: "QUESTION GATE, only when the question gate is on: the implementation orchestrator registers the approved PROMOTE confirmation with propose and records your answer with answer - or records the cited registry decision when the reviewer rejected it as already decided - and lists every deliverable the promotion changes; the question stays open until DELTA CLOSURE has read-back proof."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    maxVisits: 1
+    dirs: ["{{input.project}}", "{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      QUESTION GATE for Task {{state.task.task.taskName}}, the one step 8D PROMOTE confirmation. Delegate nothing, ask nothing and change no code or memory here. Read questionGateCommand and questionRegistryPattern from .agents/skill-config.md of {{input.project}} (registry default {{state.task.task.featureDir}}/questions.json); when the registry is absent, run `init --feature {{state.task.task.featureId}} --session {{state.task.task.taskName}}` once before the first proposal.
+      The approved question: {{state.promote-gate.promote-gate.detail}}. The owner's answer: {{state.ask-promote.answer}}. When the reviewer rejected the proposal because the registry already decides this promotion, record that cited registry decision as the one declaration instead of asking again. Otherwise register the proposal with `propose`, number it with its next free [Q<n>] id and record the owner's answer with `answer`; do not close the question now.
+      List in the Feature tracker {{state.task.task.tracker}} every deliverable this answer touches (the target agent definition or skill, the memory block, their manifests), one row per question: DELTA CLOSURE keeps the decision open until each has read-back proof.
+  - id: ask-promote
+    description: "Step 8D PROMOTE, the one 8D approval, presented through the project question gate (question reviewer first when the adapter sets it): you see the exact promotion proposal - target agent definition or skill, exact sentence and the memory line it replaces - and neither the agent definition nor the skill changes until you approve it."
+    kind: interrupt
+    askedBy: [promote-gate, apply-memory]
+    question:
+      id: q-impl-promote
+      text: "Step 8D PROMOTE for Task {{state.task.task.taskName}}: adding a rule to an agent definition or skill needs your explicit approval.\n{{state.apply-memory.apply-memory.promotion}}\nAnswer approve to promote exactly this sentence, or reject to keep the memory line and record the refusal."
+      allowed: [approve, reject]
+  - id: promote-apply
+    description: "Step 8D PROMOTE result: an approved proposal is routed through olko-agents-optimizer (agent definition) or olko-skill-optimizer (skill) and only what you approved and the optimizer accepts is applied, then the memory copy is deleted; a rejection keeps the memory line and records the refusal, and when the question reviewer recorded a registry decision that already decides this promotion, exactly that decision is applied as the one approval. A proposal with neither an approval nor a cited decision changes no agent definition or skill. Its result, with the 8D record, decides whether step 8E publishes to the marketplace."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit, bash]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Step 8D, PROMOTE result, for Task {{state.task.task.taskName}} in the worktree {{state.worktree.worktree.path}}. The exact promotion proposal: {{state.apply-memory.apply-memory.promotion}}. Your answer: {{state.ask-promote.answer}}
+      The question reviewer's verdict on this proposal: {{state.promote-gate.promote-gate.verdict}} {{state.promote-gate.promote-gate.detail}}. The one declaration recorded for it, when the reviewer found the registry already decides it: {{state.promote-register.promote-register}}
+      Never modify an agent definition or skill without the owner's explicit approval. On `approve`, route the proposal through the skill's existing promotion path - `olko-agents-optimizer` for an agent definition, `olko-skill-optimizer` for a skill - apply only what the owner approved and the optimizer accepts, and delete the memory copy. On `reject`, change no agent definition or skill, keep the memory line and record the refusal. When the reviewer rejected the proposal because the registry already decides this promotion, apply exactly that cited registry decision as the one approval - nothing beyond it - and delete the memory copy. When there is neither an approval nor a cited registry decision, change no agent definition or skill, keep the memory line, record that nothing was approved and end with `not-approved`. Record the proposal, its approval answer or cited decision and its result in the implementation journal of {{state.task.task.taskFile}} and in the `8D` record of the project's merge-gate record, then commit any promoted file in the same PR before the merge. Step 8E publishes an approved rule to the marketplace next; it never merges that marketplace PR.
+      End with one line, the verdict in lowercase: `promote | <applied|rejected|not-approved> | <what changed and where it is recorded, or why nothing changed>`
   - id: ask-editor
-    description: "Asks for your editor verification."
+    description: "Step 8c acceptance question, asked after the 8D memory gate is recorded: the worktree is open in a new VS Code window, and only your explicit confirmation that the syntax and structure inspection is complete closes the editor gate - the next step records it in the journal. It is never replaced by green CI, passing tests or build output, and no merge starts before it."
     kind: interrupt
     question:
       id: q-impl-editor
       text: "The worktree {{state.worktree.worktree.path}} is open in a new VS Code window. Check the changed files for syntax and structure problems. Verified, or stop?"
       allowed: [verified, stop]
+  - id: record-editor
+    description: "Step 8c record part: the implementation orchestrator records the exact code command, the worktree path and your confirmation in the journal, so only your explicit confirmation closes 8c and a gate that was not performed is never written as PASS."
+    kind: llm
+    role: orchestrator
+    agent: olko-implementation-orchestrator
+    tools: [read, edit]
+    dirs: ["{{state.task.task.featureDir}}"]
+    parse: text
+    prompt: |
+      Step 8c, OBLIGATORY EDITOR VERIFICATION GATE, record part, for Task {{state.task.task.taskName}}. Record in the implementation journal of {{state.task.task.taskFile}}: the command and its result ({{state.open.open.detail}}), the worktree path {{state.worktree.worktree.path}} and the user's explicit confirmation ({{state.ask-editor.answer}}) that the syntax/structure inspection is complete.
+      That confirmation is the only evidence that closes 8c: green CI, passing tests, compiler or build output are never 8c evidence, and a gate that was not performed is never written as PASS. Change no code.
   - id: stop-editor
     description: "Stops before merge: the editor could not be launched or the editor check failed."
     kind: script
     op: builtin.stop
     with: { reason: "Implementation stopped before merge: the editor verification did not pass ({{#state.ask-editor.answer}}you answered {{state.ask-editor.answer}}{{/state.ask-editor.answer}}{{^state.ask-editor.answer}}the launch failed: {{state.open.open.detail}}{{/state.ask-editor.answer}})." }
 edges:
-  - { from: open, to: ask-editor, when: 'open.open.verdict == "opened"', description: "the editor window is open" }
+  - { from: open, to: memory-audit, when: 'open.open.verdict == "opened"', description: "the editor window is open: the 8D memory audit starts now, so the gate is recorded before the 8c acceptance question" }
   - { from: open, to: stop-editor, description: "the code CLI is absent or the launch failed: a blocker, no merge" }
-  - { from: ask-editor, to: END, when: 'ask-editor.answer == "verified"', description: "you verified the files" }
-  - { from: ask-editor, to: stop-editor, description: "you chose stop" }
+  - { from: memory-audit, to: stop-memory, when: 'memory-audit.memory-audit.covered == false', description: "a changed memory block has neither a row nor an explicit keep decision: 8D is blocked before anything is written, nothing is asked" }
+  - { from: memory-audit, to: apply-memory, description: "every changed memory block is audited and recorded: the standing policy is applied without asking" }
+  - { from: apply-memory, to: stop-memory, when: 'apply-memory.apply-memory.covered == false', description: "a changed memory block ends without an applied row or an explicit keep decision: 8D stays blocked and nothing is written further" }
+  - { from: apply-memory, to: ask-promote, when: 'apply-memory.apply-memory.promotion != "" && apply-memory.apply-memory.gate == "off"', description: "applying the policy proposed a PROMOTE and the question gate is off: adding a rule to an agent definition or skill is the one 8D question and it goes straight to you" }
+  - { from: apply-memory, to: promote-gate, when: 'apply-memory.apply-memory.promotion != ""', description: "applying the policy proposed a PROMOTE and the question gate is on: the question reviewer checks the one confirmation against the registry before you see it" }
+  - { from: apply-memory, to: ask-editor, description: "no promotion qualifies: the memory gate is recorded and the 8c acceptance question follows" }
+  - { from: promote-gate, to: stop-promote, when: 'promote-gate.promote-gate.verdict == "blocked"', description: "the question reviewer is blocked (missing input or command): nothing is shown to you and nothing is promoted" }
+  - { from: promote-gate, to: promote-register, when: 'promote-gate.promote-gate.verdict == "none"', description: "the registry already decides this promotion: that cited decision is recorded as the one answer and applied, nothing is asked" }
+  - { from: promote-gate, to: ask-promote, description: "the proposal is approved: the one PROMOTE confirmation goes to you, exactly once and with its [Q<n>] id" }
+  - { from: ask-promote, to: promote-register, when: 'apply-memory.apply-memory.gate == "on"', description: "question gate on and you answered: the question is proposed with its [Q<n>] id, your answer is recorded and every deliverable it changes is listed before anything is promoted" }
+  - { from: ask-promote, to: promote-apply, description: "question gate off and you answered: there is no registry to propose to, so your approve or reject is applied and recorded" }
+  - { from: promote-register, to: promote-apply, description: "the answer (or the cited registry decision) is recorded: the promotion result is applied, the memory copy deleted on approve and the 8D record completed" }
+  - { from: promote-apply, to: ask-editor, description: "the promotion result and the 8D record exist: the 8c acceptance question follows" }
+  - { from: ask-editor, to: record-editor, when: 'ask-editor.answer == "verified"', description: "you confirmed the editor inspection (8c): the command, the worktree path and your confirmation are recorded in the journal, and step 8E follows in olko-impl-deliver" }
+  - { from: ask-editor, to: stop-editor, description: "you chose stop: the editor gate does not pass and there is no merge" }
+  - { from: record-editor, to: END }

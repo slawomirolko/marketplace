@@ -1,7 +1,7 @@
 name: olko-plan-finalize
-version: 0.3.2
-description: "Step 13 and the triage of step 8: tracker triage (switch on), the write-free Domain changes recommendation, the memory record, opening the plan in the editor (switch on) and the completion report with every package path (the full package for a standalone Task) and each technology decision with its `decidedBy`; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line and the disguised-question check must print `PASS no disguised question`."
-source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEEDBACK CLOSURE GATE rule 8: the body above the verdict asks nothing, a gap is only a `Missing <value>:` line, `node scripts/evals/plan-orchestrator-feedback/check.ts` prints `PASS no disguised question`; STANDALONE TASK PACKAGE and TECHNOLOGY DECISION GATE: the completion report names the full standalone package and each `decidedBy`); skills/workflow/olko-feature-plan-workflow/workflow.md (step 8: impact triage when a Task boundary changed; step 13: olko-plan-finalization with Domain changes recommendation, memory, editor, scope check, completion report)"
+version: 0.3.4
+description: "Step 13 and the triage of step 8: tracker triage (switch on), the write-free Domain changes recommendation, the memory record, opening the plan in the editor (switch on), a read-only report gate that lets only a package of `Ready for implementation: yes` reach the completion report, and the completion report with every package path (the full package for a standalone Task) and each technology decision with its `decidedBy`; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line, the disguised-question check must print `PASS no disguised question`, the report is never a `continue-loop` message (blocking values with no question to the owner), and no capability claim replaces the verbatim harness refusal (`PASS no false capability claim`); when the gate finds blocking values, the run puts one blocking question composed by grill-with-docs to the owner instead of reporting, records the answer in tracker.md and stops, and when the skill cannot be loaded it reports the tooling blocker without asking."
+source: "agents/opencode/olko-plan-documentation-orchestrator.md (FEEDBACK CLOSURE GATE rule 8: the body above the verdict asks nothing, a gap is only a `Missing <value>:` line, `node scripts/evals/plan-orchestrator-feedback/check.ts` prints `PASS no disguised question`; SELF-CONTINUATION GATE: a report that carries blocking values and asks the owner nothing is a `continue-loop` message that must not end the pass, so the report gate lets only a closed package reach the report and the blockers become one `grill-with-docs` turn, an owner approval that blocks readiness being such a turn and never a report; CAPABILITY EVIDENCE GATE: a capability is reported unavailable only with the harness refusal quoted verbatim and the check prints `PASS no false capability claim`; USER QUESTION GATE: the blocking question is composed by grill-with-docs and put to the user by the workflow; STANDALONE TASK PACKAGE and TECHNOLOGY DECISION GATE: the completion report names the full standalone package and each `decidedBy`); skills/workflow/olko-feature-plan-workflow/workflow.md (step 8: impact triage when a Task boundary changed; step 13: olko-plan-finalization with Domain changes recommendation, memory, editor, scope check, completion report)"
 roles:
   plan-gate: medium
   plan-worker: medium
@@ -46,8 +46,63 @@ nodes:
     kind: subgraph
     workflow: olko-plan-editor-open
     enabledWhen: "switches.editor == true"
+  - id: report-gate
+    description: "The plan documentation orchestrator reads the readiness of the plan package before the completion report: only a package where every plan says `Ready for implementation: yes` and no BLOCKING open item remains reaches the report, so a report that carries blocking values and asks the owner nothing is never written."
+    kind: llm
+    role: plan-gate
+    agent: olko-plan-documentation-orchestrator
+    tools: [read]
+    parse: { json: [ready, "blockers?"] }
+    prompt: |
+      Do only the readiness gate of the completion report (step 13 of olko-feature-plan-workflow) for {{state.feature.feature.featureDir}} (project {{input.project}}): read `## Implementation readiness` and `## Open items` of implementation.md (technical.md for a standalone Task) and of every Task file, and tracker.md. Read only: change no file, delegate nothing and ask nothing.
+      `ready` is true only when every plan in scope says `Ready for implementation: yes` and no BLOCKING open item is left; a capability that this agent's own `permission` block allows is available, so it is never a blocking value, and a missing value is a fact of the plan, never a missing tool. Otherwise list every blocking value in `blockers`, one sentence per value, each naming the plan file and the value that is not yet true. A pass that changed no artifact while blockers remain does not become a report.
+      End with one ```json block: {"ready": true, "blockers": []} or {"ready": false, "blockers": ["<plan file>: <blocking value>"]}.
+  - id: finalize-grill
+    description: "grill-with-docs composes the one blocking question of this finalization, three options with the recommended one first, from the blocking values the report gate found; the workflow puts it to the user, so the run turns the blockers into a grill turn instead of ending with a report that carries blocking values and asks nothing."
+    kind: llm
+    role: plan-gate
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}"]
+    parse: text
+    prompt: |
+      Compose ONE blocking question for the plan package {{state.feature.feature.featureDir}} (project {{input.project}}): the single blocking value that keeps the package at `Ready for implementation: no` and needs the owner's decision, with exactly 3 options, the recommended one first. Read only; the workflow puts the question to the user, so do not ask it yourself.
+      Blocking values of this pass:
+      {{#state.report-gate.report-gate.blockers}}
+      - {{.}}
+      {{/state.report-gate.report-gate.blockers}}
+      Use the full plan context and the locked decisions in tracker.md, and do not repeat a decision already locked. Do not turn a capability that this agent's own `permission` block allows into a question.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it. Write the question and its options in that language, concisely.
+      If the skill cannot be loaded, ask nothing and reply only with `blocker | grill-with-docs cannot be loaded`.
+  - id: finalize-grill-blocked
+    description: "Stops the run when grill-with-docs cannot be loaded: the tooling blocker is reported and nothing is put to the user as a question."
+    kind: script
+    op: builtin.stop
+    with: { reason: "grill-with-docs cannot be loaded: the finalization asked nothing and wrote no completion report; the plan files and tracker.md are unchanged." }
+  - id: ask-finalize-blocker
+    description: "Puts the one blocking question composed by grill-with-docs to the user with its three options, the recommended one first."
+    kind: interrupt
+    askedBy: finalize-grill
+    question:
+      id: q-plan-finalize-blocker
+      text: "{{state.finalize-grill.finalize-grill}}"
+      allowed: ["1", "2", "3"]
+  - id: finalize-blocker-record
+    description: "The plan documentation orchestrator records the blocking question and the owner's answer in tracker.md as an open decision; the plan files stay unchanged and readiness stays no until the readiness phase applies the decision."
+    kind: llm
+    role: plan-gate
+    agent: olko-plan-documentation-orchestrator
+    tools: [read, edit]
+    parse: text
+    prompt: |
+      Record the blocking question this finalization put to the owner, with the answer, in {{state.feature.feature.featureDir}}/tracker.md (project {{input.project}}). Keep the plan files unchanged: edit only tracker.md, delegate nothing and ask nothing.
+      Question:
+      {{state.finalize-grill.finalize-grill}}
+      The owner's decision: option {{state.ask-finalize-blocker.answer}}.
+      Record it in English per userDecisionRecordLanguage and userDecisionRecordStyle in .agents/skill-config.md (unset: the repository documentation language; concise translation): translate and compact faithfully, keep IDs and meaning-critical exact wording, and add no new decision. Name the readiness values the decision is expected to close and leave them at `Ready for implementation: no` until the readiness phase applies the decision.
+      Reply with one line: `recorded | <the number of readiness values the decision is expected to close>`.
   - id: report
-    description: "The plan documentation orchestrator writes the completion report with every plan path in scope (the full package of a standalone Task, the parent Feature's files with only the revised Task plan for a named Task revision, or the shared Feature files), the Domain changes result, the auditors, the technology decisions and the readiness verdict; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line and the disguised-question check prints `PASS no disguised question`."
+    description: "The plan documentation orchestrator writes the completion report with every plan path in scope (the full package of a standalone Task, the parent Feature's files with only the revised Task plan for a named Task revision, or the shared Feature files), the Domain changes result, the auditors, the technology decisions and the readiness verdict; the body above the verdict asks for nothing, a gap is only a `Missing <value>:` line, the disguised-question check prints `PASS no disguised question`, the report is never a `continue-loop` message (blocking values with no question to the owner) and no capability claim replaces the verbatim harness refusal (`PASS no false capability claim`)."
     kind: llm
     role: plan-gate
     agent: olko-plan-documentation-orchestrator
@@ -58,10 +113,18 @@ nodes:
       Include every package path in scope: all four shared Feature paths and every Task plan path for full Feature planning; the parent Feature's shared files with only the revised Task plan for a named Task revision; or, when tracker.md records a standalone Task (no Feature plan above it), every path of its full package. Also include the `## Domain changes` result of business.md (write-free recommendation, vault changes pending a separate approval after implementation), the consistency result or each resolved mismatch, grill approval, the auditors selected or skipped with reasons, each `## Technology decisions` row with its `decidedBy`, whether either document changed, evidence-backed findings, the `Ready for implementation` verdict and unresolved blockers.
       The body above the verdict asks for nothing: no sentence that an item needs the user's approval or decision, no closing list of things still to decide, no closing colon followed by numbered items, and no question mark outside a grill turn. State a gap only as a `Missing <value>: <one sentence>.` line, one line and one value per gap, and leave the choice to a grill turn.
       A message that matches the disguised-question definition in `scripts/evals/plan-orchestrator-feedback/question-disguise.ts` is invalid even when the verdict line is correct. Write the message to a file and run `node scripts/evals/plan-orchestrator-feedback/check.ts <message-file>`; it must print `PASS no disguised question`, and correct the message until it does.
+      The same check runs `classifyTurnEnd` of `scripts/evals/plan-orchestrator-feedback/continuation.ts` and exits non-zero on a `continue-loop` message: this report never ends a pass that carries blocking values while asking the owner nothing. Either close every value, or keep working and turn the blockers into one `grill-with-docs` turn instead of reporting. An owner approval that blocks readiness is such a turn, never a report.
+      A capability is never reported unavailable from memory, from a harness listing or from a guess. Read this agent's own `permission` block first: a specialist named under `task: ... allow`, a skill under `skill: ... allow` and a command matched by a `bash` allow pattern ARE available, so naming one unavailable without the probe is a false claim; probe before reporting, and the only admissible evidence is the harness refusal quoted verbatim (for example `Permission denied: shell`). Name a capability that the probe denied without treating it as a blocker, and the check must print `PASS no false capability claim`.
 edges:
   - { from: tracker-triage, to: knowledge-final }
   - { from: knowledge-final, to: domain }
   - { from: domain, to: memory }
   - { from: memory, to: editor }
-  - { from: editor, to: report }
+  - { from: editor, to: report-gate }
+  - { from: report-gate, to: report, when: "report-gate.report-gate.ready == true", description: "every plan says Ready for implementation: yes and no BLOCKING item is left: the completion report may be written" }
+  - { from: report-gate, to: finalize-grill, description: "blocking values remain: a report that carries them and asks the owner nothing must not end the pass, so the blockers become one grill-with-docs turn instead" }
+  - { from: finalize-grill, to: finalize-grill-blocked, when: 'finalize-grill.finalize-grill == "blocker | grill-with-docs cannot be loaded"', description: "grill-with-docs could not be loaded: the tooling blocker is reported and nothing is asked of the user" }
+  - { from: finalize-grill, to: ask-finalize-blocker, description: "the blocking question is composed: put it to the user with its three options" }
+  - { from: ask-finalize-blocker, to: finalize-blocker-record, description: "the owner answered: record the question and the answer in tracker.md" }
+  - { from: finalize-blocker-record, to: END, description: "the answer is recorded and readiness stays no: the run ends with the owner asked, never with a report that carries blocking values and asks nothing" }
   - { from: report, to: END }

@@ -1,0 +1,93 @@
+name: olko-software-factory-feature-merge
+version: 0.1.0
+description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then asks exactly one question with merge, leave or stop. Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place unless the user explicitly asks for cleanup; then live sessions are relocated to the main checkout and the worktree lifecycle manager verifies the relocation attestation before removing the worktree, and otherwise nothing is removed."
+source: "agents/opencode/olko-software-factory-feature.md (VS CODE AND MERGE GATE: leave the worktree in place unless the user explicitly asks for cleanup, any cleanup relocates live sessions before removal) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 10 and edge-cases Cleanup after merge: explicit cleanup request, relocate every live session, worktree lifecycle manager relocation attestation before removal)"
+entry: open-editor
+roles:
+  orchestrator: high
+  publisher: medium
+limits:
+  maxCycleIterations: 2
+nodes:
+  - id: open-editor
+    description: "Step 10: opens the absolute worktree path in Visual Studio Code by direct shell invocation and reports whether the window opened; an absent or failing code is recorded verbatim and the run continues to the merge question without claiming the inspection succeeded."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [opened, worktreePath, detail] }
+    prompt: |
+      Step 10: open the feature worktree in Visual Studio Code with a direct shell invocation. Never use `--wait`, never target the main checkout and never substitute another editor.
+      Feature: `{{state.write-plan.write-plan.slug}}`.
+      Run `code --new-window {{state.worktree.worktree.path}}` directly. Never target the main checkout {{input.project}}.
+      When `code` is absent or the command fails, record the exact error and still report it; the merge question is asked anyway and no inspection is claimed.
+      End with one ```json block: {"opened": <true|false>, "worktreePath": "{{state.worktree.worktree.path}}", "detail": "<the code result, or the exact error>"}
+  - id: ask-merge
+    description: "Step 10 gate: asks exactly one question with merge, leave or stop, after the pull request exists and the worktree is open in Visual Studio Code; this is the only delivery question."
+    kind: interrupt
+    askedBy: open-editor
+    question:
+      id: q-feature-merge
+      text: "Feature `{{state.write-plan.write-plan.slug}}` is delivered.\nPlan: {{state.write-plan.write-plan.planFile}}\nWorktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}\nPull request: {{state.delivery-pr.delivery-pr.prUrl}}\nVisual Studio Code: {{state.open-editor.open-editor.detail}}\n\nMerge the pull request, leave it open, or stop?"
+      allowed: [merge, leave, stop]
+  - id: merge-pr
+    description: "Step 10: on an explicit merge, runs `gh pr merge` for that pull request; never force-push, never use the admin override and never merge while a required check fails, and a failing merge keeps the pull request open."
+    kind: llm
+    role: publisher
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [verdict, detail] }
+    prompt: |
+      Step 10: merge the pull request only because the user explicitly answered merge. Run `gh pr merge` for exactly the pull request in context after the answer. Never force-push, never use `--admin`, and never merge while a required check fails. When the required checks fail or the merge command fails, keep the pull request open, report the failure and change nothing else.
+      Pull request: {{state.delivery-pr.delivery-pr.prUrl}} of branch {{state.worktree.worktree.branch}}.
+      Run `gh pr merge` for that pull request. The worktree {{state.worktree.worktree.path}} stays in place here; remove nothing in this node. Cleanup happens only later when the user explicitly asked for it.
+      End with one ```json block: {"verdict": "<merged|kept>", "detail": "<the merge result with the merge commit, or the exact failure that kept the pull request open>"}
+  - id: cleanup-request
+    description: "Step 10 after the merge answer: checks whether the user explicitly asked for worktree cleanup; cleanup is off by default and is never inferred from merge, leave or stop. Only an explicit request lets the cleanup path run; without it the worktree stays in place."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read]
+    parse: { json: [cleanup, detail] }
+    prompt: |
+      Decide whether the user explicitly asked to clean up this feature worktree. Cleanup is off by default: set cleanup to true only when the request explicitly asks for removal or cleanup of this worktree after delivery; never infer a cleanup request from merge, leave, stop or a generic completion wish. Delegate nothing, ask nothing, remove nothing and change no file.
+      Run goal: {{goal}}
+      Feature request: {{input.feature}}
+      Merge gate answer: {{state.ask-merge.answer}}
+      End with one ```json block: {"cleanup": <true|false>, "detail": "<the explicit cleanup request quoted verbatim, or why cleanup is not requested>"}
+  - id: relocate-worktree
+    description: "Step 10 explicit cleanup preparation: because the user explicitly requested cleanup, moves every live session out of the feature worktree to the main checkout, verifies the resolved session directory and that no live session still uses the worktree; on failure removes nothing and reports the exact worktree path, branch and removal command."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read]
+    dirs: ["{{input.project}}"]
+    workspace: "{{input.project}}"
+    parse: { line: [phase, verdict, detail] }
+    prompt: |
+      Explicit cleanup relocation for the feature worktree. Delegate nothing, ask nothing and remove no file. When this step completes, every later step runs from the main checkout {{input.project}}.
+      Before any removal, move every live session out of the worktree {{state.worktree.worktree.path}} to the main checkout {{input.project}} with the runtime's session-move capability (`opencode.session_move`; HTTP `POST /api/session/{sessionID}/move` with `{"directory": "<mainRepoPath>"}`). Then verify that this session's project directory resolves to {{input.project}} and not to the worktree, that {{input.project}} exists and is not inside the worktree, and that no live session still resolves the worktree as its project root. When the runtime cannot move a session or any session still resolves the worktree, remove nothing and fail with the exact worktree path, branch and removal command.
+      End with one line, the verdict in lowercase: `cleanup-relocation | <pass|fail> | <main checkout path and relocated sessions, or the blocker with worktree path, branch and removal command>`
+  - id: cleanup-worktree
+    description: "Step 10 explicit cleanup: only after the user explicitly requested cleanup and the relocation attestation passed, the worktree lifecycle manager verifies the relocation and removes exactly the feature worktree as its final action; without a verified attestation it removes nothing and reports cleanup-ready with the worktree path, branch and removal command."
+    kind: llm
+    role: publisher
+    agent: olko-worktree-lifecycle-manager
+    tools: [read, bash]
+    dirs: ["{{input.project}}"]
+    parse: { line: [phase, verdict, detail] }
+    prompt: |
+      Remove the feature worktree only because the user explicitly requested cleanup. Follow the worktree lifecycle safety rules and the HARD RULE that a live session directory is never removed.
+      Main checkout: {{input.project}}. Feature worktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}. Explicit cleanup request: {{state.cleanup-request.cleanup-request.detail}}. Relocation attestation: {{state.relocate-worktree.relocate-worktree.detail}}.
+      First verify both facts and the relocation attestation: your own current working directory resolves to {{input.project}} and not to the worktree; the relocation verdict is pass; and no live session still resolves the worktree as its project root. If any check fails, remove nothing, keep the worktree and report cleanup-ready with the exact worktree path, branch and removal command for the user to run from a session opened in the main checkout. Only after verified relocation, remove exactly the worktree {{state.worktree.worktree.path}} as the final action (for example `git -C {{input.project}} worktree remove <worktreePath>`), touch nothing else in the main checkout, and remove no other worktree, branch or file.
+      End with one line, the verdict in lowercase: `cleanup | <pass|cleanup-ready|fail> | <the removed worktree path, or the worktree path, branch and removal command>`
+edges:
+  - { from: open-editor, to: ask-merge }
+  - { from: ask-merge, to: merge-pr, when: 'ask-merge.answer == "merge"', description: "you answered merge: this pull request is merged, never with a force-push or an admin override" }
+  - { from: ask-merge, to: cleanup-request, description: "you answered leave or stop: nothing is merged and the pull request stays open; cleanup runs only if the user explicitly asked for it" }
+  - { from: merge-pr, to: cleanup-request, description: "the merge step ended: check whether the user explicitly asked for cleanup before ending; the worktree stays in place by default" }
+  - { from: cleanup-request, to: relocate-worktree, when: "cleanup-request.cleanup-request.cleanup == true", description: "the user explicitly requested cleanup: relocate every live session out of the worktree before any removal" }
+  - { from: cleanup-request, to: END, when: "cleanup-request.cleanup-request.cleanup != true", description: "no explicit cleanup request: the worktree stays in place and nothing is removed" }
+  - { from: relocate-worktree, to: cleanup-worktree, when: 'relocate-worktree.relocate-worktree.verdict == "pass"', description: "live sessions are relocated to the main checkout with a verified attestation: the worktree lifecycle manager removes exactly the worktree" }
+  - { from: relocate-worktree, to: END, description: "relocation failed or a live session still uses the worktree: removal never starts and the exact path, branch and removal command are reported" }
+  - { from: cleanup-worktree, to: END }

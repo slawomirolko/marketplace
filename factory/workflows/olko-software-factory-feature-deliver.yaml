@@ -1,0 +1,59 @@
+name: olko-software-factory-feature-deliver
+version: 0.1.0
+description: "Step 9 under AUTOMATIC DELIVERY: nothing is asked about the commit, the push or the pull request. The committed artifacts are rebuilt when factory/src or factory/app changed, only explicit feature files and the regenerated dist folders are staged (never the ignored plan, unrelated dirty changes or ignored files), one conventional commit is made, the feature branch is pushed, and the pull request is created or updated with the goal, the acceptance summary, the verification commands and outcomes and the review result; CI/CD workflow files are never added or changed without explicit user permission, and an unavailable or unauthenticated gh stops delivery with its exact error and no faked pull request."
+source: "agents/opencode/olko-software-factory-feature.md (AUTOMATIC DELIVERY) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 9: automatic commit and pull request)"
+entry: delivery-build
+roles:
+  orchestrator: high
+  publisher: medium
+limits:
+  maxCycleIterations: 2
+nodes:
+  - id: delivery-build
+    description: "Step 9: rebuilds the committed artifacts with `cd factory && pnpm build` when factory/src or factory/app changed, so the pull request carries current dist folders; nothing is staged here."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [needed, artifacts, detail] }
+    prompt: |
+      Step 9, delivery of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}. Ask nothing.
+      Rebuild the committed artifacts with `cd factory && pnpm build` when `factory/src/**` or `factory/app/**` changed in this feature; list the regenerated files under factory/dist or factory/app/dist. Change no source file and stage nothing.
+      End with one ```json block: {"needed": <true|false>, "artifacts": ["<regenerated file or folder>"], "detail": "<the build command and its outcome, or why no rebuild was needed>"}
+  - id: delivery-commit
+    description: "Step 9: stages only explicit feature files and the regenerated dist folders into one conventional commit and pushes the feature branch; the ignored plan, unrelated dirty changes and ignored files are never staged."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [commit, branch, files, detail] }
+    prompt: |
+      Step 9, delivery of the feature `{{state.write-plan.write-plan.slug}}` on branch {{state.worktree.worktree.branch}} in the worktree {{state.worktree.worktree.path}}. Ask nothing.
+      Rebuilt artifacts: {{#state.delivery-build.delivery-build.artifacts}}{{.}} {{/state.delivery-build.delivery-build.artifacts}} ({{state.delivery-build.delivery-build.detail}})
+      Stage only the explicit feature files and those regenerated artifacts with explicit paths: never the plan under plans/features/**, never unrelated dirty changes, never ignored files, and never a CI/CD workflow file without explicit user permission.
+      Create exactly one conventional commit `feat(<scope>): <imperative summary>`, with a short body only when the reason is not obvious, then push the feature branch.
+      End with one ```json block: {"commit": "<commit SHA>", "branch": "<branch>", "files": ["<staged path>"], "detail": "<the push result, or the exact error>"}
+  - id: delivery-pr
+    description: "Step 9: creates or updates the pull request with gh pr create, including the goal, the acceptance summary, the verification commands and outcomes and the review result; missing or unauthenticated gh is reported and never faked."
+    kind: llm
+    role: publisher
+    agent: olko-software-factory-feature
+    tools: [read, bash]
+    parse: { json: [verdict, prUrl, prNumber, detail] }
+    prompt: |
+      Step 9, pull request of branch {{state.worktree.worktree.branch}} in the worktree {{state.worktree.worktree.path}}. Ask nothing.
+      Verification commands and outcomes: {{state.verify-matrix.verify-matrix.text}}
+      Review result: {{state.review-check.review-check.text}}
+      Create the pull request against the default branch with `gh pr create`, or update and report the existing pull request of this branch. The body carries the goal of the feature, the acceptance summary, the verification commands with their outcomes and the review result. Never add or modify a CI/CD workflow file without explicit user permission.
+      When `gh` is unavailable or unauthenticated, report the exact error and the branch and commit state, and fake no pull request.
+      End with one ```json block: {"verdict": "<ok|unavailable>", "prUrl": "<pull request URL, or empty>", "prNumber": <number, or 0>, "detail": "<the gh result, or the exact error>"}
+  - id: delivery-stop
+    description: "Stops delivery: gh is unavailable or unauthenticated, so no pull request exists and none is invented."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature delivery stopped: {{state.delivery-pr.delivery-pr.detail}}. The branch {{state.delivery-commit.delivery-commit.branch}} holds commit {{state.delivery-commit.delivery-commit.commit}} and no pull request was created or updated." }
+edges:
+  - { from: delivery-build, to: delivery-commit }
+  - { from: delivery-commit, to: delivery-pr }
+  - { from: delivery-pr, to: delivery-stop, when: 'delivery-pr.delivery-pr.verdict == "unavailable"', description: "gh is unavailable or unauthenticated: delivery stops with the exact error" }
+  - { from: delivery-pr, to: END, description: "the pull request exists: the Visual Studio Code and merge gate follows" }

@@ -1,5 +1,5 @@
 name: olko-review-plan-findings
-version: 0.2.0
+version: 0.2.1
 description: "Runs the requirements lens in plan mode on the plan file and lets the verifier confirm each finding against the plan text."
 source: "agents/opencode/olko-review-orchestrator.md (PLAN ROUTE, steps 1 to 3: lens and verification)"
 roles:
@@ -11,7 +11,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: plan-lens
-    description: "Runs the requirements lens in plan mode on the plan file."
+    description: "Runs the requirements lens in plan mode on the plan file, with the acceptance criteria and the target paths the plan names."
     kind: llm
     role: lens
     agents:
@@ -20,6 +20,7 @@ nodes:
     prompt: |
       Mode: plan
       Acceptance criteria: {{input.criteria}}{{^input.criteria}}none{{/input.criteria}}
+      Target paths the plan names (the caller's list, a comma-separated value): {{input.paths}}{{^input.paths}}none named{{/input.paths}}
 
       Plan file: {{input.plan}}. Read it: it is the plan text.
   - id: plan-verify

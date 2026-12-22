@@ -1,0 +1,82 @@
+name: olko-software-factory-feature
+version: 0.1.0
+description: "Plans and implements one new Software Factory feature end to end: scope gate and worktree first, four parallel read-only investigation workers, a plan written by the feature agent and reviewed until you approve it, failing tests before implementation, chunked implementation with one writer per path, deterministic verification and code review with at most three repair rounds each (asking you when a fix would change the approved scope), an automatic commit and pull request, the Visual Studio Code inspection with the single merge, leave or stop question, cleanup only when the user explicitly requests it after relocating live sessions, and a final report in Polish. The plan lives only under plans/features/<slug> of the worktree and is never committed; the feature agent writes only that plan and delegates every code, test, configuration and skill change."
+source: "agents/opencode/olko-software-factory-feature.md (SCOPE GATE, WORKTREE FIRST, PLAN-FIRST GATE, DELEGATION, TESTS FIRST, IMPLEMENTATION, VERIFICATION, REVIEW, AUTOMATIC DELIVERY, VS CODE AND MERGE GATE, FINAL REPORT) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 0-11; each phase is a group file)"
+entry: intake
+roles:
+  orchestrator: high
+  investigator: medium
+  author: medium
+  implementer: medium
+  publisher: medium
+limits:
+  maxCycleIterations: 3
+inputs: "project, the main Software Factory checkout the feature is planned in; feature, the feature request in the user's words; optional slug, the kebab-case name of the plans/features folder (chosen from the request when omitted)."
+nodes:
+  - id: intake
+    description: "Steps 0-1: the scope gate stops anything that is not a new Software Factory feature, then the worktree lifecycle manager creates or resumes the feature branch worktree and the run moves there."
+    kind: group
+    workflow: olko-software-factory-feature-intake
+  - id: plan
+    description: "Steps 2-4: four read-only workers investigate in parallel, the feature agent writes the plan under plans/features/<slug>, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed, then the user answers approve, revise or stop."
+    kind: group
+    workflow: olko-software-factory-feature-plan
+  - id: tests
+    description: "Step 5: the feature agent splits the acceptance criteria into disjoint test chunks and each chunk author writes one failing test per criterion, failing for the missing behavior and never for a compile error, bad import or broken fixture."
+    kind: group
+    workflow: olko-software-factory-feature-tests
+  - id: tests-gate
+    description: "Step 5 exit: reads the tests-first result of this run; a criterion that cannot be tested without guessing returns to the plan approval gate as an open decision, every other outcome goes on to implementation."
+    kind: script
+    op: builtin.pass
+  - id: implement
+    description: "Step 6: exclusive implementation chunks with one writer per path, the react implementer for the viewer and the TypeScript implementer for the backend, workflows and scripts; a blocked chunk goes to the user as a question and a test dispute goes back to the test author."
+    kind: group
+    workflow: olko-software-factory-feature-implement
+  - id: verify
+    description: "Step 7: one question first asks whether the paid real-model tests run, then the verification matrix runs in the worktree against the final diff, always the factory typecheck and tests; failures go to the owning implementer and verification repeats, and the run stops after three failed repair rounds."
+    kind: group
+    workflow: olko-software-factory-feature-verify
+  - id: review
+    description: "Step 8: olko-review on the local diff with the changed paths, the acceptance criteria and the verification results; blocking findings go to the owning implementer, affected verification and review run again, a failed re-verification returns to its owner, and the run stops after three repair rounds."
+    kind: group
+    workflow: olko-software-factory-feature-review
+  - id: deliver
+    description: "Step 9: without asking, regenerated artifacts are rebuilt, only explicit feature files are staged into one conventional commit, the branch is pushed and the pull request is created or updated with the goal, acceptance summary, verification outcomes and review result."
+    kind: group
+    workflow: olko-software-factory-feature-deliver
+  - id: merge
+    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
+    kind: group
+    workflow: olko-software-factory-feature-merge
+  - id: report
+    description: "Step 11: the final report in Polish with the plan path, worktree and branch, changed files, verification commands and outcomes, review result, pull request URL, merge status and every open gap; it is written after every merge-gate answer, also stop, and it never calls the feature complete while a gate or verification is missing."
+    kind: llm
+    role: orchestrator
+    agent: olko-software-factory-feature
+    tools: [read]
+    parse: text
+    prompt: |
+      Step 11, the FINAL REPORT of this feature. Delegate nothing, ask nothing and change no file: read the state of this run and write the report.
+      Plan: {{state.write-plan.write-plan.planFile}}
+      Worktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}
+      Files staged and committed: {{state.delivery-commit.delivery-commit.files}}
+      Verification: {{state.verify-matrix.verify-matrix.text}}
+      Review: {{state.review-check.review-check.text}} | scope-change answer: {{state.ask-scope.answer}}
+      Pull request: {{state.delivery-pr.delivery-pr.prUrl}} | merge gate answer: {{state.ask-merge.answer}} | merge: {{state.merge-pr.merge-pr.verdict}}
+      Cleanup: {{state.cleanup-request.cleanup-request.detail}} | {{state.cleanup-worktree.cleanup-worktree.detail}}
+      When the merge gate answer was `leave` or `stop`, no merge ran: report the pull request as open, name the merge gate as where the run stopped and still write the whole report, because the final report is unconditional. Report whether the worktree was left in place or removed after an explicit cleanup request, and any cleanup-ready path and removal command.
+      Report in Polish, keeping ids, paths, commands and hashes verbatim: the plan path, the branch and worktree path, the changed files, every verification command with its outcome, the review result and every recorded finding, the pull request URL, the merge status, and any open gap or blocked item.
+      Never report the feature as complete when a required gate or verification is missing: name what is missing and where the run stopped.
+edges:
+  - { from: intake, to: plan }
+  - { from: plan, to: tests }
+  - { from: tests, to: tests-gate }
+  - { from: tests-gate, to: plan, when: "test-split.test-split.untestable > 0", description: "an acceptance criterion cannot be tested without guessing: the plan takes it back as an open decision and the approval gate runs again" }
+  - { from: tests-gate, to: implement, description: "every acceptance criterion has a failing test that fails for the missing behavior" }
+  - { from: implement, to: verify }
+  - { from: verify, to: review, description: "the verification matrix passed on the final diff" }
+  - { from: review, to: deliver, description: "no blocking review finding remains" }
+  - { from: deliver, to: merge }
+  - { from: merge, to: report, description: "every answer of the merge question, merge, leave or stop, goes on to the final report: the pull request is merged or stays open and the report says which and where the run stopped" }
+  - { from: report, to: END }

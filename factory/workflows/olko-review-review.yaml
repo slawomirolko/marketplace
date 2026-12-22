@@ -1,6 +1,6 @@
 name: olko-review-review
-version: 0.4.1
-description: "REVIEW route: a read-only review of someone else's PR or a fresh review of your own, from scope to posted comments. On the LOCAL route (a working tree against input.base) the ranked findings go back to the caller and nothing is posted."
+version: 0.4.2
+description: "REVIEW route: a read-only review of someone else's PR or a fresh review of your own, from scope to posted comments; every changed, new, moved and renamed file is reviewed IN FULL with its full contents passed to the lenses. On the LOCAL route (a working tree against input.base) the ranked findings go back to the caller and nothing is posted; the caller's changed paths and verification results reach the scope and the ranking."
 source: "agents/opencode/olko-review-orchestrator.md (REVIEW ROUTE)"
 roles:
   orchestrator: medium
@@ -9,7 +9,7 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: review-scope
-    description: "Reads the PR (title, body, diff) and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria."
+    description: "Reads the PR (title, body, diff), resolves every changed, new, moved and renamed file as scope IN FULL, and picks the lenses: bugs, one stack lens per changed stack, requirements when the PR states criteria."
     kind: group
     workflow: olko-review-scope
   - id: memory
@@ -34,7 +34,7 @@ nodes:
       text: "The review memory block {{state.memory.memory.file}} does not exist. Fix: install the agent memory with `node scripts/install-opencode-agents.mjs --project <project> --agent olko-review-orchestrator`. Continue this review without memory, or stop?"
       allowed: [continue, stop]
   - id: review-findings
-    description: "Runs the lenses in parallel on the diff, merges their findings and lets the verifier confirm or reject each one."
+    description: "Runs the lenses in parallel on the diff hunks and the full contents of every changed, new, moved and renamed file, merges their findings and lets the verifier confirm or reject each one."
     kind: group
     workflow: olko-review-findings
   - id: review-rules
@@ -46,7 +46,7 @@ nodes:
     kind: script
     op: builtin.pass
   - id: local-rank
-    description: "LOCAL route only: the review orchestrator ranks the kept findings by severity tier and returns the report to the caller."
+    description: "LOCAL route only: the review orchestrator ranks the kept findings by severity tier, judging the criteria against the verification results the caller already ran, and returns the report to the caller."
     kind: llm
     role: orchestrator
     agent: olko-review-orchestrator
@@ -66,6 +66,7 @@ nodes:
       Lenses run: {{#state.scope.scope.lenses}}{{agentName}} {{/state.scope.scope.lenses}}
       Lenses missing: {{#state.merge.merge.missing}}{{.}} {{/state.merge.merge.missing}}
       Acceptance criteria: {{state.scope.scope.criteria}}
+      Verification results the caller already ran on this diff: {{input.verification}}{{^input.verification}}none given{{/input.verification}}
       File types reviewed only by the bugs lens: {{#state.scope.scope.unreviewed}}{{.}} {{/state.scope.scope.unreviewed}}
       Not reviewed (excluded): {{#state.scope.scope.excluded}}{{.}} {{/state.scope.scope.excluded}}
       Dropped by the verifier:
