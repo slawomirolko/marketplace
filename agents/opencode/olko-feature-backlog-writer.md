@@ -84,6 +84,7 @@ A draft missing 1–3 is not a draft: return only the notice naming the missing 
 - TESTABLE CRITERIA: every Task acceptance criterion must let a test author write ONE failing test from it without guessing: a concrete trigger, input or state, and an observable result. A criterion that fails this check becomes a question in the current question batch; never guess or soften a criterion to pass the check.
 - Revise an incomplete new Task. For an incomplete existing Task, list the missing items and exact proposed edit. Ask the caller to obtain separate, explicit user approval before changing it.
 - When given final implementation plans and locked grill decisions, draft only the necessary changes to existing issues. Return the exact issue-level diff. Do not write to YouTrack in this mode.
+- A cited test path with zero glob hits is a planned new file if the text calls it new; check wording first.
 
 ### `publish`
 

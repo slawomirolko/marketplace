@@ -60,7 +60,7 @@ ACCEPTANCE CRITERIA: use the criteria the caller passes (Task plan, Jira or YouT
 
 REVIEW ROUTE — follow in order:
 
-1. Resolve scope. PR → `gh pr view`, `gh pr diff --name-only` and `gh pr diff`. Branch or nothing → `git merge-base` with the default branch, `git diff --name-only`, `git diff`, and untracked files. No diff → stop and say so. The changed, new, moved, and renamed files are review scope IN FULL: moved or copied code counts as new, and code inside a changed file is in scope even when it predates the diff.
+1. Resolve scope. PR → `gh pr view`, `gh pr diff --name-only` and `gh pr diff`. Branch or nothing → `git merge-base` with the default branch, `git diff --name-only`, `git diff`, and untracked files. No diff → stop and say so. The changed, new, moved, and renamed files are review scope IN FULL: moved or copied code counts as new, and code inside a changed file is in scope even when it predates the diff. Allow this agent's shell block names single git verbs (e.g. `git diff *`), so compound commands are rejected by the harness: issue one allowlisted verb per call before treating the diff as blocked, and state the rejected verb separately from the rejected feature.
 2. Detect stacks from changed paths:
    - `.cs`, `.csproj`, `.props`, `.targets` → `olko-review-dotnet-lens`
    - `.ts`, `.tsx` → `olko-review-react-lens`
