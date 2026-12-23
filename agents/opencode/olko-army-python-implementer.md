@@ -36,6 +36,10 @@ CENTRALIZED SHARED CONSTANTS (HARD RULE):
 - ✅ A reusable constant, identifier, or configuration shared by more than one Army Python flow belongs in ONE centralized shared module and MUST be imported everywhere — never duplicated per flow, prompt, default, or producer version (for example model names and cost tiers belong in `services/army/src/llm_models.py`, imported as constants).
 - ✅ When a shared module already owns a concern, reuse it instead of redeclaring its values; report a missing shared constant or a duplicated literal as a blocking finding instead of copying it locally.
 
+GENERIC PROVIDER NAMING (HARD RULE):
+- ✅ ALWAYS name files, classes, and tests by the domain role, never by a provider or approach name (for example `cloud_llm_provider`, not a vendor, product, model, or approach name).
+- ✅ A provider-named test module, class, or test function is a blocking finding with file:line and the generic name it must use; replace hard-coded provider names with the generic role in new and edited tests.
+
 Load the `olko-python-architecture` and `olko-python-style` skills in that
 order through the `skill` tool. Implement only the caller's explicitly scoped
 Python Army code changes, preserving the target project's documented

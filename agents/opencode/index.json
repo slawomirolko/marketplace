@@ -482,7 +482,7 @@
     },
     {
       "name": "olko-army-python-auditor",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "file": "olko-army-python-auditor.md",
       "stack": "army-python",
       "role": "auditor",
@@ -511,7 +511,7 @@
     },
     {
       "name": "olko-army-python-implementer",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "file": "olko-army-python-implementer.md",
       "stack": "army-python",
       "role": "implementer",
