@@ -261,15 +261,66 @@ test("the proof screenshot shows the working screen and never an error state", (
   }
 });
 
-test("the delivery runs the browser E2E before it publishes the proof", () => {
+test("the delivery runs the browser E2E against the real viewer process before it publishes the proof", () => {
   for (const surface of PR_BODY_SURFACES) {
     const file = path.relative(root, surface.file);
     const text = prBodySection(surface);
 
     assert.match(text, /test:e2e/, `${file} names the test:e2e command that produces the proof`);
-    assert.match(text, /FACTORY_E2E_PROJECT/, `${file} seeds the browser E2E with FACTORY_E2E_PROJECT`);
+    assert.match(text, /7340/, `${file} names the real viewer port 7340`);
+    assert.match(text, /real (running )?viewer/i, `${file} names the real running viewer process`);
+    assert.match(text, /\.skill-factory|FACTORY_DATA_DIR/, `${file} names the real data directory`);
     assert.match(text, /fresh/i, `${file} takes the proof from a run made now, never from an earlier e2e/out`);
+    assert.doesNotMatch(text, /FACTORY_E2E_PROJECT/, `${file} never seeds the browser E2E with FACTORY_E2E_PROJECT`);
+    assert.doesNotMatch(text, /id:\s*["']?e2e-project|seedProject/, `${file} never seeds a synthetic e2e-project`);
   }
+});
+
+test("the verify and deliver workflows require the real-process browser E2E and its trigger paths", () => {
+  const verify = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-verify.yaml"));
+  const deliver = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-deliver.yaml"));
+
+  expects(verify, [/test:e2e/, /factory\/app\/e2e/, /factory\/app\/cypress/, /7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /real (running )?viewer/i, /not a skip|never a skip/i], "the verify workflow");
+  assert.doesNotMatch(verify, /starts the built viewer/);
+  assert.doesNotMatch(verify, /FACTORY_E2E_PROJECT/);
+  expects(deliver, [/cd factory && pnpm --dir app test:e2e/, /7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /real (running )?viewer/i, /fresh/i], "the deliver workflow");
+  assert.doesNotMatch(deliver, /FACTORY_E2E_PROJECT/);
+});
+
+test("the feature workflow skill, plan template and agent carry the real-process browser E2E gate", () => {
+  const skill = read(SKILL_WORKFLOW);
+  const step7 = sectionAt(skill, /^#{1,6}\s*(?:Step\s*)?7\b/im);
+  const overview = read(path.join(root, "skills", "software-factory", "olko-software-factory-feature-workflow", "overview.md"));
+  const template = read(PLAN_TEMPLATE);
+  const agent = read(FEATURE_AGENT);
+
+  assert.ok(step7, "workflow.md has a step 7");
+  expects(step7, [/test:e2e/, /7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /real (running )?viewer/i], "workflow.md step 7");
+  expects(overview, [/test:e2e/, /7340/, /real (running )?viewer/i], "overview.md verification matrix");
+  assert.doesNotMatch(overview, /No E2E acceptance manifest or browser matrix/);
+  expects(template, [/test:e2e/, /7340/, /real viewer/i], "plan-template.md verification checklist");
+  const verification = paragraphWith(agent, /^VERIFICATION \(HARD\)/m);
+  const delivery = sectionAt(agent, /AUTOMATIC DELIVERY/i);
+  assert.ok(verification, "the feature agent has a VERIFICATION section");
+  expects(verification, [/test:e2e/, /7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /real (running )?viewer/i], "the feature agent VERIFICATION section");
+  assert.ok(delivery, "the feature agent has an AUTOMATIC DELIVERY section");
+  expects(delivery, [/test:e2e/, /7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /real (running )?viewer/i], "the feature agent AUTOMATIC DELIVERY section");
+  const skillRoot = read(path.join(root, "skills", "software-factory", "olko-software-factory-feature-workflow", "SKILL.md"));
+  assert.match(skillRoot, /e2eCommand/);
+  assert.match(skillRoot, /7340/);
+});
+
+test("the e2e runner targets the real viewer process and never seeds a synthetic project", () => {
+  const runner = read(path.join(root, "factory", "app", "e2e", "run.mjs"));
+  const config = read(path.join(root, "factory", "app", "cypress.config.js"));
+
+  expects(runner, [/7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /skill-factory-viewer/, /verifyRealViewer/], "the e2e runner");
+  assert.doesNotMatch(runner, /FACTORY_E2E_PROJECT/);
+  assert.doesNotMatch(runner, /seedProject|id:\s*["']?e2e-project/);
+  assert.doesNotMatch(runner, /mkdtempSync|factory-e2e-home-/);
+  assert.doesNotMatch(runner, /firstFreePort|status:\s*"skipped"/);
+  assert.match(config, /7340/);
+  assert.doesNotMatch(config, /7395/);
 });
 
 const INSTALLED_SKILLS = [
