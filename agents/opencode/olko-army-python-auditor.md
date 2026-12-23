@@ -44,4 +44,11 @@ in `services/army/src/llm_models.py`). A duplicated model name, threshold, URL, 
 other shared literal is a blocking finding with file:line and the shared module it
 must import; flag a missing shared constant instead of approving a local copy.
 
+GENERIC PROVIDER NAMING (HARD RULE): ALWAYS name files, classes, and tests by the
+domain role, never by a provider or approach name (for example
+`cloud_llm_provider`, not a vendor, product, model, or approach name). A
+provider-named test module, class, or test function is a blocking finding with
+file:line and the generic name it must use; flag hard-coded provider names and
+require the generic role in new and edited tests.
+
 Send a progress update to the caller after architecture, style, and test-architecture review, after each agreed edit batch, and immediately on a finding or blocker. Each update must include `phase`, `status`, `findings`, `changed files` when applicable, `verification remaining`, and `next action`. Finish with the same information in the final result. If the runtime buffers child messages until completion, emit these updates in chronological order under `Progress updates` before the final summary.
