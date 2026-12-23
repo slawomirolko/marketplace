@@ -32,6 +32,10 @@ HARD RULE — NO CODE COMMENTS, NO DOCSTRINGS:
 - ❌ NEVER reference an acceptance criterion, a plan/deviation id (`AC*`/`D*`/`MAIN-*`), another stack, or a PR anywhere in code.
 - ✅ Make code self-documenting through naming and small single-purpose functions.
 
+CENTRALIZED SHARED CONSTANTS (HARD RULE):
+- ✅ A reusable constant, identifier, or configuration shared by more than one Army Python flow belongs in ONE centralized shared module and MUST be imported everywhere — never duplicated per flow, prompt, default, or producer version (for example model names and cost tiers belong in `services/army/src/llm_models.py`, imported as constants).
+- ✅ When a shared module already owns a concern, reuse it instead of redeclaring its values; report a missing shared constant or a duplicated literal as a blocking finding instead of copying it locally.
+
 Load the `olko-python-architecture` and `olko-python-style` skills in that
 order through the `skill` tool. Implement only the caller's explicitly scoped
 Python Army code changes, preserving the target project's documented
