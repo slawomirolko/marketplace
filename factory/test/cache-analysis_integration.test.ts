@@ -11,6 +11,7 @@ const MARKETPLACE = path.resolve(import.meta.dirname, "../..");
 const WORKFLOWS = path.join(import.meta.dirname, "..", "workflows");
 const WORKFLOW = "olko-review";
 const PINNED_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
+const STEP_IDS = ["m1-scope", "m2-skills", "m3-mcp", "m4-memory", "m5-optimizer"];
 
 interface CaptureModule {
   mirrorInputs: (projectDir: string) => string[];
@@ -42,6 +43,7 @@ interface StageRow {
   capturedTokens?: number | null;
   systemChars?: number | null;
   toolCount?: number | null;
+  requestBytes?: number | null;
   deltaVsBaseline?: number | null;
   note?: string | null;
 }
@@ -188,7 +190,7 @@ test("measures a real baseline and a real step in Docker against the stub", { ti
   fs.mkdirSync(path.join(project, ".factory"), { recursive: true });
   fs.writeFileSync(
     path.join(project, ".factory", "opencode-approvals.json"),
-    `${JSON.stringify([{ workflow: WORKFLOW, step: "m2-skills", approvedAt: "2026-12-23T00:00:00.000Z" }], null, 2)}\n`,
+    `${JSON.stringify(STEP_IDS.map((step) => ({ workflow: WORKFLOW, step, approvedAt: "2026-12-23T00:00:00.000Z" })), null, 2)}\n`,
   );
 
   const consent = await historyModule.environmentFingerprint(project);
@@ -215,12 +217,16 @@ test("measures a real baseline and a real step in Docker against the stub", { ti
     assert.equal(baseline.capturedTokens, Math.ceil((baseline.systemChars ?? 0) / 4), "capturedTokens is ceil(systemChars / 4)");
     assert.equal(run.baselineTokens, baseline.capturedTokens);
 
-    const step = stages.find((row) => row.runId === runId && row.stage === "m2-skills");
-    assert.ok(step, "the approved m2-skills stage is recorded");
-    assert.equal(step.status, "completed", `the m2-skills container ran: ${step.note ?? ""}`);
-    assert.ok((step.capturedTokens ?? 0) > 0, "the m2-skills stage captured a request");
-    assert.ok((step.capturedTokens ?? 0) <= (baseline.capturedTokens ?? 0), "the denied catalogue does not grow the captured request");
-    assert.ok((step.deltaVsBaseline ?? 0) <= 0, "the step reports its delta against the baseline");
+    for (const stepId of STEP_IDS) {
+      const step = stages.find((row) => row.runId === runId && row.stage === stepId);
+      assert.ok(step, `the approved ${stepId} stage is recorded`);
+      assert.equal(step.status, "completed", `the ${stepId} container ran: ${step.note ?? ""}`);
+      assert.ok((step.capturedTokens ?? 0) > 0, `the ${stepId} stage captured a request`);
+      assert.ok((step.capturedTokens ?? 0) < (baseline.capturedTokens ?? 0), `${stepId} shrinks the captured prefix below the baseline`);
+      assert.ok((step.requestBytes ?? 0) < (baseline.requestBytes ?? 0), `${stepId} shrinks the captured request body below the baseline`);
+      assert.ok((step.deltaVsBaseline ?? 0) < 0, `${stepId} reports a negative delta against the baseline`);
+      assert.equal(step.deltaVsBaseline, (step.capturedTokens ?? 0) - (baseline.capturedTokens ?? 0));
+    }
   } finally {
     if (!completed) {
       await analysis.stopAnalysis(runId).catch(() => undefined);
