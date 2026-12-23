@@ -12,7 +12,7 @@ const polishWordsIn = (text) => {
   return found;
 };
 
-const PREFIX_STEPS = ["m2-skills", "m3-mcp", "m4-memory"];
+const PREFIX_STEPS = ["m1-scope", "m2-skills", "m3-mcp", "m4-memory", "m5-optimizer"];
 
 const approvePrefixSteps = () => {
   cy.contains(".optimize-steps-head button", "Steps…").click();
@@ -94,7 +94,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
     });
     cy.get(".analysis-history li", { timeout: 60000 }).first().should("contain", "completed");
     cy.get(".optimize-steps .steps-summary", { timeout: 60000 }).should(($el) => {
-      expect($el.text()).to.match(/improved \d+ · unchanged \d+ · worse \d+/);
+      expect($el.text()).to.match(/5 steps · improved 5 · unchanged 0 · worse 0/);
     });
     cy.get(".optimize-steps-table tbody tr", { timeout: 60000 }).should(($rows) => {
       const rowsById = new Map(
@@ -106,8 +106,8 @@ describe("Workflows (config) view — OpenCode tab", () => {
       PREFIX_STEPS.forEach((step) => {
         const cells = rowsById.get(step);
         expect(cells, `the ${step} row is shown`).to.not.equal(undefined);
-        expect(cells[2], `${step} carries a measured delta`).to.match(/^[\d,]+ measured$/);
-        expect(cells[3], `${step} carries a measured verdict`).to.match(/^(improved|no change|worse)$/);
+        expect(cells[2], `${step} carries a negative measured delta`).to.match(/^-[\d,]+ measured$/);
+        expect(cells[3], `${step} carries a measured verdict`).to.equal("improved");
       });
     });
     cy.get(".optimize-steps").scrollIntoView();

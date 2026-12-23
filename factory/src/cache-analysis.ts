@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
@@ -30,7 +31,6 @@ const STAGE_TIMEOUT_MS = 600_000;
 const MEMORY_PACKAGE = "opencode-agent-memory";
 const MEMORY_PIN = "0.3.1";
 const CONSENT_KEEP = 20;
-const PREFIX_STEPS = new Set(["m2-skills", "m3-mcp", "m4-memory"]);
 
 /** One container invocation of one stage: its name, its Docker arguments and where its mirror, state and log live. */
 export interface StageSpec {
@@ -90,6 +90,8 @@ export interface DockerStageInput {
   agent: string;
   model: string;
   mcpPaths: string[];
+  port?: number;
+  mcpServers?: number;
 }
 
 export interface DockerStage {
@@ -150,6 +152,25 @@ function mountRoots(files: readonly string[]): string[] {
   return [...roots].sort((left, right) => left.localeCompare(right));
 }
 
+const STAGE_SCRIPT = [
+  'opencode serve --hostname 127.0.0.1 --port "$OPENCODE_STAGE_PORT" --print-logs >/state/server.log 2>&1 &',
+  "pid=$!",
+  "trap 'kill $pid 2>/dev/null || true' EXIT",
+  'for i in $(seq 1 300); do grep -q "server listening" /state/server.log && break; sleep 0.1; done',
+  'grep -q "server listening" /state/server.log || { cat /state/server.log >&2; exit 1; }',
+  'opencode run --server "http://127.0.0.1:$OPENCODE_STAGE_PORT" --agent "$ANALYSIS_AGENT" --model "$ANALYSIS_MODEL" warmup >/state/warmup.log 2>&1 || { cat /state/warmup.log >&2; exit 1; }',
+  'if [ "$ANALYSIS_MCP_SERVERS" -gt 0 ]; then',
+  '  for i in $(seq 1 300); do',
+  '    count=$(grep -c "mcp connected" /state/server.log || true)',
+  '    [ "$count" -ge "$ANALYSIS_MCP_SERVERS" ] && break',
+  '    sleep 0.1',
+  '  done',
+  '  count=$(grep -c "mcp connected" /state/server.log || true)',
+  '  [ "$count" -ge "$ANALYSIS_MCP_SERVERS" ] || { cat /state/server.log >&2; exit 1; }',
+  'fi',
+  'opencode run --server "http://127.0.0.1:$OPENCODE_STAGE_PORT" --agent "$ANALYSIS_AGENT" --model "$ANALYSIS_MODEL" ping >/state/ping.log 2>&1 || { cat /state/ping.log >&2; exit 1; }',
+].join("\n");
+
 /** The Docker arguments of one stage, without running it: image, user, network, mounts, env, name, workdir, command. */
 export function dockerStageArgs(input: DockerStageInput): DockerStage {
   const mirrorDir = path.join(input.runDir, input.stage);
@@ -193,21 +214,26 @@ export function dockerStageArgs(input: DockerStageInput): DockerStage {
     "OPENCODE_DISABLE_FILEWATCHER=true",
     "-e",
     "OPENCODE_FILEWATCHER_DISABLE=true",
+    "-e",
+    "OPENCODE_PASSWORD=analysis-stage",
+    "-e",
+    `OPENCODE_STAGE_PORT=${input.port ?? 4096}`,
+    "-e",
+    `ANALYSIS_MCP_SERVERS=${input.mcpServers ?? 0}`,
+    "-e",
+    `ANALYSIS_AGENT=${input.agent}`,
+    "-e",
+    `ANALYSIS_MODEL=${input.model}`,
     ANALYSIS_IMAGE,
-    "opencode",
-    "run",
-    "--standalone",
-    "--agent",
-    input.agent,
-    "--model",
-    input.model,
-    "ping",
+    "sh",
+    "-c",
+    STAGE_SCRIPT,
   ];
   return { name, args, logFile: path.join(mirrorDir, "container.log"), mirrorDir, stateDir };
 }
 
-/** The MCP command paths a mirror declares, in both `mcp.<name>.command` and `mcp.servers.<name>.command` shapes. */
-function mcpCommands(mirrorDir: string): string[][] {
+/** The MCP servers a mirror declares, in both `mcp.<name>` and `mcp.servers.<name>` shapes. */
+function mcpEntries(mirrorDir: string): [string, unknown][] {
   const file = path.join(mirrorDir, "opencode.json");
   if (!fs.existsSync(file)) return [];
   let config: Record<string, unknown>;
@@ -218,21 +244,37 @@ function mcpCommands(mirrorDir: string): string[][] {
   }
   const mcp = config.mcp;
   if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return [];
-  const entries = new Map(Object.entries(mcp as Record<string, unknown>));
+  const entries = new Map<string, unknown>(Object.entries(mcp as Record<string, unknown>));
   const servers = entries.get("servers");
+  entries.delete("servers");
   if (servers && typeof servers === "object" && !Array.isArray(servers)) {
     for (const entry of Object.entries(servers as Record<string, unknown>)) entries.set(entry[0], entry[1]);
   }
-  const commands: string[][] = [];
-  for (const entry of entries.values()) {
-    const command = (entry as { command?: unknown } | null)?.command;
-    if (Array.isArray(command) && command.every((part) => typeof part === "string")) commands.push(command as string[]);
-  }
-  return commands;
+  return [...entries.entries()];
 }
 
+/** The MCP command paths a mirror declares, so their package roots are mounted into the stage container. */
 function mcpPaths(mirrorDir: string): string[] {
-  return mcpCommands(mirrorDir).flatMap((command) => command.filter((part) => path.isAbsolute(part)));
+  return mcpEntries(mirrorDir)
+    .map(([, entry]) => (entry as { command?: unknown } | null)?.command)
+    .filter((command): command is string[] => Array.isArray(command) && command.every((part) => typeof part === "string"))
+    .flatMap((command) => command.filter((part) => path.isAbsolute(part)));
+}
+
+function mcpServerCount(mirrorDir: string): number {
+  return mcpEntries(mirrorDir).length;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 4096;
+      server.close(() => resolve(port));
+    });
+  });
 }
 
 function memoryEntry(entry: unknown): unknown {
@@ -273,14 +315,89 @@ function skillCatalogue(audit: StepAudit): Map<string, string[]> {
   return granted;
 }
 
+function workflowAgents(audit: StepAudit): string[] {
+  const agents = new Set<string>();
+  for (const block of audit.blocks) {
+    if (block.layer === "memory") continue;
+    for (const agent of block.agents ?? []) agents.add(agent);
+  }
+  return [...agents].sort();
+}
+
+function splitHeader(text: string): { fields: Record<string, unknown>; body: string } | null {
+  const normalized = text.replace(/\r\n/g, "\n");
+  const header = normalized.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (!header) return null;
+  try {
+    const parsed = parseYaml(header[1] ?? "") as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return { fields: parsed as Record<string, unknown>, body: normalized.slice(header[0].length) };
+  } catch {
+    return null;
+  }
+}
+
+function writeHeader(file: string, fields: Record<string, unknown>, body: string): void {
+  fs.writeFileSync(file, `---\n${stringifyYaml(fields)}---\n${body}`);
+}
+
+function rewriteAgentPermissions(
+  mirrorDir: string,
+  audit: StepAudit,
+  rewrite: (permission: Record<string, unknown>, body: string) => boolean,
+): { changed: string[]; note: string } {
+  const dir = path.join(mirrorDir, ".opencode", "agents");
+  if (!fs.existsSync(dir)) return { changed: [], note: "the mirror has no agent folder, so no agent permission is rewritten." };
+  const changed: string[] = [];
+  for (const agent of workflowAgents(audit)) {
+    const file = path.join(dir, `${agent}.md`);
+    if (!fs.existsSync(file)) continue;
+    const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+    if (!parsed) continue;
+    const permission = parsed.fields.permission && typeof parsed.fields.permission === "object" && !Array.isArray(parsed.fields.permission)
+      ? { ...(parsed.fields.permission as Record<string, unknown>) }
+      : {};
+    if (!rewrite(permission, parsed.body)) continue;
+    parsed.fields.permission = permission;
+    writeHeader(file, parsed.fields, parsed.body);
+    changed.push(`${agent}.md`);
+  }
+  return { changed, note: "" };
+}
+
 function rewriteAgentSkills(file: string, skills: readonly string[]): void {
-  const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const header = text.match(/^---\n([\s\S]*?)\n---\n?/);
-  const fields = header ? ((parseYaml(header[1] ?? "") as Record<string, unknown> | null) ?? {}) : {};
-  const body = header ? text.slice(header[0].length) : text;
-  const permission = fields.permission && typeof fields.permission === "object" && !Array.isArray(fields.permission) ? { ...(fields.permission as Record<string, unknown>) } : {};
+  const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+  if (!parsed) return;
+  const permission = parsed.fields.permission && typeof parsed.fields.permission === "object" && !Array.isArray(parsed.fields.permission)
+    ? { ...(parsed.fields.permission as Record<string, unknown>) }
+    : {};
   permission.skill = Object.fromEntries([["*", "deny"], ...skills.map((skill) => [skill, "allow"])]);
-  fs.writeFileSync(file, `---\n${stringifyYaml({ ...fields, permission })}---\n${body}`);
+  parsed.fields.permission = permission;
+  writeHeader(file, parsed.fields, parsed.body);
+}
+
+function compactDescription(description: string): string {
+  const normalized = description.replace(/\s+/g, " ").trim();
+  const first = normalized.match(/^(.+?[.!?])(?:\s|$)/)?.[1]?.trim() ?? normalized;
+  return first.length > 0 && first.length < normalized.length ? first : normalized;
+}
+
+function compactSkillDescriptions(mirrorDir: string, audit: StepAudit): { changed: string[]; note: string } {
+  const changed: string[] = [];
+  for (const block of audit.blocks) {
+    if (block.layer !== "skill-catalogue") continue;
+    const name = block.id.replace(/^skill:/, "");
+    const file = path.join(mirrorDir, ".agents", "skills", name, "SKILL.md");
+    if (!fs.existsSync(file)) continue;
+    const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+    if (!parsed || typeof parsed.fields.description !== "string") continue;
+    const compact = compactDescription(parsed.fields.description);
+    if (compact === parsed.fields.description || compact.length >= parsed.fields.description.length) continue;
+    parsed.fields.description = compact;
+    writeHeader(file, parsed.fields, parsed.body);
+    changed.push(name);
+  }
+  return { changed, note: "" };
 }
 
 function denySkillCatalogue(mirrorDir: string, audit: StepAudit): { note: string } {
@@ -295,27 +412,88 @@ function denySkillCatalogue(mirrorDir: string, audit: StepAudit): { note: string
       rewriteAgentSkills(path.join(dir, name), granted.get(path.basename(name, ".md")) ?? []);
       return name;
     });
-  return { note: `rewrote permission.skill in ${rewritten.join(", ")} with "*": deny and the granted skills.` };
+  const compacted = compactSkillDescriptions(mirrorDir, audit);
+  const compactNote = compacted.changed.length > 0 ? ` Shortened the granted skill descriptions of ${compacted.changed.join(", ")}.` : "";
+  return { note: `rewrote permission.skill in ${rewritten.join(", ")} with "*": deny and the granted skills.${compactNote}` };
 }
 
-/** The one change of a prefix step, applied to a stage mirror only: `m2-skills`, `m3-mcp` and `m4-memory`. */
+function usesBuiltinTools(body: string): boolean {
+  return /\b(?:session_rename|session_move|worktree_create|worktree_list|worktree_remove|list_mcp_resources|read_mcp_resource|opencode_models)\b/.test(body) || body.includes("tools.opencode.");
+}
+
+function scopeBuiltinTools(mirrorDir: string, audit: StepAudit): { note: string } {
+  const result = rewriteAgentPermissions(mirrorDir, audit, (permission, body) => {
+    if (usesBuiltinTools(body)) return false;
+    if (permission["opencode_*"] === "deny") return false;
+    permission["opencode_*"] = "deny";
+    return true;
+  });
+  if (result.changed.length === 0) return { note: "no workflow agent permission was rewritten for the built-in OpenCode tools." };
+  return { note: `denied the unused opencode_* built-in tools in ${result.changed.join(", ")}.` };
+}
+
+function scopeMcpTools(mirrorDir: string, audit: StepAudit): { note: string } {
+  const servers = mcpEntries(mirrorDir).map(([name]) => name);
+  if (servers.length === 0) return { note: "the mirror declares no MCP server, so no MCP tool permission is rewritten." };
+  const touched = new Set<string>();
+  const result = rewriteAgentPermissions(mirrorDir, audit, (permission, body) => {
+    let changed = false;
+    for (const server of servers) {
+      if (body.includes(`${server}_`) || body.includes(`tools.${server}.`)) continue;
+      const key = `${server}_*`;
+      if (permission[key] === "deny") continue;
+      permission[key] = "deny";
+      touched.add(key);
+      changed = true;
+    }
+    return changed;
+  });
+  if (result.changed.length === 0) return { note: "no workflow agent permission was rewritten for the MCP tools." };
+  return { note: `denied the unreferenced MCP tools (${[...touched].sort().join(", ")}) in ${result.changed.join(", ")}.` };
+}
+
+function scopeMemory(mirrorDir: string, audit: StepAudit): { note: string } {
+  const pinned = pinMemoryPlugin(mirrorDir);
+  const agents = new Set(workflowAgents(audit));
+  const memoryDir = path.join(mirrorDir, ".opencode", "memory");
+  const removed: string[] = [];
+  if (fs.existsSync(memoryDir)) {
+    for (const name of fs.readdirSync(memoryDir).filter((entry) => entry.endsWith(".md")).sort()) {
+      const file = path.join(memoryDir, name);
+      const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+      const label = typeof parsed?.fields.label === "string" && parsed.fields.label.trim() ? parsed.fields.label.trim() : path.basename(name, ".md");
+      if (label === "project" || agents.has(label)) continue;
+      fs.rmSync(file);
+      removed.push(name);
+    }
+  }
+  return {
+    note: `${pinned.note} Removed ${removed.length} memory blocks outside the workflow (${removed.join(", ") || "none"}).`,
+  };
+}
+
+/** The one change of a measured step, applied to a stage mirror only. */
 export function applyStep(stepId: string, mirrorDir: string, audit: StepAudit): { note: string } {
   switch (stepId) {
+    case "m1-scope":
+      return scopeBuiltinTools(mirrorDir, audit);
     case "m2-skills":
       return denySkillCatalogue(mirrorDir, audit);
     case "m3-mcp":
       return removeMcp(mirrorDir);
     case "m4-memory":
-      return pinMemoryPlugin(mirrorDir);
+      return scopeMemory(mirrorDir, audit);
+    case "m5-optimizer":
+      return scopeMcpTools(mirrorDir, audit);
     default:
-      return { note: `${stepId} is not a prefix change, so the mirror is unchanged.` };
+      return { note: `${stepId} has no mirror change.` };
   }
 }
 
 /** The steps the baseline is compared against: `baseline` first, then one stage per catalogued step of the workflow. */
-function stagePlan(workflow: string): { stage: string; kind: "baseline" | "prefix" | "skip" }[] {
+function stagePlan(workflow: string): { stage: string; kind: "baseline" | "prefix" }[] {
   const steps = MEASUREMENT_STEPS.filter((step) => step.workflow === workflow && step.tool === "opencode");
-  return [{ stage: "baseline", kind: "baseline" }, ...steps.map((step) => ({ stage: step.id, kind: PREFIX_STEPS.has(step.id) ? ("prefix" as const) : ("skip" as const) }))];
+  return [{ stage: "baseline", kind: "baseline" }, ...steps.map((step) => ({ stage: step.id, kind: "prefix" as const }))];
 }
 
 function firstStaticAgent(spec: WorkflowSpec): string | undefined {
@@ -393,7 +571,7 @@ async function ensureImageOf(runner: AnalysisRunner, image: string): Promise<str
   return pulled;
 }
 
-function stageSpec(state: LiveRun, stage: string, runDir: string, audit: StepAudit): { spec: StageSpec; note: string | null } {
+async function stageSpec(state: LiveRun, stage: string, runDir: string, audit: StepAudit): Promise<{ spec: StageSpec; note: string | null }> {
   const mirrorDir = path.join(runDir, stage);
   fs.rmSync(mirrorDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(mirrorDir, "state"), { recursive: true });
@@ -411,6 +589,8 @@ function stageSpec(state: LiveRun, stage: string, runDir: string, audit: StepAud
     agent: state.agent,
     model: STUB_MODEL,
     mcpPaths: mcpPaths(mirrorDir),
+    mcpServers: mcpServerCount(mirrorDir),
+    port: await freePort(),
   });
   return { spec: { ...docker, stage, runId: state.runId, projectId: state.projectId }, note: applied?.note ?? null };
 }
@@ -442,10 +622,6 @@ async function runStages(state: LiveRun): Promise<void> {
         appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `not run: ${failure}` });
         continue;
       }
-      if (planned.kind === "skip") {
-        appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "skipped", note: `${planned.stage} is not a prefix change; the analysis measures the baseline and the prefix steps.` });
-        continue;
-      }
       if (planned.kind === "prefix" && !approved.has(planned.stage)) {
         appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `${planned.stage} has no recorded approval; apply the step first.` });
         continue;
@@ -454,7 +630,7 @@ async function runStages(state: LiveRun): Promise<void> {
       state.stage = planned.stage;
       const logFile = path.join(runDir, planned.stage, "container.log");
       try {
-        const { spec, note } = stageSpec(state, planned.stage, runDir, audit);
+        const { spec, note } = await stageSpec(state, planned.stage, runDir, audit);
         const measurement = await state.runner.runStage(spec);
         if (state.cancelled) return;
         const capturedTokens = charToTokens(measurement.systemChars);

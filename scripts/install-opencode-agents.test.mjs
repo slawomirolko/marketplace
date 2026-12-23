@@ -26,7 +26,7 @@ test("installs the .NET audit agent with all its declared skills", () => {
   assert.match(result.stdout, /skill olko-dotnet-architecture installed/);
   assert.match(result.stdout, /skill olko-dotnet-style installed/);
   assert.match(result.stdout, /skill olko-dotnet-testing installed/);
-  assert.match(result.stdout, /memory plugin opencode-agent-memory@0\.2\.0 enabled/);
+  assert.match(result.stdout, /memory plugin opencode-agent-memory@0\.3\.1 enabled/);
   assert.match(result.stdout, /memory block olko-dotnet-auditor initialized/);
   assert.match(
     fs.readFileSync(path.join(project, ".opencode", "agents", "olko-dotnet-auditor.md"), "utf8"),
@@ -39,7 +39,7 @@ test("installs the .NET audit agent with all its declared skills", () => {
   assert.match(agent, /MEMORY LAYER: Load `olko-memory-layer`/);
   assert.match(agent, /olko-memory-layer: allow/);
   const config = JSON.parse(fs.readFileSync(path.join(project, "opencode.json"), "utf8"));
-  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.2.0"]);
+  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.3.1"]);
   assert.match(
     fs.readFileSync(path.join(project, ".opencode", "memory", "olko-dotnet-auditor.md"), "utf8"),
     /label: olko-dotnet-auditor/,
@@ -156,7 +156,7 @@ test("installs the implementation orchestrator with delegation-only permissions"
   assert.doesNotMatch(agent, /olko-implement-new: allow/);
   assert.ok(!fs.existsSync(path.join(project, ".agents", "skills", "olko-implement-new", "SKILL.md")));
   const config = JSON.parse(fs.readFileSync(path.join(project, "opencode.json"), "utf8"));
-  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.2.0"]);
+  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.3.1"]);
 });
 
 test("installs the plan documentation orchestrator with review-only stack delegates", () => {
@@ -231,7 +231,7 @@ test("installs the plan documentation orchestrator with review-only stack delega
     }
   }
   const config = JSON.parse(fs.readFileSync(path.join(project, "opencode.json"), "utf8"));
-  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.2.0"]);
+  assert.deepEqual(config.plugin, ["opencode-agent-memory@0.3.1"]);
 });
 
 test("installs the visible marketplace skill sync manager, its comparator and its risk gate", () => {

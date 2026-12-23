@@ -11,7 +11,7 @@ import { withEnv } from "./helpers/env.ts";
 const WORKFLOW = "olko-review";
 const AGENT = "olko-review-orchestrator";
 const PINNED_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
-const PREFIX_STEPS = ["m2-skills", "m3-mcp", "m4-memory"];
+const PREFIX_STEPS = ["m1-scope", "m2-skills", "m3-mcp", "m4-memory", "m5-optimizer"];
 
 const opencodeStub = path.join(tempDir("analysis-opencode-bin-"), "opencode");
 fs.writeFileSync(opencodeStub, "#!/bin/sh\necho 'opencode test'\n", { mode: 0o755 });
@@ -61,6 +61,8 @@ interface DockerStageInput {
   agent: string;
   model: string;
   mcpPaths: string[];
+  port?: number;
+  mcpServers?: number;
 }
 
 interface DockerStage {
@@ -153,7 +155,8 @@ const writeProject = (root: string, { approvals = [] as string[] } = {}): string
   ].join("\n"));
   fs.writeFileSync(path.join(project, ".opencode", "agents", "olko-army-python-implementer.md"), "---\ndescription: An unreached agent.\n---\n\n# Unreached\n");
   fs.writeFileSync(path.join(project, ".opencode", "memory", `${AGENT}.md`), "---\nlabel: " + AGENT + "\nlimit: 5000\n---\n\nDurable note.\n");
-  fs.writeFileSync(path.join(project, ".agents", "skills", "olko-lint", "SKILL.md"), "---\nname: olko-lint\ndescription: Lints things.\n---\n\nLint body.\n");
+  fs.writeFileSync(path.join(project, ".opencode", "memory", "olko-army-python-implementer.md"), "---\nlabel: olko-army-python-implementer\nlimit: 5000\n---\n\nOutside the workflow.\n");
+  fs.writeFileSync(path.join(project, ".agents", "skills", "olko-lint", "SKILL.md"), "---\nname: olko-lint\ndescription: Lints things. Use when linting a project.\n---\n\nLint body.\n");
   fs.mkdirSync(path.join(project, "tools"), { recursive: true });
   fs.writeFileSync(path.join(project, "tools", "package.json"), `${JSON.stringify({ name: "tools", private: true })}\n`);
   fs.writeFileSync(path.join(project, "tools", "server.mjs"), "export {};\n");
@@ -252,7 +255,7 @@ test("starts the baseline and every approved prefix step from a fresh mirror and
   const root = tempDir("analysis-lifecycle-");
   const project = writeProject(root, { approvals: PREFIX_STEPS });
   const runner = fakeRunner({
-    systemChars: { baseline: 4_000, "m2-skills": 3_600, "m3-mcp": 4_000, "m4-memory": 4_000 },
+    systemChars: { baseline: 4_000, "m1-scope": 3_800, "m2-skills": 3_600, "m3-mcp": 3_800, "m4-memory": 3_700, "m5-optimizer": 3_900 },
   });
   const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
   const configBefore = crypto.createHash("sha256").update(fs.readFileSync(path.join(project, "opencode.json"))).digest("hex");
@@ -282,7 +285,7 @@ test("starts the baseline and every approved prefix step from a fresh mirror and
   assert.equal(fs.existsSync(consentFile), true, "the resolved consent is recorded per fingerprint");
   assert.ok(fs.readFileSync(consentFile, "utf8").includes(String(resolved)), "analysis-consent.json records the resolved fingerprint");
 
-  assert.deepEqual(runner.stages.map((spec) => spec.stage), ["baseline", "m2-skills", "m3-mcp", "m4-memory"]);
+  assert.deepEqual(runner.stages.map((spec) => spec.stage), ["baseline", ...PREFIX_STEPS]);
   assert.equal(runner.pulls, 1, "the runner pulls the pinned image when it is not present");
 
   const baseline = stageNamed(stages, runId, "baseline");
@@ -292,19 +295,13 @@ test("starts the baseline and every approved prefix step from a fresh mirror and
   assert.equal(baseline.requestBytes, 8_000, "the baseline stage records the captured request size");
   assert.equal(baseline.deltaVsBaseline, 0);
 
-  const second = stageNamed(stages, runId, "m2-skills");
-  assert.equal(second.status, "completed");
-  assert.equal(second.capturedTokens, 900);
-  assert.ok((second.deltaVsBaseline ?? 0) < 0, "the second stage reports a smaller captured request than the baseline");
-  assert.equal(second.deltaVsBaseline, -100);
-
-  for (const step of ["m1-scope", "m5-optimizer"]) {
-    const skipped = stageNamed(stages, runId, step);
-    assert.equal(skipped.status, "skipped");
-    assert.match(String(skipped.note ?? ""), /prefix/i, `${step} records why it is skipped`);
-  }
-  for (const step of ["m3-mcp", "m4-memory"]) {
-    assert.equal(stageNamed(stages, runId, step).status, "completed");
+  const expectedChars: Record<string, number> = { "m1-scope": 3_800, "m2-skills": 3_600, "m3-mcp": 3_800, "m4-memory": 3_700, "m5-optimizer": 3_900 };
+  for (const step of PREFIX_STEPS) {
+    const row = stageNamed(stages, runId, step);
+    assert.equal(row.status, "completed", `${step} runs against its own mirror`);
+    assert.equal(row.capturedTokens, Math.ceil(expectedChars[step]! / 4));
+    assert.ok((row.deltaVsBaseline ?? 0) < 0, `${step} reports a smaller captured request than the baseline`);
+    assert.equal(row.deltaVsBaseline, row.capturedTokens! - 1_000);
   }
   assert.equal(stagesOf(stages, runId)[0]?.stage, "baseline", "the baseline runs first");
 
@@ -329,7 +326,7 @@ test("records an unapproved prefix step without running it", async () => {
   );
 
   assert.deepEqual(runner.stages.map((spec) => spec.stage), ["baseline", "m2-skills"]);
-  for (const step of ["m3-mcp", "m4-memory"]) {
+  for (const step of ["m1-scope", "m3-mcp", "m4-memory", "m5-optimizer"]) {
     const row = stageNamed(stages, runId, step);
     assert.equal(row.status, "unapproved");
     assert.equal(row.capturedTokens ?? null, null);
@@ -344,13 +341,19 @@ test("applies each approved step to its own mirror only", async () => {
   const project = writeProject(root, { approvals: PREFIX_STEPS });
   const realAgent = fs.readFileSync(path.join(project, ".opencode", "agents", `${AGENT}.md`), "utf8");
   const realConfig = fs.readFileSync(path.join(project, "opencode.json"), "utf8");
-  const seen: Record<string, { agent: string; config: string }> = {};
+  const realSkill = fs.readFileSync(path.join(project, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8");
+  const realMemory = fs.readFileSync(path.join(project, ".opencode", "memory", "olko-army-python-implementer.md"), "utf8");
+  const seen: Record<string, { agent: string; config: string; skill: string; hasOutsideMemory: boolean; hasWorkflowMemory: boolean; memoryConfig: string | null }> = {};
   const runner = fakeRunner();
   const capture = runner.runStage;
   runner.runStage = async (spec) => {
     seen[spec.stage] = {
       agent: fs.readFileSync(path.join(spec.mirrorDir, ".opencode", "agents", `${AGENT}.md`), "utf8"),
       config: fs.readFileSync(path.join(spec.mirrorDir, "opencode.json"), "utf8"),
+      skill: fs.readFileSync(path.join(spec.mirrorDir, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8"),
+      hasOutsideMemory: fs.existsSync(path.join(spec.mirrorDir, ".opencode", "memory", "olko-army-python-implementer.md")),
+      hasWorkflowMemory: fs.existsSync(path.join(spec.mirrorDir, ".opencode", "memory", `${AGENT}.md`)),
+      memoryConfig: fs.existsSync(path.join(spec.stateDir, ".config", "opencode", "agent-memory.json")) ? "global disabled" : null,
     };
     return capture(spec);
   };
@@ -364,9 +367,15 @@ test("applies each approved step to its own mirror only", async () => {
   );
 
   assert.equal(seen.baseline?.agent, realAgent, "the baseline mirror keeps the installed agent");
+  assert.equal(seen.baseline?.skill, realSkill, "the baseline mirror keeps the installed skill");
+  assert.equal(seen.baseline?.hasOutsideMemory, true, "the baseline mirror keeps every memory block");
+  assert.equal(seen.baseline?.hasWorkflowMemory, true, "the baseline mirror keeps the workflow memory block");
+  assert.match(seen["m1-scope"]?.agent ?? "", /opencode_\*.*deny|deny.*opencode_\*/);
   assert.match(seen["m2-skills"]?.agent ?? "", /"\*": deny|'\*': deny/);
   assert.match(seen["m2-skills"]?.agent ?? "", /olko-lint/);
   assert.doesNotMatch(seen["m2-skills"]?.agent ?? "", /olko-other-lint/);
+  assert.match(seen["m2-skills"]?.skill ?? "", /description: Lints things\.\n/);
+  assert.doesNotMatch(seen["m2-skills"]?.skill ?? "", /Use when linting a project/);
   const baselineConfig = JSON.parse(seen.baseline!.config) as Record<string, unknown>;
   const m3Config = JSON.parse(seen["m3-mcp"]?.config ?? "") as Record<string, unknown>;
   assert.equal(m3Config.mcp, undefined, "m3 removes mcp from the mirror config");
@@ -381,9 +390,16 @@ test("applies each approved step to its own mirror only", async () => {
   assert.deepEqual(m3Config.plugins, baselineConfig.plugins, "m3 leaves the plugin list alone");
   assert.match(seen["m4-memory"]?.config ?? "", /opencode-agent-memory@0\.3\.1/);
   assert.doesNotMatch(seen["m4-memory"]?.config ?? "", /opencode-agent-memory@0\.2\.0/);
+  assert.equal(seen["m4-memory"]?.hasOutsideMemory, false, "m4 removes memory blocks outside the workflow agents");
+  assert.equal(seen["m4-memory"]?.hasWorkflowMemory, true, "m4 keeps the workflow memory block");
+  assert.match(seen["m5-optimizer"]?.agent ?? "", /factory_\*.*deny|deny.*factory_\*/);
+  assert.equal(seen["m5-optimizer"]?.agent.includes("opencode_*"), false, "m5 leaves the built-in tools for its own step");
+  assert.ok(JSON.parse(seen["m5-optimizer"]?.config ?? "{}").mcp, "m5 keeps the MCP declaration");
 
   assert.equal(fs.readFileSync(path.join(project, ".opencode", "agents", `${AGENT}.md`), "utf8"), realAgent, "the real agent file is unchanged");
   assert.equal(fs.readFileSync(path.join(project, "opencode.json"), "utf8"), realConfig, "the real config is unchanged");
+  assert.equal(fs.readFileSync(path.join(project, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8"), realSkill, "the real skill file is unchanged");
+  assert.equal(fs.readFileSync(path.join(project, ".opencode", "memory", "olko-army-python-implementer.md"), "utf8"), realMemory, "the real memory file is unchanged");
 });
 
 test("rewrites the mirror agent permissions with the audit allow list and pins the memory plugin", async () => {
@@ -391,11 +407,19 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
   const root = tempDir("analysis-apply-step-");
   const mirror = path.join(root, "mirror");
   fs.mkdirSync(path.join(mirror, ".opencode", "agents"), { recursive: true });
+  fs.mkdirSync(path.join(mirror, ".opencode", "memory"), { recursive: true });
+  for (const skill of ["olko-lint", "olko-other"]) {
+    fs.mkdirSync(path.join(mirror, ".agents", "skills", skill), { recursive: true });
+    fs.writeFileSync(path.join(mirror, ".agents", "skills", skill, "SKILL.md"), `---\nname: ${skill}\ndescription: ${skill === "olko-lint" ? "Checks lint rules. Use when linting code." : "Checks other rules. Use when checking code."}\n---\n\nBody.\n`);
+  }
   const agentFile = path.join(mirror, ".opencode", "agents", "subject-agent.md");
   const otherFile = path.join(mirror, ".opencode", "agents", "other-agent.md");
   const frontmatter = (description: string): string => ["---", `description: ${description}`, "permission:", "  skill:", "    olko-lint: allow", "---", "", "Body.", ""].join("\n");
   fs.writeFileSync(agentFile, frontmatter("Subject agent."));
   fs.writeFileSync(otherFile, frontmatter("Other agent."));
+  fs.writeFileSync(path.join(mirror, ".opencode", "memory", "subject-agent.md"), "---\nlabel: subject-agent\n---\n\nOwn memory.\n");
+  fs.writeFileSync(path.join(mirror, ".opencode", "memory", "outside-agent.md"), "---\nlabel: outside-agent\n---\n\nOther memory.\n");
+  fs.writeFileSync(path.join(mirror, ".opencode", "memory", "project.md"), "---\nlabel: project\n---\n\nProject memory.\n");
   fs.writeFileSync(path.join(mirror, "opencode.json"), `${JSON.stringify({
     plugins: ["opencode-agent-memory@0.2.0", "other-plugin@1.0.0"],
     mcp: { factory: { type: "local", command: ["node", "server.mjs"] } },
@@ -408,20 +432,31 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
       { id: "agent:other-agent", layer: "agent-prompt", agents: ["other-agent"], chars: 10 },
       { id: "skill:olko-lint", layer: "skill-catalogue", agents: ["subject-agent"], chars: 10 },
       { id: "skill:olko-other", layer: "skill-catalogue", agents: ["other-agent"], chars: 10 },
-      { id: "memory:subject-agent", layer: "memory", agents: ["subject-agent"], chars: 10 },
+      { id: "memory:subject-agent", layer: "memory", agents: [], chars: 10 },
+      { id: "memory:outside-agent", layer: "memory", agents: [], chars: 10 },
     ],
   };
   const noteOf = (value: unknown): string => (typeof value === "string" ? value : String((value as { note?: unknown } | undefined)?.note ?? ""));
+  const headersOf = (): Record<string, { permission?: Record<string, unknown> }> => ({
+    subject: parseYaml(frontmatterOf(fs.readFileSync(agentFile, "utf8"))) as { permission?: Record<string, unknown> },
+    other: parseYaml(frontmatterOf(fs.readFileSync(otherFile, "utf8"))) as { permission?: Record<string, unknown> },
+  });
+
+  const scopeNote = noteOf(analysis.applyStep("m1-scope", mirror, audit));
+  assert.equal(headersOf().subject!.permission?.["opencode_*"], "deny", "m1 denies the unused built-in OpenCode tools");
+  assert.equal(headersOf().other!.permission?.["opencode_*"], "deny");
+  assert.match(scopeNote, /subject-agent\.md/);
 
   const skillNote = noteOf(analysis.applyStep("m2-skills", mirror, audit));
   const skillHeader = parseYaml(frontmatterOf(fs.readFileSync(agentFile, "utf8"))) as {
     description?: string;
-    permission?: { skill?: Record<string, string> };
+    permission?: { skill?: Record<string, string>; [key: string]: unknown };
   };
   assert.equal(skillHeader.description, "Subject agent.");
   assert.equal(skillHeader.permission?.skill?.["*"], "deny");
   assert.equal(skillHeader.permission?.skill?.["olko-lint"], "allow");
   assert.equal(skillHeader.permission?.skill?.["olko-other"], undefined, "a skill granted to another agent is not allowed here");
+  assert.equal(skillHeader.permission?.["opencode_*"], "deny", "m2 keeps the earlier permission entries");
   const otherHeader = parseYaml(frontmatterOf(fs.readFileSync(otherFile, "utf8"))) as {
     permission?: { skill?: Record<string, string> };
   };
@@ -430,6 +465,15 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
   assert.equal(otherHeader.permission?.skill?.["olko-lint"], undefined);
   assert.match(skillNote, /subject-agent\.md/, "the note names a rewritten file");
   assert.match(skillNote, /other-agent\.md/);
+  const compactedSkill = fs.readFileSync(path.join(mirror, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8");
+  assert.match(compactedSkill, /description: Checks lint rules\.\n/);
+  assert.doesNotMatch(compactedSkill, /Use when linting code/);
+  assert.match(skillNote, /olko-lint/);
+
+  const mcpToolNote = noteOf(analysis.applyStep("m5-optimizer", mirror, audit));
+  assert.equal(headersOf().subject!.permission?.["factory_*"], "deny", "m5 denies unreferenced MCP tools");
+  assert.equal(headersOf().other!.permission?.["factory_*"], "deny");
+  assert.match(mcpToolNote, /factory_\*/);
 
   const mcpNote = noteOf(analysis.applyStep("m3-mcp", mirror, audit));
   const config = JSON.parse(fs.readFileSync(path.join(mirror, "opencode.json"), "utf8")) as Record<string, unknown>;
@@ -438,11 +482,15 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
   assert.ok(config.provider, "m3 keeps the stub provider");
   assert.ok(mcpNote.length > 0);
 
-  analysis.applyStep("m4-memory", mirror, audit);
+  const memoryNote = noteOf(analysis.applyStep("m4-memory", mirror, audit));
   const pinned = JSON.parse(fs.readFileSync(path.join(mirror, "opencode.json"), "utf8")) as { plugins: string[] };
   assert.ok(pinned.plugins.includes("opencode-agent-memory@0.3.1"), "m4 pins the memory plugin to 0.3.1");
   assert.ok(pinned.plugins.includes("other-plugin@1.0.0"), "m4 keeps the other configured plugin");
   assert.equal(JSON.stringify(pinned).includes("opencode-agent-memory@0.2.0"), false);
+  assert.equal(fs.existsSync(path.join(mirror, ".opencode", "memory", "subject-agent.md")), true, "m4 keeps workflow memory");
+  assert.equal(fs.existsSync(path.join(mirror, ".opencode", "memory", "project.md")), true, "m4 keeps the shared project memory");
+  assert.equal(fs.existsSync(path.join(mirror, ".opencode", "memory", "outside-agent.md")), false, "m4 removes out-of-workflow memory");
+  assert.match(memoryNote, /outside-agent\.md/);
 });
 
 test("builds the pinned Docker arguments for one stage without Docker", async () => {
@@ -469,6 +517,8 @@ test("builds the pinned Docker arguments for one stage without Docker", async ()
     agent: AGENT,
     model: "stub/probe",
     mcpPaths: [serverPath],
+    port: 4567,
+    mcpServers: 2,
   });
 
   assert.equal(stage.name, "factory-analysis-marketplace-run-1-baseline");
@@ -500,9 +550,17 @@ test("builds the pinned Docker arguments for one stage without Docker", async ()
   assert.equal(envValue("XDG_CACHE_HOME"), "/cache");
   assert.equal(envValue("OPENCODE_DISABLE_FILEWATCHER"), "true", "the container disables the OpenCode file watcher so no inotify instance is needed");
   assert.equal(envValue("OPENCODE_FILEWATCHER_DISABLE"), "true", "the container also sets the alternate file-watcher disable flag");
-  assert.ok(args.includes("opencode run --standalone --agent"), `the container runs the standalone CLI: ${args}`);
-  assert.ok(args.includes(`--model stub/probe`), `the container targets the capture stub: ${args}`);
-  assert.ok(args.includes("ping"));
+  assert.equal(envValue("OPENCODE_STAGE_PORT"), "4567", "the stage server listens on the reserved port");
+  assert.equal(envValue("ANALYSIS_MCP_SERVERS"), "2", "the stage waits for both declared MCP servers");
+  assert.equal(envValue("ANALYSIS_AGENT"), AGENT);
+  assert.equal(envValue("ANALYSIS_MODEL"), "stub/probe");
+  assert.deepEqual(stage.args.slice(-3, -1), ["sh", "-c"], "the container runs the stage server script");
+  const script = stage.args.at(-1) ?? "";
+  assert.match(script, /opencode serve --hostname 127\.0\.0\.1 --port "\$OPENCODE_STAGE_PORT"/);
+  assert.match(script, /opencode run --server .* --agent "\$ANALYSIS_AGENT" --model "\$ANALYSIS_MODEL" warmup/);
+  assert.match(script, /grep -c "mcp connected" \/state\/server\.log/);
+  assert.match(script, /opencode run --server .* --agent "\$ANALYSIS_AGENT" --model "\$ANALYSIS_MODEL" ping/);
+  assert.equal(script.includes("--standalone"), false, "the stage warms a persistent server instead of running standalone");
   assert.equal(stage.logFile, path.join(runDir, "baseline", "container.log"));
   assert.equal(stage.mirrorDir, path.join(runDir, "baseline"));
   assert.equal(stage.stateDir, path.join(runDir, "baseline", "state"));

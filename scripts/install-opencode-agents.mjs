@@ -8,7 +8,7 @@ const marketplaceRoot = path.resolve(scriptsDir, "..");
 const agentsRoot = path.join(marketplaceRoot, "agents", "opencode");
 const manifestPath = path.join(agentsRoot, "index.json");
 const registryPath = path.join(marketplaceRoot, "registry.json");
-const memoryPlugin = "opencode-agent-memory@0.2.0";
+const memoryPlugin = "opencode-agent-memory@0.3.1";
 const watchdogPlugin = "olko-subagent-rotation-watchdog.js";
 const watchdogPluginPath = path.join(agentsRoot, "plugins", watchdogPlugin);
 
