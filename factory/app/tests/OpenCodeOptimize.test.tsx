@@ -746,6 +746,37 @@ describe("OpenCode analysis", () => {
     expect(panel).toHaveTextContent(/Dec/);
   });
 
+  test("the measured analysis stages drive the step delta, verdict and summary", async () => {
+    serveInstalled();
+    serveAudit({
+      steps: STEPS.map((row) => (row.step === "m4-memory" ? { ...row, state: "approved", status: "approved" } : row)),
+    });
+    const measuredRun = {
+      ...analysisRun,
+      stages: [
+        BASELINE_STAGE,
+        { ...MEASURED_STAGE, stage: "m2-skills", capturedTokens: 3818, deltaVsBaseline: 0 },
+        { ...MEASURED_STAGE, stage: "m4-memory", capturedTokens: 4200, deltaVsBaseline: 382 },
+      ],
+    };
+    server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [measuredRun], lastRun: { ...measuredRun, stale: false, changedFiles: [] } })));
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    await waitFor(() => expect(panel).toHaveTextContent(/6 steps · improved 0 · unchanged 2 · worse 1/));
+    const table = stepsTable(panel);
+    expect(within(table).getByRole("row", { name: /m2-skills/ })).toHaveTextContent(/0 measured/);
+    expect(within(table).getByRole("row", { name: /m2-skills/ })).toHaveTextContent(/no change/);
+    expect(within(table).getByRole("row", { name: /m4-memory/ })).toHaveTextContent(/382 measured/);
+    expect(within(table).getByRole("row", { name: /m4-memory/ })).toHaveTextContent(/worse/);
+    const dialog = await openSteps(user, panel);
+    const row = within(dialog).getByRole("row", { name: /m4-memory/ });
+    expect(row).toHaveTextContent(/382/);
+    expect(row).toHaveTextContent(/worse measured/);
+  });
+
   test("a step row names the audit estimate and the measured delta of the newest analysis", async () => {
     serveInstalled();
     serveAudit({
