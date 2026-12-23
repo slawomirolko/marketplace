@@ -12,6 +12,7 @@ export interface StepRow {
   delta: number | null;
   verdict: string | null;
   state: string;
+  measured?: boolean;
 }
 
 export interface VerdictCounts {
@@ -44,6 +45,28 @@ export const normalizeStep = (raw: OpenCodeAuditStep): StepRow => {
 };
 
 export const normalizeSteps = (steps: OpenCodeAuditStep[] | undefined): StepRow[] => (steps ?? []).map(normalizeStep);
+
+export const verdictOfDelta = (delta: number | null): "improved" | "worse" | "unchanged" | null => {
+  if (delta === null) {
+    return null;
+  }
+  if (delta < 0) {
+    return "improved";
+  }
+  if (delta > 0) {
+    return "worse";
+  }
+  return "unchanged";
+};
+
+export const withMeasuredStages = (rows: StepRow[], measured: Map<string, number | null>): StepRow[] =>
+  rows.map((row) => {
+    const delta = measured.get(row.id);
+    if (delta === undefined || delta === null) {
+      return row;
+    }
+    return { ...row, delta, verdict: verdictOfDelta(delta), measured: true };
+  });
 
 export const verdictText = (verdict: string | null): string => {
   switch (verdict) {

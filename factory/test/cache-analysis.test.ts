@@ -498,6 +498,8 @@ test("builds the pinned Docker arguments for one stage without Docker", async ()
     assert.ok(value.startsWith("/state"), `${name} lives in /state, not ${value}`);
   }
   assert.equal(envValue("XDG_CACHE_HOME"), "/cache");
+  assert.equal(envValue("OPENCODE_DISABLE_FILEWATCHER"), "true", "the container disables the OpenCode file watcher so no inotify instance is needed");
+  assert.equal(envValue("OPENCODE_FILEWATCHER_DISABLE"), "true", "the container also sets the alternate file-watcher disable flag");
   assert.ok(args.includes("opencode run --standalone --agent"), `the container runs the standalone CLI: ${args}`);
   assert.ok(args.includes(`--model stub/probe`), `the container targets the capture stub: ${args}`);
   assert.ok(args.includes("ping"));

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { messageOf } from "../api.ts";
 import { formatCount } from "../format.ts";
 import type { StepRow } from "./analysis.ts";
-import { stateCounts, verdictCounts, verdictText } from "./analysis.ts";
+import { stateCounts, verdictCounts, verdictOfDelta, verdictText } from "./analysis.ts";
 import { Modal } from "./Modal.tsx";
 
 export interface StepsDialogProps {
@@ -21,7 +21,11 @@ export const StepsDialog = ({ title, steps, measured, onClose, onApprove }: Step
   const [error, setError] = useState<string | null>(null);
 
   const display = rows.map((row) => (approved.includes(row.id) ? { ...row, state: "approved" } : row));
-  const verdicts = verdictCounts(display);
+  const verdictOf = (row: StepRow): string | null => {
+    const delta = measured.get(row.id);
+    return delta === undefined || delta === null ? row.verdict : verdictOfDelta(delta);
+  };
+  const verdicts = verdictCounts(display.map((row) => ({ ...row, verdict: verdictOf(row) })));
   const states = stateCounts(display);
 
   const toggle = (id: string): void => {
@@ -107,7 +111,10 @@ export const StepsDialog = ({ title, steps, measured, onClose, onApprove }: Step
                     </div>
                   )}
                 </td>
-                <td>{verdictText(row.verdict)}</td>
+                <td>
+                  {verdictText(verdictOf(row))}
+                  {measured.get(row.id) !== null && measured.get(row.id) !== undefined && <span className="muted"> measured</span>}
+                </td>
                 <td>
                   {row.state}
                   {row.state === "suggested" && <span className="spinner" aria-label="suggested, waiting" />}
