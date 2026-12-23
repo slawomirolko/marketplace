@@ -1,9 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
-import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   ANALYSIS_IMAGE,
@@ -15,40 +13,47 @@ import {
   recordRun,
   updateStage,
 } from "./analysis-history.ts";
-import { capturedRequest, mcpStartFailure, mirrorProject, openCodeBinary, startCaptureStub, writeStubProvider } from "./capture.ts";
-import type { CapturedRequest, OpenCodeBinary } from "./capture.ts";
+import type { StageEvidence, StageRow } from "./analysis-history.ts";
+import { mirrorProject, openCodeBinary } from "./capture.ts";
+import type { OpenCodeBinary } from "./capture.ts";
 import { measurementStepsFor } from "./measurement-steps.ts";
 import { auditOpenCode, charToTokens } from "./opencode-audit.ts";
 import { defaultApprovalsFile, readApprovalSteps } from "./opencode-ledger.ts";
+import { runSandboxWorkflow } from "./sandbox-runner.ts";
+import type { SandboxScenario } from "./sandbox-runner.ts";
 import { expandWorkflowDir } from "./workflow-yaml.ts";
 import { workflowsDir } from "./workflows.ts";
 import { writeFileAtomic } from "./paths.ts";
 import { errorMessage } from "./errors.ts";
 import type { WorkflowSpec } from "./types.ts";
 
-const STUB_MODEL = "stub/probe";
 const STAGE_TIMEOUT_MS = 600_000;
 const MEMORY_PACKAGE = "opencode-agent-memory";
 const MEMORY_PIN = "0.3.1";
 const CONSENT_KEEP = 20;
 
-/** One container invocation of one stage: its name, its Docker arguments and where its mirror, state and log live. */
+/** One stage of a run: its name, the disposable mirror it seeds from, its scenario and where its log lives. */
 export interface StageSpec {
   name: string;
-  args: string[];
   logFile: string;
   mirrorDir: string;
   stateDir: string;
   stage: string;
   runId: string;
   projectId: string;
+  scenario: SandboxScenario;
 }
 
-/** What one stage measured: the system message the prefix costs, its tools and the raw request size. */
+/** What one stage measured: the summed requests of the real workflow run, its evidence and the raw request size. */
 export interface StageMeasurement {
   systemChars: number;
   toolCount: number;
   requestBytes: number;
+  tokens?: number;
+  requests?: number;
+  workflowStatus?: string;
+  checksPassed?: boolean;
+  evidence?: StageEvidence;
 }
 
 type RecoverWithIds = (projectId: string, liveRunIds: string[]) => string[] | Promise<string[]>;
@@ -56,7 +61,7 @@ type RecoverWithInput = (input: { projectId: string; live: readonly string[] }) 
 
 /**
  * What `startAnalysis` needs from Docker and OpenCode. Every capability is optional, so a test injects only the parts
- * it answers, while the default runner of this module implements all of them with `docker` and the capture stub.
+ * it answers, while the default runner of this module runs each stage's workflow in a disposable Docker sandbox.
  */
 export interface AnalysisRunner {
   available?: () => boolean | Promise<boolean>;
@@ -65,6 +70,8 @@ export interface AnalysisRunner {
   ensureImage?: () => string | Promise<string>;
   fingerprint?: (projectDir: string, image?: string) => string | Promise<string>;
   runStage: (spec: StageSpec) => StageMeasurement | Promise<StageMeasurement>;
+  /** When true, every runnable stage of one run gets its own disposable sandbox at the same time. */
+  parallelStages?: boolean;
   remove?: (name: string) => void | Promise<void>;
   stopRun?: (input: { projectId: string; runId: string; stages: readonly string[] }) => void | Promise<void>;
   recover?: RecoverWithIds | RecoverWithInput;
@@ -76,30 +83,6 @@ export interface StartAnalysisInput {
   tool: "opencode" | "codex";
   consent: string;
   projectId?: string;
-}
-
-export interface DockerStageInput {
-  projectId: string;
-  runId: string;
-  stage: string;
-  runDir: string;
-  cacheDir: string;
-  opencodeBin: string;
-  uid: number;
-  gid: number;
-  agent: string;
-  model: string;
-  mcpPaths: string[];
-  port?: number;
-  mcpServers?: number;
-}
-
-export interface DockerStage {
-  name: string;
-  args: string[];
-  logFile: string;
-  mirrorDir: string;
-  stateDir: string;
 }
 
 /** The audit fields `applyStep` reads: the granted skill of every workflow agent. */
@@ -118,119 +101,13 @@ interface LiveRun {
   runner: AnalysisRunner;
   fingerprint: string;
   stage: string | null;
+  activeStages: Set<string>;
   cancelled: boolean;
 }
 
 const liveRuns = new Map<string, LiveRun>();
 
 const containerName = (projectId: string, runId: string, stage: string): string => `factory-analysis-${projectId}-${runId}-${stage}`;
-
-const packageCache = (): string => path.join(os.homedir(), ".cache", "opencode");
-
-const userId = (): number => (typeof process.getuid === "function" ? process.getuid() : 0);
-
-const groupId = (): number => (typeof process.getgid === "function" ? process.getgid() : 0);
-
-/** The nearest folder above an MCP command path that holds a `package.json` or a `.git`, or null when none does. */
-function packageRoot(file: string): string | null {
-  let dir = path.dirname(file);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, "package.json")) || fs.existsSync(path.join(dir, ".git"))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-function mountRoots(files: readonly string[]): string[] {
-  const roots = new Set<string>();
-  for (const file of files) {
-    if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
-    const root = packageRoot(file);
-    if (root) roots.add(root);
-  }
-  return [...roots].sort((left, right) => left.localeCompare(right));
-}
-
-const STAGE_SCRIPT = [
-  'opencode serve --hostname 127.0.0.1 --port "$OPENCODE_STAGE_PORT" --print-logs >/state/server.log 2>&1 &',
-  "pid=$!",
-  "trap 'kill $pid 2>/dev/null || true' EXIT",
-  'for i in $(seq 1 300); do grep -q "server listening" /state/server.log && break; sleep 0.1; done',
-  'grep -q "server listening" /state/server.log || { cat /state/server.log >&2; exit 1; }',
-  'opencode run --server "http://127.0.0.1:$OPENCODE_STAGE_PORT" --agent "$ANALYSIS_AGENT" --model "$ANALYSIS_MODEL" warmup >/state/warmup.log 2>&1 || { cat /state/warmup.log >&2; exit 1; }',
-  'if [ "$ANALYSIS_MCP_SERVERS" -gt 0 ]; then',
-  '  for i in $(seq 1 300); do',
-  '    count=$(grep -c "mcp connected" /state/server.log || true)',
-  '    [ "$count" -ge "$ANALYSIS_MCP_SERVERS" ] && break',
-  '    sleep 0.1',
-  '  done',
-  '  count=$(grep -c "mcp connected" /state/server.log || true)',
-  '  [ "$count" -ge "$ANALYSIS_MCP_SERVERS" ] || { cat /state/server.log >&2; exit 1; }',
-  'fi',
-  'opencode run --server "http://127.0.0.1:$OPENCODE_STAGE_PORT" --agent "$ANALYSIS_AGENT" --model "$ANALYSIS_MODEL" ping >/state/ping.log 2>&1 || { cat /state/ping.log >&2; exit 1; }',
-].join("\n");
-
-/** The Docker arguments of one stage, without running it: image, user, network, mounts, env, name, workdir, command. */
-export function dockerStageArgs(input: DockerStageInput): DockerStage {
-  const mirrorDir = path.join(input.runDir, input.stage);
-  const stateDir = path.join(mirrorDir, "state");
-  const name = containerName(input.projectId, input.runId, input.stage);
-  const args = [
-    "run",
-    "--rm",
-    "--name",
-    name,
-    "--network",
-    "host",
-    "--user",
-    `${input.uid}:${input.gid}`,
-    "-w",
-    "/work",
-    "-v",
-    `${mirrorDir}:/work`,
-    "-v",
-    `${stateDir}:/state`,
-    "-v",
-    `${input.cacheDir}:/cache/opencode`,
-    "-v",
-    `${input.opencodeBin}:/usr/local/bin/opencode:ro`,
-    ...mountRoots(input.mcpPaths).flatMap((root) => ["-v", `${root}:${root}:ro`]),
-    "-e",
-    "HOME=/state",
-    "-e",
-    "PWD=/work",
-    "-e",
-    "XDG_CONFIG_HOME=/state/config",
-    "-e",
-    "XDG_DATA_HOME=/state/data",
-    "-e",
-    "XDG_STATE_HOME=/state/state",
-    "-e",
-    "XDG_RUNTIME_DIR=/state/runtime",
-    "-e",
-    "XDG_CACHE_HOME=/cache",
-    "-e",
-    "OPENCODE_DISABLE_FILEWATCHER=true",
-    "-e",
-    "OPENCODE_FILEWATCHER_DISABLE=true",
-    "-e",
-    "OPENCODE_PASSWORD=analysis-stage",
-    "-e",
-    `OPENCODE_STAGE_PORT=${input.port ?? 4096}`,
-    "-e",
-    `ANALYSIS_MCP_SERVERS=${input.mcpServers ?? 0}`,
-    "-e",
-    `ANALYSIS_AGENT=${input.agent}`,
-    "-e",
-    `ANALYSIS_MODEL=${input.model}`,
-    ANALYSIS_IMAGE,
-    "sh",
-    "-c",
-    STAGE_SCRIPT,
-  ];
-  return { name, args, logFile: path.join(mirrorDir, "container.log"), mirrorDir, stateDir };
-}
 
 /** The MCP servers a mirror declares, in both `mcp.<name>` and `mcp.servers.<name>` shapes. */
 function mcpEntries(mirrorDir: string): [string, unknown][] {
@@ -251,30 +128,6 @@ function mcpEntries(mirrorDir: string): [string, unknown][] {
     for (const entry of Object.entries(servers as Record<string, unknown>)) entries.set(entry[0], entry[1]);
   }
   return [...entries.entries()];
-}
-
-/** The MCP command paths a mirror declares, so their package roots are mounted into the stage container. */
-function mcpPaths(mirrorDir: string): string[] {
-  return mcpEntries(mirrorDir)
-    .map(([, entry]) => (entry as { command?: unknown } | null)?.command)
-    .filter((command): command is string[] => Array.isArray(command) && command.every((part) => typeof part === "string"))
-    .flatMap((command) => command.filter((part) => path.isAbsolute(part)));
-}
-
-function mcpServerCount(mirrorDir: string): number {
-  return mcpEntries(mirrorDir).length;
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 4096;
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 function memoryEntry(entry: unknown): unknown {
@@ -490,6 +343,7 @@ export function applyStep(stepId: string, mirrorDir: string, audit: StepAudit): 
   }
 }
 
+
 /** The steps the baseline is compared against: `baseline` first, then one stage per catalogued step of the workflow. */
 function stagePlan(workflow: string): { stage: string; kind: "baseline" | "prefix" }[] {
   const steps = measurementStepsFor(workflow).filter((step) => step.tool === "opencode");
@@ -506,11 +360,11 @@ function firstStaticAgent(spec: WorkflowSpec): string | undefined {
   return undefined;
 }
 
+/** The label recorded with the run: the workflow's first static agent when it names one, else the workflow itself. */
 function workflowAgent(workflow: string): string {
   const spec = expandWorkflowDir(workflowsDir()).get(workflow);
-  const agent = spec ? firstStaticAgent(spec) : undefined;
-  if (!agent) throw new Error(`workflow ${workflow} configures no static agent, so there is nothing to measure`);
-  return agent;
+  if (!spec) throw new Error(`workflow ${workflow} is not installed in ${workflowsDir()}`);
+  return firstStaticAgent(spec) ?? workflow;
 }
 
 export function consentFile(projectDir: string): string {
@@ -571,28 +425,87 @@ async function ensureImageOf(runner: AnalysisRunner, image: string): Promise<str
   return pulled;
 }
 
-async function stageSpec(state: LiveRun, stage: string, runDir: string, audit: StepAudit): Promise<{ spec: StageSpec; note: string | null }> {
+const FIXTURE_GOAL = "In this disposable Hello World sandbox fixture, create hello.txt containing exactly Hello World, verify it, then commit the change and open a pull request.";
+
+/** The fixture files every stage of one run shares, with one random nonce so the fixture is disposable and unique. */
+function fixtureFiles(token: string): Record<string, string> {
+  return {
+    "README.md": `# Disposable Hello World fixture ${token}\n\nThis folder is a fresh copy for one measured workflow run.\n`,
+    "package.json": `${JSON.stringify({ name: `sandbox-fixture-${token}`, private: true, scripts: { test: "node -e \"const fs=require('node:fs');if(fs.readFileSync('hello.txt','utf8')!=='Hello World\\n')process.exit(1)\"" } }, null, 2)}\n`,
+  };
+}
+
+function agentCanWrite(mirrorDir: string, agent: string): boolean {
+  const file = path.join(mirrorDir, ".opencode", "agents", `${agent}.md`);
+  if (!fs.existsSync(file)) return true;
+  const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+  if (!parsed) return true;
+  const permission = parsed.fields.permission;
+  if (!permission || typeof permission !== "object" || Array.isArray(permission)) return true;
+  const record = permission as Record<string, unknown>;
+  if (record.edit === undefined && record.write === undefined && record.bash === undefined) return true;
+  const allowed = (value: unknown): boolean => {
+    if (value === undefined) return false;
+    if (typeof value === "string") return value !== "deny";
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return false;
+    const broad = (value as Record<string, unknown>)["*"];
+    if (broad !== undefined) return broad !== "deny";
+    return entries.some(([, entry]) => entry === "allow");
+  };
+  return allowed(record.edit) || allowed(record.write) || allowed(record.bash);
+}
+
+function sandboxChecks(workflow: string, mirrorDir: string): SandboxScenario["checks"] {
+  const spec = expandWorkflowDir(workflowsDir()).get(workflow);
+  const nodes = spec?.nodes ?? [];
+  const agents = [...new Set(nodes.flatMap((node) => [...(node.agent ? [node.agent] : []), ...(node.agents ?? []).map((entry) => entry.agent).filter((name): name is string => typeof name === "string")]))];
+  const writes = agents.length === 0 || agents.some((agent) => agentCanWrite(mirrorDir, agent));
+  if (!writes) return [];
+  const text = nodes.map((node) => `${node.description ?? ""}\n${node.prompt ?? ""}`).join("\n");
+  const delivers = /\bgh\s+pr\s+create\b|\bgit\s+(?:commit|push)\b|\bconventional commit\b/i.test(text);
+  if (delivers) {
+    return [
+      { kind: "file", path: "hello.txt", equals: "Hello World\n" },
+      { kind: "gitCommit", messageContains: "Add Hello World" },
+      { kind: "pullRequest", titleContains: "Add Hello World" },
+    ];
+  }
+  return agents.length === 0 ? [{ kind: "file", path: "hello.txt", equals: "Hello World\n" }] : [];
+}
+
+function sandboxScenario(runId: string, stage: string, workflow: string, mirrorDir: string, files: Record<string, string>): SandboxScenario {
+  return {
+    id: `${runId}-${stage}`,
+    workflow,
+    goal: FIXTURE_GOAL,
+    fixture: { assetsFrom: mirrorDir, files },
+    answers: {},
+    model: { driver: "hello-world" },
+    gateway: { repository: "sandbox/project" },
+    checks: sandboxChecks(workflow, mirrorDir),
+    timeoutMs: STAGE_TIMEOUT_MS,
+  };
+}
+
+async function stageSpec(state: LiveRun, stage: string, runDir: string, audit: StepAudit, files: Record<string, string>): Promise<{ spec: StageSpec; note: string | null }> {
   const mirrorDir = path.join(runDir, stage);
   fs.rmSync(mirrorDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(mirrorDir, "state"), { recursive: true });
   mirrorProject(state.projectDir, mirrorDir);
   const applied = stage === "baseline" ? null : applyStep(stage, mirrorDir, audit);
-  const docker = dockerStageArgs({
-    projectId: state.projectId,
-    runId: state.runId,
+  const spec: StageSpec = {
+    name: containerName(state.projectId, state.runId, stage),
+    logFile: path.join(mirrorDir, "container.log"),
+    mirrorDir,
+    stateDir: path.join(mirrorDir, "state"),
     stage,
-    runDir,
-    cacheDir: packageCache(),
-    opencodeBin: state.binary.path,
-    uid: userId(),
-    gid: groupId(),
-    agent: state.agent,
-    model: STUB_MODEL,
-    mcpPaths: mcpPaths(mirrorDir),
-    mcpServers: mcpServerCount(mirrorDir),
-    port: await freePort(),
-  });
-  return { spec: { ...docker, stage, runId: state.runId, projectId: state.projectId }, note: applied?.note ?? null };
+    runId: state.runId,
+    projectId: state.projectId,
+    scenario: sandboxScenario(state.runId, stage, state.workflow, mirrorDir, files),
+  };
+  return { spec, note: applied?.note ?? null };
 }
 
 function stageAudit(projectDir: string, workflow: string): StepAudit {
@@ -608,50 +521,153 @@ function removeRunDir(state: LiveRun): void {
   fs.rmSync(path.join(state.projectDir, ".factory", "analysis", state.runId), { recursive: true, force: true });
 }
 
+/** Runs one stage's real workflow in a disposable sandbox and turns its captured agent requests into one measurement. */
+async function runSandboxStage(spec: StageSpec): Promise<StageMeasurement> {
+  const stateRoot = path.join(path.dirname(spec.mirrorDir), `.sandbox-${spec.stage}`);
+  const result = await runSandboxWorkflow({
+    stateRoot,
+    scenario: spec.scenario,
+    logFile: spec.logFile,
+    containerName: spec.name,
+    timeoutMs: STAGE_TIMEOUT_MS,
+    keepWorkspace: process.env.FACTORY_ANALYSIS_KEEP === "1",
+  });
+  if (!result.ok) {
+    throw new Error(`${spec.stage} sandbox workflow did not finish: ${result.error ?? `status ${result.workflowStatus ?? "unknown"}`} (log ${spec.logFile})`);
+  }
+  const failedChecks = result.checks.filter((check) => !check.ok);
+  if (failedChecks.length > 0) {
+    const detail = failedChecks.map((check) => check.detail).join("; ");
+    throw new Error(`${spec.stage} sandbox workflow task checks failed: ${detail} (log ${spec.logFile})`);
+  }
+  const metrics = result.gateway.agentModel;
+  if (metrics.requests === 0) {
+    throw new Error(`the ${spec.stage} sandbox workflow captured no agent request (log ${spec.logFile})`);
+  }
+  const evidence: StageEvidence = {
+    workflowStatus: result.workflowStatus,
+    requests: metrics.requests,
+    modelRequests: result.modelRequests.length,
+    checksPassed: result.passed,
+    changes: result.changes.files,
+    checks: result.checks.map((check) => ({ ok: check.ok, detail: check.detail })),
+    gitActions: result.gateway.gitActions,
+    pullRequests: result.gateway.pullRequests.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+    denied: result.gateway.denied,
+    ...(result.answersUsed ? { answers: result.answersUsed } : {}),
+  };
+  return {
+    systemChars: metrics.systemChars,
+    toolCount: metrics.toolCount,
+    requestBytes: metrics.requestBytes,
+    tokens: charToTokens(metrics.systemChars),
+    requests: metrics.requests,
+    workflowStatus: result.workflowStatus,
+    checksPassed: result.passed,
+    evidence,
+  };
+}
+
+function completedStagePatch(measurement: StageMeasurement, deltaVsBaseline: number, note: string | null): Partial<StageRow> {
+  return {
+    status: "completed",
+    capturedTokens: measurement.tokens ?? charToTokens(measurement.systemChars),
+    systemChars: measurement.systemChars,
+    toolCount: measurement.toolCount,
+    requestBytes: measurement.requestBytes,
+    deltaVsBaseline,
+    note,
+    finishedAt: new Date().toISOString(),
+    ...(measurement.requests !== undefined ? { requests: measurement.requests } : {}),
+    ...(measurement.workflowStatus !== undefined ? { workflowStatus: measurement.workflowStatus } : {}),
+    ...(measurement.checksPassed !== undefined ? { checksPassed: measurement.checksPassed } : {}),
+    ...(measurement.evidence !== undefined ? { evidence: measurement.evidence } : {}),
+  };
+}
+
 async function runStages(state: LiveRun): Promise<void> {
   const projectDir = state.projectDir;
   const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
+  const files = fixtureFiles(crypto.randomBytes(6).toString("hex"));
   let baselineTokens: number | null = null;
   let failure: string | null = null;
   try {
     const audit = stageAudit(projectDir, state.workflow);
     const approved = approvedSteps(projectDir, state.workflow);
-    for (const planned of stagePlan(state.workflow)) {
+    const plannedStages = stagePlan(state.workflow);
+    if (state.runner.parallelStages) {
+      const runnable: typeof plannedStages = [];
+      for (const planned of plannedStages) {
+        if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+          appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `${planned.stage} has no recorded approval; apply the step first.` });
+          continue;
+        }
+        appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "running" });
+        runnable.push(planned);
+        state.activeStages.add(planned.stage);
+      }
+      state.stage = runnable[0]?.stage ?? null;
+      const outcomes = await Promise.all(
+        runnable.map(async (planned) => {
+          const logFile = path.join(runDir, planned.stage, "container.log");
+          try {
+            const { spec, note } = await stageSpec(state, planned.stage, runDir, audit, files);
+            const measurement = await state.runner.runStage(spec);
+            return { planned, logFile, measurement, note };
+          } catch (error) {
+            return { planned, logFile, error: errorMessage(error) };
+          }
+        }),
+      );
       if (state.cancelled) return;
-      if (failure) {
-        appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `not run: ${failure}` });
-        continue;
+      for (const outcome of outcomes) {
+        state.activeStages.delete(outcome.planned.stage);
       }
-      if (planned.kind === "prefix" && !approved.has(planned.stage)) {
-        appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `${planned.stage} has no recorded approval; apply the step first.` });
-        continue;
+      const baseline = outcomes.find((outcome) => outcome.planned.kind === "baseline" && "measurement" in outcome);
+      if (baseline && "measurement" in baseline && baseline.measurement) baselineTokens = baseline.measurement.tokens ?? charToTokens(baseline.measurement.systemChars);
+      for (const outcome of outcomes) {
+        if ("error" in outcome) {
+          const message = outcome.error ?? "stage failed";
+          failure ??= message;
+          updateStage(projectDir, state.runId, outcome.planned.stage, { status: "failed", note: `${message} (log ${outcome.logFile})`, finishedAt: new Date().toISOString() });
+          continue;
+        }
+        const tokens = outcome.measurement.tokens ?? charToTokens(outcome.measurement.systemChars);
+        const delta = outcome.planned.kind === "baseline" ? 0 : tokens - (baselineTokens ?? tokens);
+        updateStage(projectDir, state.runId, outcome.planned.stage, completedStagePatch(outcome.measurement, delta, outcome.note));
       }
-      appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "running" });
-      state.stage = planned.stage;
-      const logFile = path.join(runDir, planned.stage, "container.log");
-      try {
-        const { spec, note } = await stageSpec(state, planned.stage, runDir, audit);
-        const measurement = await state.runner.runStage(spec);
+      state.stage = null;
+    } else {
+      for (const planned of plannedStages) {
         if (state.cancelled) return;
-        const capturedTokens = charToTokens(measurement.systemChars);
-        const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
-        if (planned.kind === "baseline") baselineTokens = capturedTokens;
-        updateStage(projectDir, state.runId, planned.stage, {
-          status: "completed",
-          capturedTokens,
-          systemChars: measurement.systemChars,
-          toolCount: measurement.toolCount,
-          requestBytes: measurement.requestBytes,
-          deltaVsBaseline,
-          note,
-          finishedAt: new Date().toISOString(),
-        });
-      } catch (error) {
-        if (state.cancelled) return;
-        failure = errorMessage(error);
-        updateStage(projectDir, state.runId, planned.stage, { status: "failed", note: `${failure} (log ${logFile})`, finishedAt: new Date().toISOString() });
-      } finally {
-        state.stage = null;
+        if (failure) {
+          appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `not run: ${failure}` });
+          continue;
+        }
+        if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+          appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "unapproved", note: `${planned.stage} has no recorded approval; apply the step first.` });
+          continue;
+        }
+        appendStage(projectDir, { runId: state.runId, stage: planned.stage, status: "running" });
+        state.stage = planned.stage;
+        state.activeStages.add(planned.stage);
+        const logFile = path.join(runDir, planned.stage, "container.log");
+        try {
+          const { spec, note } = await stageSpec(state, planned.stage, runDir, audit, files);
+          const measurement = await state.runner.runStage(spec);
+          if (state.cancelled) return;
+          const capturedTokens = measurement.tokens ?? charToTokens(measurement.systemChars);
+          const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
+          if (planned.kind === "baseline") baselineTokens = capturedTokens;
+          updateStage(projectDir, state.runId, planned.stage, completedStagePatch(measurement, deltaVsBaseline, note));
+        } catch (error) {
+          if (state.cancelled) return;
+          failure = errorMessage(error);
+          updateStage(projectDir, state.runId, planned.stage, { status: "failed", note: `${failure} (log ${logFile})`, finishedAt: new Date().toISOString() });
+        } finally {
+          state.activeStages.delete(planned.stage);
+          state.stage = null;
+        }
       }
     }
     if (state.cancelled) return;
@@ -668,6 +684,7 @@ async function runStages(state: LiveRun): Promise<void> {
     finishFailure(state, errorMessage(error));
   } finally {
     if (state.cancelled) return;
+    state.activeStages.clear();
     removeRunDir(state);
     liveRuns.delete(state.runId);
   }
@@ -695,7 +712,7 @@ export async function startAnalysis(input: StartAnalysisInput, runner: AnalysisR
   const runId = `analysis-${crypto.randomBytes(4).toString("hex")}`;
   const projectId = input.projectId?.trim() || path.basename(projectDir);
   recordRun(projectDir, { id: runId, projectId, workflow: input.workflow, tool: input.tool, agent, status: "running", startedAt: new Date().toISOString(), fingerprint: resolved });
-  const state: LiveRun = { runId, projectId, projectDir, workflow: input.workflow, tool: input.tool, agent, binary, runner, stage: null, cancelled: false, fingerprint: resolved };
+  const state: LiveRun = { runId, projectId, projectDir, workflow: input.workflow, tool: input.tool, agent, binary, runner, stage: null, activeStages: new Set(), cancelled: false, fingerprint: resolved };
   liveRuns.set(runId, state);
   void runStages(state).catch(() => undefined);
   return runId;
@@ -706,13 +723,19 @@ export async function stopAnalysis(runId: string): Promise<void> {
   const state = liveRuns.get(runId);
   if (!state) return;
   state.cancelled = true;
-  const running = state.stage;
+  const running = state.activeStages.size > 0 ? [...state.activeStages] : state.stage ? [state.stage] : [];
   const finishedAt = new Date().toISOString();
-  if (running) {
-    const stages = [running];
+  if (running.length > 0) {
+    const stages = [...running];
     if (state.runner.stopRun) await state.runner.stopRun({ projectId: state.projectId, runId, stages });
-    else await state.runner.remove?.(containerName(state.projectId, runId, running));
-    updateStage(state.projectDir, runId, running, { status: "stopped", finishedAt, note: "stopped from the viewer" });
+    else {
+      for (const stage of stages) {
+        await state.runner.remove?.(containerName(state.projectId, runId, stage));
+      }
+    }
+    for (const stage of stages) {
+      updateStage(state.projectDir, runId, stage, { status: "stopped", finishedAt, note: "stopped from the viewer" });
+    }
   }
   finishRun(state.projectDir, runId, { status: "stopped", finishedAt });
   fs.rmSync(path.join(state.projectDir, ".factory", "analysis", runId), { recursive: true, force: true });
@@ -811,14 +834,15 @@ export async function recoverAnalysis(input: { projectDir: string; projectId: st
   return { removed: [...removed] };
 }
 
-/** The Docker runner of this module: the pinned image, one container per stage and the capture stub of each stage. */
+/** The Docker runner of this module: the pinned base image and one disposable sandbox workflow per stage. */
 export function defaultAnalysisRunner(): AnalysisRunner {
   return {
     imageComponent: () => dockerImageComponent(),
     pull: () => {
       execFileSync("docker", ["pull", ANALYSIS_IMAGE], { stdio: "ignore", timeout: 600_000 });
     },
-    runStage: runDockerStage,
+    runStage: runSandboxStage,
+    parallelStages: true,
     remove: (name) => removeContainer(name),
     recover: (projectId: string, liveRunIds: string[]) => removeLeftoverContainers(projectId, liveRunIds),
   };
@@ -830,49 +854,5 @@ function removeContainer(name: string): void {
     execFileSync("docker", ["rm", "-f", name], { stdio: "ignore", timeout: 30_000 });
   } catch {
     return;
-  }
-}
-
-/** Runs one container to its exit, streaming its stderr into the log file; `null` means the timeout killed it. */
-function runContainer(name: string, args: string[], logFile: string, timeoutMs: number): Promise<number | null> {
-  return new Promise((resolve, reject) => {
-    const log = fs.openSync(logFile, "w");
-    const child = spawn("docker", args, { stdio: ["ignore", "ignore", log] });
-    let done = false;
-    const finish = (value: number | null, error?: unknown) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      fs.closeSync(log);
-      if (error) reject(error instanceof Error ? error : new Error(String(error)));
-      else resolve(value);
-    };
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      removeContainer(name);
-      finish(null);
-    }, timeoutMs);
-    child.once("error", (error) => finish(null, error));
-    child.once("exit", (code) => finish(code));
-  });
-}
-
-/** Runs one stage in Docker against the capture stub and reads the request OpenCode really sent. */
-async function runDockerStage(spec: StageSpec): Promise<StageMeasurement> {
-  const stub = await startCaptureStub();
-  try {
-    writeStubProvider(spec.mirrorDir, stub.port);
-    fs.mkdirSync(spec.stateDir, { recursive: true });
-    const code = await runContainer(spec.name, spec.args, spec.logFile, STAGE_TIMEOUT_MS).catch((error: unknown) => {
-      throw new Error(`the ${spec.stage} container could not start: ${errorMessage(error)} (log ${spec.logFile})`);
-    });
-    if (code !== 0) throw new Error(`the ${spec.stage} container did not finish cleanly (exit ${code ?? "killed"}) (log ${spec.logFile})`);
-    const failure = mcpStartFailure(fs.readFileSync(spec.logFile, "utf8"));
-    if (failure) throw new Error(`a configured MCP server failed to start: ${failure} (log ${spec.logFile})`);
-    const capture: CapturedRequest | null = capturedRequest(stub.requests);
-    if (!capture) throw new Error(`the ${spec.stage} stage captured no completion request (log ${spec.logFile})`);
-    return capture;
-  } finally {
-    await stub.close();
   }
 }

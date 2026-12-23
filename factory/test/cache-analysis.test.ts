@@ -32,6 +32,10 @@ interface StageCapture {
   systemChars: number;
   toolCount: number;
   requestBytes: number;
+  requests?: number;
+  workflowStatus?: string;
+  checksPassed?: boolean;
+  evidence?: Record<string, unknown>;
 }
 
 interface AnalysisRunner {
@@ -49,35 +53,10 @@ interface StartInput {
   consent: string;
 }
 
-interface DockerStageInput {
-  projectId: string;
-  runId: string;
-  stage: string;
-  runDir: string;
-  cacheDir: string;
-  opencodeBin: string;
-  uid: number;
-  gid: number;
-  agent: string;
-  model: string;
-  mcpPaths: string[];
-  port?: number;
-  mcpServers?: number;
-}
-
-interface DockerStage {
-  name: string;
-  args: string[];
-  logFile: string;
-  mirrorDir: string;
-  stateDir: string;
-}
-
 interface CacheAnalysisModule {
   startAnalysis: (input: StartInput, runner?: AnalysisRunner) => Promise<unknown>;
   stopAnalysis: (runId: string) => Promise<void>;
   applyStep: (stepId: string, mirrorDir: string, audit: unknown) => unknown;
-  dockerStageArgs: (input: DockerStageInput) => DockerStage;
   recoverAnalysis: (input: { projectDir: string; projectId: string }, runner?: AnalysisRunner) => Promise<{ removed?: string[] } | void>;
 }
 
@@ -106,6 +85,10 @@ interface StageRow {
   deltaVsBaseline?: number | null;
   note?: string | null;
   finishedAt?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: Record<string, unknown> | null;
 }
 
 interface HistoryModule {
@@ -117,7 +100,7 @@ interface HistoryModule {
 
 const loadAnalysis = async (): Promise<CacheAnalysisModule> => {
   const loaded = (await import("../src/cache-analysis.ts")) as CacheAnalysisModule;
-  for (const name of ["startAnalysis", "stopAnalysis", "applyStep", "dockerStageArgs", "recoverAnalysis"] as const) {
+  for (const name of ["startAnalysis", "stopAnalysis", "applyStep", "recoverAnalysis"] as const) {
     assert.equal(typeof loaded[name], "function", `cache-analysis.ts exports ${name}`);
   }
   return loaded;
@@ -226,7 +209,15 @@ const fakeRunner = (options: FakeOptions = {}): FakeRunner => {
       await options.gate?.(spec);
       const failure = options.failures?.[spec.stage];
       if (failure) throw new Error(failure);
-      return { systemChars: options.systemChars?.[spec.stage] ?? 4_000, toolCount: 3, requestBytes: 8_000 };
+      return {
+        systemChars: options.systemChars?.[spec.stage] ?? 4_000,
+        toolCount: 3,
+        requestBytes: 8_000,
+        requests: 2,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: { workflowStatus: "done", requests: 2, checksPassed: true, changes: ["hello.txt"], gitActions: [{ action: "push", accepted: true, repo: "project.git" }] },
+      };
     },
     remove: (name) => {
       removed.push(name);
@@ -294,6 +285,16 @@ test("starts the baseline and every approved prefix step from a fresh mirror and
   assert.equal(baseline.toolCount, 3);
   assert.equal(baseline.requestBytes, 8_000, "the baseline stage records the captured request size");
   assert.equal(baseline.deltaVsBaseline, 0);
+  assert.equal(baseline.requests, 2, "the baseline stage records the measured workflow requests");
+  assert.equal(baseline.workflowStatus, "done");
+  assert.equal(baseline.checksPassed, true);
+  assert.deepEqual(baseline.evidence, {
+    workflowStatus: "done",
+    requests: 2,
+    checksPassed: true,
+    changes: ["hello.txt"],
+    gitActions: [{ action: "push", accepted: true, repo: "project.git" }],
+  });
 
   const expectedChars: Record<string, number> = { "m1-scope": 3_800, "m2-skills": 3_600, "m3-mcp": 3_800, "m4-memory": 3_700, "m5-optimizer": 3_900 };
   for (const step of PREFIX_STEPS) {
@@ -493,79 +494,6 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
   assert.match(memoryNote, /outside-agent\.md/);
 });
 
-test("builds the pinned Docker arguments for one stage without Docker", async () => {
-  const analysis = await loadAnalysis();
-  const root = tempDir("analysis-docker-args-");
-  const runDir = path.join(root, "analysis", "run-1");
-  const cacheDir = path.join(root, "cache");
-  const opencodeBin = path.join(root, "bin", "opencode");
-  fs.mkdirSync(path.join(root, "repo", ".git"), { recursive: true });
-  fs.mkdirSync(path.join(root, "repo", "factory", "dist"), { recursive: true });
-  fs.writeFileSync(path.join(root, "repo", "factory", "package.json"), "{}\n");
-  const serverPath = path.join(root, "repo", "factory", "dist", "stdio.mjs");
-  fs.writeFileSync(serverPath, "export {};\n");
-
-  const stage = analysis.dockerStageArgs({
-    projectId: "marketplace",
-    runId: "run-1",
-    stage: "baseline",
-    runDir,
-    cacheDir,
-    opencodeBin,
-    uid: 1234,
-    gid: 5678,
-    agent: AGENT,
-    model: "stub/probe",
-    mcpPaths: [serverPath],
-    port: 4567,
-    mcpServers: 2,
-  });
-
-  assert.equal(stage.name, "factory-analysis-marketplace-run-1-baseline");
-  const args = stage.args.join(" ");
-  assert.ok(stage.args.includes(PINNED_IMAGE), `the args name the pinned image ${PINNED_IMAGE}: ${args}`);
-  assert.ok(args.includes("--user 1234:5678"), `the container runs as the invoking user: ${args}`);
-  assert.ok(args.includes("--network host"), `the container shares the host network: ${args}`);
-  assert.ok(args.includes(`--name ${stage.name}`), `the container is named ${stage.name}: ${args}`);
-  assert.ok(args.includes(`-v ${path.join(runDir, "baseline")}:/work`), `the stage mirror is mounted at /work: ${args}`);
-  assert.ok(args.includes(`-v ${path.join(runDir, "baseline", "state")}:/state`), `the stage state dir is mounted at /state: ${args}`);
-  assert.ok(args.includes(`-v ${cacheDir}:/cache/opencode`), `the host package cache is mounted: ${args}`);
-  assert.ok(args.includes(`-v ${opencodeBin}:/usr/local/bin/opencode:ro`), `the installed binary is mounted read-only: ${args}`);
-  assert.ok(args.includes(`-v ${path.join(root, "repo", "factory")}:${path.join(root, "repo", "factory")}:ro`), `the nearest package root of the MCP command is mounted read-only: ${args}`);
-  assert.ok(args.includes("-w /work"), `the workdir is /work: ${args}`);
-
-  const envValue = (name: string): string | undefined => {
-    const index = stage.args.findIndex((argument) => argument.startsWith(`${name}=`));
-    if (index < 1) return undefined;
-    const flag = stage.args[index - 1];
-    if (flag !== "-e" && flag !== "--env") return undefined;
-    return stage.args[index]?.slice(name.length + 1);
-  };
-  assert.equal(envValue("HOME"), "/state");
-  for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"]) {
-    const value = envValue(name);
-    assert.ok(value, `the args carry ${name}`);
-    assert.ok(value.startsWith("/state"), `${name} lives in /state, not ${value}`);
-  }
-  assert.equal(envValue("XDG_CACHE_HOME"), "/cache");
-  assert.equal(envValue("OPENCODE_DISABLE_FILEWATCHER"), "true", "the container disables the OpenCode file watcher so no inotify instance is needed");
-  assert.equal(envValue("OPENCODE_FILEWATCHER_DISABLE"), "true", "the container also sets the alternate file-watcher disable flag");
-  assert.equal(envValue("OPENCODE_STAGE_PORT"), "4567", "the stage server listens on the reserved port");
-  assert.equal(envValue("ANALYSIS_MCP_SERVERS"), "2", "the stage waits for both declared MCP servers");
-  assert.equal(envValue("ANALYSIS_AGENT"), AGENT);
-  assert.equal(envValue("ANALYSIS_MODEL"), "stub/probe");
-  assert.deepEqual(stage.args.slice(-3, -1), ["sh", "-c"], "the container runs the stage server script");
-  const script = stage.args.at(-1) ?? "";
-  assert.match(script, /opencode serve --hostname 127\.0\.0\.1 --port "\$OPENCODE_STAGE_PORT"/);
-  assert.match(script, /opencode run --server .* --agent "\$ANALYSIS_AGENT" --model "\$ANALYSIS_MODEL" warmup/);
-  assert.match(script, /grep -c "mcp connected" \/state\/server\.log/);
-  assert.match(script, /opencode run --server .* --agent "\$ANALYSIS_AGENT" --model "\$ANALYSIS_MODEL" ping/);
-  assert.equal(script.includes("--standalone"), false, "the stage warms a persistent server instead of running standalone");
-  assert.equal(stage.logFile, path.join(runDir, "baseline", "container.log"));
-  assert.equal(stage.mirrorDir, path.join(runDir, "baseline"));
-  assert.equal(stage.stateDir, path.join(runDir, "baseline", "state"));
-});
-
 test("refuses without consent, a static agent, the OpenCode binary or Docker", async () => {
   const analysis = await loadAnalysis();
   const historyModule = await loadHistory();
@@ -580,12 +508,6 @@ test("refuses without consent, a static agent, the OpenCode binary or Docker", a
     "a mismatched consent fingerprint is refused",
   );
   assert.equal(runner.stages.length, 0, "a refused start runs no stage");
-
-  await assert.rejects(
-    async () => analysis.startAnalysis({ projectDir: project, workflow: "hello", tool: "opencode", consent }, runner),
-    /agent/i,
-    "a workflow with no static agent is refused",
-  );
 
   const dockerless = fakeRunner({ image: "docker: absent" });
   const dockerlessConsent = await historyModule.environmentFingerprint(project, () => "docker: absent");

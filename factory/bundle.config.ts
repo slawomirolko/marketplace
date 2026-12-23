@@ -8,7 +8,7 @@ export default defineConfig({
     emptyOutDir: true,
     minify: false,
     rollupOptions: {
-      input: { stdio: "src/stdio.ts", "viewer-server": "src/viewer-server.ts", "install-opencode": "src/install-opencode.ts" },
+      input: { stdio: "src/stdio.ts", "viewer-server": "src/viewer-server.ts", "install-opencode": "src/install-opencode.ts", "sandbox-entry": "src/sandbox-entry.ts" },
       output: { format: "es", entryFileNames: "[name].mjs", chunkFileNames: "[name].mjs" },
     },
   },

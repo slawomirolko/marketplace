@@ -777,6 +777,51 @@ describe("OpenCode analysis", () => {
     expect(row).toHaveTextContent(/worse measured/);
   });
 
+  test("the measured stages surface their sandbox requests, workflow status and checks", async () => {
+    serveInstalled();
+    serveAudit();
+    const measuredRun = {
+      ...analysisRun,
+      stages: [
+        {
+          ...BASELINE_STAGE,
+          requests: 43,
+          workflowStatus: "done",
+          checksPassed: true,
+          evidence: { changes: ["hello.txt"], pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }] },
+        },
+        {
+          ...MEASURED_STAGE,
+          stage: "m2-skills",
+          requests: 39,
+          workflowStatus: "done",
+          checksPassed: true,
+          evidence: { changes: ["hello.txt"], pullRequests: [] },
+        },
+      ],
+    };
+    server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [measuredRun], lastRun: { ...measuredRun, stale: false, changedFiles: [] } })));
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    await waitFor(() => expect(panel).toHaveTextContent(/baseline done · checks passed · 43 requests/));
+    expect(panel).toHaveTextContent(/m2-skills done · checks passed · 39 requests/);
+    expect(panel).toHaveTextContent(/changes hello\.txt/);
+    expect(panel).toHaveTextContent(/PR #1 Add Hello World/);
+    const table = stepsTable(panel);
+    expect(within(table).getByRole("columnheader", { name: /^requests$/i })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /^workflow$/i })).toBeInTheDocument();
+    const row = within(table).getByRole("row", { name: /m2-skills/ });
+    expect(row).toHaveTextContent(/39/);
+    expect(row).toHaveTextContent(/done · checks passed/);
+    const dialog = await openSteps(user, panel);
+    const dialogRow = within(dialog).getByRole("row", { name: /m2-skills/ });
+    expect(dialogRow).toHaveTextContent(/39/);
+    expect(dialogRow).toHaveTextContent(/done · checks passed/);
+  });
+
   test("a step row names the audit estimate and the measured delta of the newest analysis", async () => {
     serveInstalled();
     serveAudit({

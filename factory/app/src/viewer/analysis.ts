@@ -130,11 +130,23 @@ export const runsNewestFirst = (runs: AnalysisRun[]): AnalysisRun[] =>
     return rightAt - leftAt;
   });
 
-export const measuredStages = (history: AnalysisHistory | null): Map<string, number | null> => {
+export const measuredStageDetails = (history: AnalysisHistory | null): Map<string, AnalysisStage> => {
   if (!history) {
     return new Map();
   }
   const completed = runsNewestFirst(history.runs.filter((run) => run.status === "completed"));
   const newest = completed[0] ?? (history.lastRun?.status === "completed" ? history.lastRun : null);
-  return new Map((newest?.stages ?? []).map((stage) => [stage.stage, stage.deltaVsBaseline ?? null]));
+  return new Map((newest?.stages ?? []).map((stage) => [stage.stage, stage]));
+};
+
+export const measuredStages = (history: AnalysisHistory | null): Map<string, number | null> =>
+  new Map([...measuredStageDetails(history).entries()].map(([stage, detail]) => [stage, detail.deltaVsBaseline ?? null]));
+
+export const stageWorkflowText = (stage: AnalysisStage | undefined): string => {
+  if (!stage || (!stage.workflowStatus && stage.checksPassed === undefined)) {
+    return "—";
+  }
+  const status = stage.workflowStatus ?? "unknown";
+  const checks = stage.checksPassed === true ? "checks passed" : stage.checksPassed === false ? "checks failed" : "checks unknown";
+  return `${status} · ${checks}`;
 };

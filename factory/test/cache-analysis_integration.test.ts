@@ -46,6 +46,19 @@ interface StageRow {
   requestBytes?: number | null;
   deltaVsBaseline?: number | null;
   note?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: {
+    workflowStatus?: string;
+    requests?: number;
+    checksPassed?: boolean;
+    changes?: string[];
+    checks?: { ok: boolean; detail: string }[];
+    gitActions?: { action: string; accepted: boolean; repo: string }[];
+    pullRequests?: { number: number; title: string; url: string }[];
+    denied?: number;
+  } | null;
 }
 
 interface WorkflowSpec {
@@ -216,6 +229,17 @@ test("measures a real baseline and a real step in Docker against the stub", { ti
     assert.ok((baseline.toolCount ?? 0) > 0, "the captured request carries the tool schemas");
     assert.equal(baseline.capturedTokens, Math.ceil((baseline.systemChars ?? 0) / 4), "capturedTokens is ceil(systemChars / 4)");
     assert.equal(run.baselineTokens, baseline.capturedTokens);
+    assert.equal(baseline.workflowStatus, "done", "the baseline stage ran the real workflow to done");
+    assert.equal(baseline.checksPassed, true, "the baseline sandbox passed its fixture checks");
+    assert.ok((baseline.requests ?? 0) > 0, "the baseline stage recorded the real agent requests");
+    assert.equal(baseline.evidence?.workflowStatus, "done");
+    assert.equal(baseline.evidence?.checksPassed, true);
+    assert.ok((baseline.evidence?.requests ?? 0) > 0);
+    assert.ok(Array.isArray(baseline.evidence?.changes), "the stage evidence lists the files the workflow changed");
+    assert.ok(Array.isArray(baseline.evidence?.gitActions), "the stage evidence lists the simulated git actions");
+    assert.ok(Array.isArray(baseline.evidence?.pullRequests), "the stage evidence lists the simulated pull requests");
+    assert.ok((baseline.evidence?.checks ?? []).every((check) => check.ok), JSON.stringify(baseline.evidence));
+    assert.equal(baseline.evidence?.denied !== undefined, true, "the stage evidence counts denied external hosts");
 
     for (const stepId of STEP_IDS) {
       const step = stages.find((row) => row.runId === runId && row.stage === stepId);
@@ -226,6 +250,12 @@ test("measures a real baseline and a real step in Docker against the stub", { ti
       assert.ok((step.requestBytes ?? 0) < (baseline.requestBytes ?? 0), `${stepId} shrinks the captured request body below the baseline`);
       assert.ok((step.deltaVsBaseline ?? 0) < 0, `${stepId} reports a negative delta against the baseline`);
       assert.equal(step.deltaVsBaseline, (step.capturedTokens ?? 0) - (baseline.capturedTokens ?? 0));
+      assert.equal(step.workflowStatus, "done", `${stepId} ran the real workflow to done`);
+      assert.equal(step.checksPassed, true, `${stepId} passed its fixture checks`);
+      assert.ok((step.requests ?? 0) > 0, `${stepId} recorded the real agent requests`);
+      assert.equal(step.evidence?.checksPassed, true);
+      assert.ok((step.evidence?.checks ?? []).every((check) => check.ok), JSON.stringify(step.evidence));
+      assert.ok(step.evidence?.changes !== undefined);
     }
   } finally {
     if (!completed) {

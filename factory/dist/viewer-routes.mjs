@@ -1,4 +1,6 @@
-import { $ as object, At as writeFileAtomic, B as ZodObject, C as appendMeasurements, Ct as homeDataDir, D as readMeasurements, Dt as readSources, E as readAttachment, Et as readJsonFile, F as ZodBoolean, G as array, H as ZodString, I as ZodDefault, K as boolean, M as require_dist, N as mustache, O as writeAttachment, P as ZodArray, Q as number, R as ZodNullable, S as withEach, T as isSessionTool, Tt as longPath, U as _enum, V as ZodOptional, _ as isParseSpec, a as defaultLedgerFile, b as readPath, bt as FACTORY_DIR, c as recordApproval, d as workflowOf, f as workflowsDir, g as loadWorkflowSpecs, h as loadWorkflowDir, i as defaultApprovalsFile, k as validate, l as loadedWorkflows, m as listWorkflowFiles, n as charToTokens, o as readApprovalSteps, ot as toJSONSchema, p as expandWorkflowDir, rt as string, s as readAuditLedger, t as auditOpenCode, u as workflowLabel, v as parseContract, w as isSessionId, wt as loadHomeEnv, x as whenClauses, y as evaluateWhen, z as ZodNumber } from "./opencode-audit.mjs";
+import { A as ZodNullable, D as ZodBoolean, E as ZodArray, F as _enum, G as object, L as array, M as ZodObject, N as ZodOptional, O as ZodDefault, P as ZodString, Q as toJSONSchema, R as boolean, St as writeFileAtomic, T as mustache, W as number, Y as string, _ as isSessionTool, _t as longPath, a as expandWorkflowDir, b as writeAttachment, c as loadWorkflowSpecs, ft as FACTORY_DIR, g as isSessionId, h as appendMeasurements, ht as homeDataDir, i as workflowsDir, j as ZodNumber, l as isParseSpec, o as listWorkflowFiles, p as whenClauses, s as loadWorkflowDir, t as loadedWorkflows, u as parseContract, v as readAttachment, vt as readJsonFile, w as require_dist, x as validate, y as readMeasurements, yt as readSources } from "./workflows.mjs";
+import { C as projectsOf, S as memoryLayerOf, _ as describeAgent, a as Factory, b as errorMessage, c as round, d as readQuestions, f as TIERS, g as tierModels, h as saveTierModels, i as opencodeSessionExport, l as runReport, m as readTierModels, n as cliModelId, p as parseTierModelsEnv, r as hostExec, u as subgraphCosts, v as marketplaceDir, x as loadFactoryConfig, y as DEFAULT_TIER_MODELS } from "./cli-backend.mjs";
+import { a as defaultLedgerFile, c as recordApproval, i as defaultApprovalsFile, n as charToTokens, o as readApprovalSteps, s as readAuditLedger, t as auditOpenCode } from "./opencode-audit.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -6,2845 +8,11 @@ import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import crypto, { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import net from "node:net";
 import http from "node:http";
-// src/home-env.ts
-/**
-* Device settings from the factory home's .env. Every entry module imports this module first:
-* ES modules run in import order, so modules that read process.env when they load see these values.
-*/
-var homeEnv = {
-	file: path.join(homeDataDir(), ".env"),
-	loaded: loadHomeEnv()
-};
-/** One line for the start-up log: setting names only, never their values. */
-function homeEnvNote() {
-	return homeEnv.loaded.length ? `factory settings from ${homeEnv.file}: ${homeEnv.loaded.join(", ")}` : null;
-}
-// src/config.ts
-var import_dist = require_dist();
-var DEFAULT_MEMORY_LAYER = "olko-memory-layer";
-var DEFAULT_PROJECTS = {
-	markers: [
-		".agents/skill-config.md",
-		".agents/skills",
-		".opencode/agents",
-		".claude/skills",
-		".claude/agents"
-	],
-	maxDepth: 3,
-	statusWorkflow: "olko-project-status",
-	mergeWorkflow: "olko-marketplace-merge"
-};
-/** Project discovery settings from a parsed config file, with defaults. */
-function projectsOf(raw) {
-	return {
-		...DEFAULT_PROJECTS,
-		...raw?.projects ?? {}
-	};
-}
-/** FACTORY_STATUS_CLI names the CLI backend of the status workflow on this device; it replaces projects.statusBackend. */
-function withStatusCli(projects, cli = process.env.FACTORY_STATUS_CLI) {
-	if (!cli) return projects;
-	if (cli !== "claude" && cli !== "opencode") throw new Error("FACTORY_STATUS_CLI must be claude or opencode");
-	return {
-		...projects,
-		statusBackend: {
-			kind: "cli",
-			cli
-		}
-	};
-}
-/** The marketplace skill that gives an agent persistent memory, from a parsed config file. */
-function memoryLayerOf(raw) {
-	return raw?.memoryLayer ?? "olko-memory-layer";
-}
-function configFile() {
-	return process.env.FACTORY_CONFIG ?? path.join(FACTORY_DIR, "config", "factory.yaml");
-}
-function loadFactoryConfig(file = configFile()) {
-	const raw = (0, import_dist.parse)(fs.readFileSync(file, "utf8"));
-	const result = validate("factory-config", raw);
-	if (!result.valid) throw new Error(`${file}: ${result.errors.join("; ")}`);
-	return {
-		roles: raw.roles,
-		budget: {
-			maxCostUsd: raw.budget.maxCostUsd,
-			infoRatio: raw.budget.infoRatio ?? .5,
-			pauseRatio: raw.budget.pauseRatio ?? .8
-		},
-		switches: raw.switches ?? {},
-		memoryLayer: memoryLayerOf(raw),
-		projects: withStatusCli(projectsOf(raw)),
-		watches: (raw.watches ?? []).map((watch) => ({
-			...watch,
-			stableChecks: watch.stableChecks ?? 2,
-			skipWhen: watch.skipWhen ?? []
-		})),
-		...raw.supervisor ? { supervisor: raw.supervisor } : {}
-	};
-}
-// src/errors.ts
-/** The message of a thrown value, which need not be an Error. */
-function errorMessage(error) {
-	return error instanceof Error ? error.message : String(error);
-}
-// src/models.ts
-/** The model ids the factory knows by name: the short aliases a harness accepts and the default tier models. */
-var HAIKU_MODEL = "claude-haiku-5-5";
-var SONNET_MODEL = "claude-sonnet-5-5";
-var OPUS_MODEL = "claude-opus-5-5";
-/** The short model names and the full model id each one stands for. */
-var MODEL_ALIASES = {
-	haiku: HAIKU_MODEL,
-	sonnet: SONNET_MODEL,
-	opus: OPUS_MODEL
-};
-/** The proposed model of every tier for a real backend; the user can change each one at confirmation. */
-var DEFAULT_TIER_MODELS = {
-	low: HAIKU_MODEL,
-	medium: HAIKU_MODEL,
-	high: HAIKU_MODEL
-};
-/** The model names of the fake backend, one per tier. */
-var FAKE_TIER_MODELS = {
-	low: "fake-low",
-	medium: "fake-medium",
-	high: "fake-high"
-};
-// src/prices.ts
-/** USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing (read 2026-11-10); opencode/deepseek-v4.1-flash-free is OpenCode's free model (cost 0). */
-var PER_MTOK = {
-	[HAIKU_MODEL]: {
-		input: .1,
-		output: .5,
-		cacheRead: .01,
-		longContext: {
-			overTokens: 1e5,
-			input: .5,
-			output: 2.5,
-			cacheRead: .05
-		}
-	},
-	[SONNET_MODEL]: {
-		input: 2,
-		output: 10,
-		cacheRead: .1
-	},
-	[OPUS_MODEL]: {
-		input: 4,
-		output: 20,
-		cacheRead: .2
-	},
-	"opencode/deepseek-v4.1-flash-free": {
-		input: 0,
-		output: 0,
-		cacheRead: 0
-	}
-};
-var CACHE_WRITE_5M = 1.25;
-var CACHE_WRITE_1H = 2;
-function canonicalModel(model) {
-	if (!model) return null;
-	const bare = String(model).replace(/^anthropic\//, "");
-	return MODEL_ALIASES[bare] ?? bare;
-}
-function priceUsage(model, tokens, cacheWriteTtlKnown) {
-	const canonical = canonicalModel(model);
-	const base = canonical === null ? void 0 : PER_MTOK[canonical];
-	if (!base) return {
-		costUsd: null,
-		costSource: "unknown"
-	};
-	if (tokens.input == null || tokens.output == null) return {
-		costUsd: null,
-		costSource: "unknown"
-	};
-	const promptTokens = tokens.input + (tokens.cacheRead ?? 0) + (tokens.cacheWrite5m ?? 0) + (tokens.cacheWrite1h ?? 0);
-	const price = base.longContext && promptTokens > base.longContext.overTokens ? base.longContext : base;
-	const cost = tokens.input * price.input + tokens.output * price.output + (tokens.cacheRead ?? 0) * price.cacheRead + (tokens.cacheWrite5m ?? 0) * price.input * CACHE_WRITE_5M + (tokens.cacheWrite1h ?? 0) * price.input * CACHE_WRITE_1H;
-	const hasUntimedWrites = !cacheWriteTtlKnown && (tokens.cacheWrite5m ?? 0) > 0;
-	return {
-		costUsd: cost / 1e6,
-		costSource: hasUntimedWrites ? "estimated" : "measured"
-	};
-}
-// src/ledger-entries.ts
-/** Prices per million tokens for the fake backend only: fixed test numbers that make fake runs cost something, not real model prices. */
-var FAKE_PRICE_PER_MTOK = {
-	low: {
-		input: .8,
-		output: 4
-	},
-	medium: {
-		input: 3,
-		output: 15
-	},
-	high: {
-		input: 15,
-		output: 75
-	}
-};
-/** A fake model turn: token counts that grow with the turn and the agent, priced with the fake prices. */
-function fakeModelTurn(tier, turn, agentIndex = 0) {
-	const inputTokens = 3e3 + turn * 1500 + agentIndex * 700;
-	const outputTokens = 300 + turn * 50;
-	const price = FAKE_PRICE_PER_MTOK[tier];
-	return {
-		inputTokens,
-		outputTokens,
-		costUsd: (inputTokens * price.input + outputTokens * price.output) / 1e6
-	};
-}
-/** The ledger entry of a delegate agent's reply, priced from the usage the client reported. */
-function delegateEntry(work, output, usage) {
-	const inputTokens = Number.isInteger(usage.inputTokens) ? usage.inputTokens : void 0;
-	const outputTokens = Number.isInteger(usage.outputTokens) ? usage.outputTokens : void 0;
-	const hasSplit = inputTokens !== void 0 && outputTokens !== void 0;
-	const tokens = {
-		input: hasSplit ? inputTokens : null,
-		output: hasSplit ? outputTokens : null,
-		cacheRead: usage.cacheReadTokens ?? 0,
-		cacheWrite5m: usage.cacheWriteTokens ?? 0,
-		cacheWrite1h: 0
-	};
-	const priced = hasSplit ? priceUsage(usage.model ?? work.model, tokens, false) : { costUsd: null };
-	return {
-		nodePath: work.nodePath,
-		agentId: work.agentId,
-		kind: "llm",
-		tier: work.tier,
-		model: usage.model ?? work.model,
-		backend: "delegate",
-		turn: 1,
-		inputTokens: tokens.input,
-		outputTokens: tokens.output,
-		cacheReadTokens: tokens.cacheRead,
-		cacheWrite5mTokens: tokens.cacheWrite5m,
-		cacheWrite1hTokens: 0,
-		totalTokens: usage.totalTokens ?? null,
-		childSessionId: usage.childSessionId ?? null,
-		costUsd: priced.costUsd,
-		costSource: hasSplit ? "reported" : "unknown",
-		outputPreview: String(output ?? "").slice(0, 200),
-		agentName: work.agentName ?? null
-	};
-}
-/** One ledger entry per model a CLI agent used, priced from the CLI's token counts. */
-function cliEntries(result, context) {
-	return (result.usageByModel ?? []).map((usage) => {
-		const priced = priceUsage(usage.model, usage.tokens, usage.cacheWriteTtlKnown);
-		return {
-			nodePath: context.nodePath,
-			agentId: context.agentId,
-			kind: "llm",
-			tier: context.tier,
-			model: usage.model,
-			requestedModel: context.requestedModel,
-			backend: `cli:${context.cli}`,
-			turn: 1,
-			harnessTurns: result.turns,
-			inputTokens: usage.tokens.input,
-			outputTokens: usage.tokens.output,
-			cacheReadTokens: usage.tokens.cacheRead,
-			cacheWrite5mTokens: usage.tokens.cacheWrite5m,
-			cacheWrite1hTokens: usage.tokens.cacheWrite1h,
-			costUsd: priced.costUsd,
-			costSource: priced.costSource,
-			harnessCostUsd: usage.harnessCostUsd,
-			durationMs: result.durationMs,
-			outputPreview: String(result.text ?? "").slice(0, 200),
-			output: context.keepOutput ? result.text ?? null : null,
-			agentName: context.agentName
-		};
-	});
-}
-// src/marketplace-agents.ts
-/** The alphabet of agent and skill names; a name is also a file name and a CLI argument. */
-var AGENT_NAME = /^[a-z0-9-]+$/;
-function marketplaceDir() {
-	return process.env.FACTORY_MARKETPLACE_DIR ?? path.join(FACTORY_DIR, "..");
-}
-function readFrontmatter(file) {
-	const match = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-	if (!match?.[1] || match[2] === void 0) throw new Error(`${file}: no frontmatter`);
-	return {
-		front: (0, import_dist.parse)(match[1]),
-		raw: match[1],
-		body: match[2].trim()
-	};
-}
-function findSkill(name) {
-	const root = path.join(marketplaceDir(), "skills");
-	if (!fs.existsSync(root)) return void 0;
-	for (const category of fs.readdirSync(root)) {
-		const file = path.join(root, category, name, "SKILL.md");
-		if (fs.existsSync(file)) return file;
-	}
-	const plugins = path.join(marketplaceDir(), "plugins");
-	if (!fs.existsSync(plugins)) return void 0;
-	return fs.readdirSync(plugins).map((p) => path.join(plugins, p, "skills", name, "SKILL.md")).find((f) => fs.existsSync(f));
-}
-function findPluginAgent(name) {
-	const plugins = path.join(marketplaceDir(), "plugins");
-	if (!fs.existsSync(plugins)) return void 0;
-	return fs.readdirSync(plugins).map((p) => path.join(plugins, p, "agents", `${name}.md`)).find((f) => fs.existsSync(f));
-}
-function findPluginSkill(ref, pluginRoot) {
-	const [plugin, skill] = ref.includes(":") ? ref.split(":", 2) : [path.basename(pluginRoot), ref];
-	const file = path.join(marketplaceDir(), "plugins", plugin, "skills", skill, "SKILL.md");
-	return fs.existsSync(file) ? file : findSkill(skill);
-}
-function withPluginRoot(text, pluginRoot) {
-	return pluginRoot ? text.split("${CLAUDE_PLUGIN_ROOT}").join(pluginRoot) : text;
-}
-function declaredSkills(name, front) {
-	const allowed = Object.entries(front.permission?.skill ?? {}).filter(([skill, rule]) => skill !== "*" && rule === "allow").map(([skill]) => skill);
-	const manifest = path.join(marketplaceDir(), "agents", "opencode", "index.json");
-	const listed = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, "utf8")).agents.find((a) => a.name === name)?.skills ?? [] : [];
-	return [.../* @__PURE__ */ new Set([...allowed, ...listed])];
-}
-function skillsSection(skills, missing, pluginRoot) {
-	const root = pluginRoot ? `\n\nCLAUDE_PLUGIN_ROOT is ${pluginRoot}; use that path wherever a skill or these instructions write \${CLAUDE_PLUGIN_ROOT}.` : "";
-	if (!skills.length && !missing.length) return root;
-	const lines = skills.map((s) => `- ${s.name}: ${s.file}`);
-	const absent = missing.length ? `\nNot in the marketplace, so not available in this run: ${missing.join(", ")}.` : "";
-	return `${root}\n\nSkills: when these instructions load a skill or say a skill is preloaded, read its SKILL.md from the marketplace path below and follow it, not through the Skill tool and not from an installed copy. Files a skill names are next to its SKILL.md.\n${lines.join("\n")}${absent}`;
-}
-/** The skills found in the marketplace for the given names, and the names that were not found. */
-function resolveSkills(names, find) {
-	const skills = names.flatMap((name) => {
-		const found = find(name);
-		return found ? [{
-			name,
-			file: found
-		}] : [];
-	});
-	return {
-		skills,
-		missing: names.filter((name) => !skills.some((skill) => skill.name === name))
-	};
-}
-function readMarketplaceAgent(name) {
-	if (!AGENT_NAME.test(name)) throw new Error(`invalid agent name ${name}`);
-	const file = path.join(marketplaceDir(), "agents", "opencode", `${name}.md`);
-	if (fs.existsSync(file)) {
-		const { front, raw, body } = readFrontmatter(file);
-		const { skills, missing } = resolveSkills(declaredSkills(name, front), findSkill);
-		return {
-			name,
-			description: front.description ?? name,
-			prompt: body + skillsSection(skills, missing),
-			file,
-			frontmatter: raw,
-			skills,
-			dirs: skills.map((s) => path.dirname(s.file))
-		};
-	}
-	const pluginFile = findPluginAgent(name);
-	if (pluginFile) {
-		const pluginRoot = path.dirname(path.dirname(pluginFile));
-		const { front, raw, body } = readFrontmatter(pluginFile);
-		const { skills, missing } = resolveSkills(front.skills ?? [], (ref) => findPluginSkill(ref, pluginRoot));
-		return {
-			name,
-			description: front.description ?? name,
-			prompt: withPluginRoot(body, pluginRoot) + skillsSection(skills, missing, pluginRoot),
-			file: pluginFile,
-			frontmatter: raw,
-			skills,
-			dirs: [pluginRoot, ...skills.map((s) => path.dirname(s.file))],
-			pluginRoot
-		};
-	}
-	const skillFile = findSkill(name);
-	if (!skillFile) throw new Error(`agent or skill ${name} is not in the marketplace (${file})`);
-	const skillDir = path.dirname(skillFile);
-	const pluginRoot = path.basename(path.dirname(path.dirname(path.dirname(skillDir)))) === "plugins" ? path.dirname(path.dirname(skillDir)) : void 0;
-	const { front, body } = readFrontmatter(skillFile);
-	const prompt = `Follow the skill ${name} below for the task in the user message. The skill directory is ${skillDir}; read the files it names from there.\n\n${withPluginRoot(body, pluginRoot)}${skillsSection([], [], pluginRoot)}`;
-	return {
-		name,
-		description: front.description ?? name,
-		prompt,
-		file: skillFile,
-		frontmatter: "",
-		skills: [],
-		dirs: pluginRoot ? [pluginRoot, skillDir] : [skillDir],
-		skillDir,
-		...pluginRoot ? { pluginRoot } : {}
-	};
-}
-/** The permission that lets an agent ask the user itself: OpenCode `question: allow` or a Claude Code `AskUserQuestion` tool. */
-function askPermission(frontmatter) {
-	if (!frontmatter) return null;
-	const front = (0, import_dist.parse)(frontmatter);
-	if (front.permission?.question === "allow") return "question: allow";
-	return (Array.isArray(front.tools) ? front.tools.map(String) : String(front.tools ?? "").split(",").map((t) => t.trim())).includes("AskUserQuestion") ? "AskUserQuestion tool" : null;
-}
-function skillDescription(file) {
-	try {
-		return String(readFrontmatter(file).front.description ?? "").replace(/\s+/g, " ").trim();
-	} catch {
-		return "";
-	}
-}
-function skillScripts(skill, skillFile) {
-	const dir = path.join(path.dirname(skillFile), "scripts");
-	if (!fs.existsSync(dir)) return [];
-	return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && !/\.tests?\.[a-z0-9]+$/i.test(entry.name)).map((entry) => ({
-		skill,
-		name: entry.name,
-		path: path.join(dir, entry.name)
-	})).sort((a, b) => a.name.localeCompare(b.name));
-}
-function describeAgent(name, memoryLayer = DEFAULT_MEMORY_LAYER) {
-	let agent;
-	try {
-		agent = readMarketplaceAgent(name);
-	} catch {
-		return null;
-	}
-	const root = marketplaceDir();
-	const rel = (f) => path.relative(root, f).split(path.sep).join("/");
-	const kind = agent.skillDir ? "skill" : agent.pluginRoot ? "plugin-agent" : "agent";
-	const declared = kind === "skill" ? [] : agent.skills;
-	const scripts = kind === "skill" ? skillScripts(name, agent.file) : declared.flatMap((s) => skillScripts(s.name, s.file));
-	const fromPrompt = agent.prompt.match(/Not in the marketplace, so not available in this run: ([^\n]+)\./)?.[1]?.split(", ") ?? [];
-	return {
-		name,
-		kind,
-		description: String(agent.description).replace(/\s+/g, " ").trim(),
-		file: rel(agent.file),
-		skills: declared.map((s) => ({
-			name: s.name,
-			description: skillDescription(s.file),
-			file: rel(s.file)
-		})),
-		scripts: scripts.map((s) => ({
-			skill: s.skill,
-			name: s.name,
-			file: rel(s.path)
-		})),
-		missing: fromPrompt,
-		asks: askPermission(agent.frontmatter),
-		memoryLayer: kind !== "skill" && [...declared.map((s) => s.name), ...fromPrompt].includes(memoryLayer)
-	};
-}
-/** The neutral definition of an agent: the given definition after a name check, or the marketplace agent of that name. */
-function agentDefinition(agent) {
-	if (typeof agent !== "string") {
-		if (!AGENT_NAME.test(agent.name)) throw new Error(`invalid agent name ${agent.name}`);
-		return agent;
-	}
-	return readMarketplaceAgent(agent);
-}
-// src/model-settings.ts
-/** Every tier the factory maps to a model. */
-var TIERS = [
-	"low",
-	"medium",
-	"high"
-];
-/** The device settings file, next to the project registry in the factory home, never in a repository. */
-function modelsFile() {
-	return process.env.FACTORY_MODELS_FILE ?? path.join(homeDataDir(), "models.json");
-}
-var MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]*$/;
-/** The known tiers with a model id, ignoring anything else; a bad id is dropped for a read and refused for a write. */
-function pickModels(raw, strict) {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-	const kept = {};
-	for (const tier of TIERS) {
-		const value = raw[tier];
-		if (typeof value !== "string" || !value.trim()) continue;
-		const model = value.trim();
-		if (!MODEL_ID.test(model)) {
-			if (strict) throw new Error(`${tier} is not a model id: ${JSON.stringify(model)}`);
-			continue;
-		}
-		kept[tier] = model;
-	}
-	return kept;
-}
-/** `low=provider/model,high=provider/model`: a device setting for a machine whose CLI lists other models. */
-function parseTierModelsEnv(value) {
-	if (!value) return {};
-	const raw = {};
-	for (const part of value.split(",").map((item) => item.trim()).filter(Boolean)) {
-		const at = part.indexOf("=");
-		if (at <= 0) continue;
-		raw[part.slice(0, at).trim()] = part.slice(at + 1).trim();
-	}
-	return pickModels(raw, false);
-}
-/** The tiers set for this device: `models.json` in the factory home, overridden by `FACTORY_TIER_MODELS`. Never throws: a broken file must not stop a run. */
-function readTierModels(file = modelsFile()) {
-	const fromEnv = parseTierModelsEnv(process.env.FACTORY_TIER_MODELS);
-	try {
-		return {
-			...pickModels(JSON.parse(fs.readFileSync(file, "utf8"))?.tiers, false),
-			...fromEnv
-		};
-	} catch {
-		return fromEnv;
-	}
-}
-/** Stores the tiers of this device and returns what was kept; an unknown tier or a bad model id is refused. */
-function saveTierModels(tiers, file = modelsFile()) {
-	if (!tiers || typeof tiers !== "object" || Array.isArray(tiers)) throw new Error("tiers must be an object with low, medium and high");
-	const kept = pickModels(tiers, true);
-	writeFileAtomic(file, `${JSON.stringify({
-		schemaVersion: 1,
-		tiers: kept
-	}, null, 2)}\n`);
-	return kept;
-}
-/** The model of every tier: the given defaults with the device settings on top. */
-function tierModels(base = DEFAULT_TIER_MODELS, file = modelsFile()) {
-	return {
-		...base,
-		...readTierModels(file)
-	};
-}
-// src/questions.ts
-var SCHEMA = `
-create table if not exists questions (
-  run_id text not null,
-  question_id text not null,
-  node text,
-  asked_by text,
-  text text not null,
-  allowed text,
-  asked_at text not null,
-  answer text,
-  answered_at text,
-  primary key (run_id, question_id)
-)`;
-function storedAskedBy(askedBy) {
-	if (askedBy.length === 0) return null;
-	return askedBy.length === 1 ? askedBy[0] : JSON.stringify(askedBy);
-}
-function readAskedBy(stored) {
-	if (stored === null) return [];
-	return stored.startsWith("[") ? JSON.parse(stored) : [stored];
-}
-function questionsFile(dataDir) {
-	return path.join(dataDir, "questions.sqlite");
-}
-function withStore(dataDir, use) {
-	const db = new DatabaseSync(questionsFile(dataDir));
-	try {
-		db.exec("pragma busy_timeout = 5000; pragma journal_mode = wal;");
-		db.exec(SCHEMA);
-		return use(db);
-	} finally {
-		db.close();
-	}
-}
-/** Stores a question when it is asked; asking it again after a restart keeps the first record. */
-function recordQuestion(dataDir, question) {
-	withStore(dataDir, (db) => {
-		db.prepare("insert or ignore into questions (run_id, question_id, node, asked_by, text, allowed, asked_at) values (?, ?, ?, ?, ?, ?, ?)").run(question.runId, question.questionId, question.node, storedAskedBy(question.askedBy), question.text, question.allowed ? JSON.stringify(question.allowed) : null, question.askedAt);
-	});
-}
-function recordAnswer(dataDir, runId, questionId, answer, answeredAt) {
-	withStore(dataDir, (db) => {
-		db.prepare("update questions set answer = ?, answered_at = ? where run_id = ? and question_id = ? and answer is null").run(answer, answeredAt, runId, questionId);
-	});
-}
-function readQuestions(dataDir, runId) {
-	const file = questionsFile(dataDir);
-	if (!fs.existsSync(file)) return [];
-	const db = new DatabaseSync(file, { readOnly: true });
-	try {
-		db.exec("pragma busy_timeout = 5000;");
-		return db.prepare("select * from questions where run_id = ? order by asked_at, rowid").all(runId).map((r) => ({
-			runId: r.run_id,
-			questionId: r.question_id,
-			node: r.node,
-			askedBy: readAskedBy(r.asked_by),
-			text: r.text,
-			allowed: r.allowed ? JSON.parse(r.allowed) : null,
-			askedAt: r.asked_at,
-			answer: r.answer,
-			answeredAt: r.answered_at
-		}));
-	} finally {
-		db.close();
-	}
-}
-// src/run-config.ts
-/** The confirmed configuration of a run; a run has none before factory_confirm. */
-function configOf(run) {
-	if (!run.config) throw new Error(`run ${run.runId} is not confirmed`);
-	return run.config;
-}
-// src/run-summary.ts
-var SUPERVISOR_PATH = "@supervisor";
-var NODE_END = /* @__PURE__ */ new Set([
-	"node_completed",
-	"node_skipped",
-	"node_failed"
-]);
-var RUN_END = /* @__PURE__ */ new Set([
-	"run_completed",
-	"run_failed",
-	"run_cancelled",
-	"budget_exceeded"
-]);
-function ms(at) {
-	return Date.parse(at);
-}
-function round$1(value, digits = 6) {
-	const factor = 10 ** digits;
-	return Math.round(value * factor) / factor;
-}
-function text$1(value) {
-	return typeof value === "string" ? value : value === void 0 || value === null ? "" : JSON.stringify(value);
-}
-function backendLabel(run) {
-	const backend = run.config?.backend;
-	if (!backend) return null;
-	return backend.kind === "cli" && backend.cli ? `cli:${backend.cli}` : backend.kind;
-}
-function kindOf(records) {
-	const kinds = new Set(records.map((r) => r.kind));
-	if (kinds.size === 0) return "none";
-	if (kinds.size > 1) return "mixed";
-	return records[0]?.kind ?? "none";
-}
-function single(values) {
-	const set = new Set(values.filter((v) => typeof v === "string"));
-	if (set.size === 0) return null;
-	return set.size === 1 ? [...set][0] ?? null : "mixed";
-}
-function nodeWallTimes(events) {
-	const open = /* @__PURE__ */ new Map();
-	const wall = /* @__PURE__ */ new Map();
-	for (const event of events) {
-		const node = typeof event.node === "string" ? event.node : void 0;
-		if (!node) continue;
-		if (event.type === "node_started") open.set(node, ms(event.at));
-		if (NODE_END.has(event.type) && open.has(node)) {
-			wall.set(node, (wall.get(node) ?? 0) + Math.max(0, ms(event.at) - (open.get(node) ?? 0)));
-			open.delete(node);
-		}
-	}
-	return wall;
-}
-function questionWaits(events) {
-	const asked = [];
-	const answered = /* @__PURE__ */ new Map();
-	for (const event of events) {
-		if (event.type === "needs_input" && typeof event.questionId === "string") asked.push({
-			questionId: event.questionId,
-			node: typeof event.node === "string" ? event.node : null,
-			at: ms(event.at)
-		});
-		if (event.type === "run_resumed" && typeof event.questionId === "string") answered.set(event.questionId, ms(event.at));
-	}
-	return asked.map((q) => {
-		const at = answered.get(q.questionId);
-		return {
-			questionId: q.questionId,
-			node: q.node,
-			waitMs: at === void 0 ? null : Math.max(0, at - q.at)
-		};
-	});
-}
-function clientWaits(events) {
-	const offered = /* @__PURE__ */ new Map();
-	const waits = [];
-	for (const event of events) {
-		const key = `${text$1(event.node)}|${text$1(event.agentId)}`;
-		if (event.type === "work_offered") offered.set(key, ms(event.at));
-		if (event.type === "agent_completed" && event.backend === "delegate" && offered.has(key)) {
-			waits.push({
-				node: text$1(event.node),
-				agentId: typeof event.agentId === "string" ? event.agentId : null,
-				waitMs: Math.max(0, ms(event.at) - (offered.get(key) ?? 0))
-			});
-			offered.delete(key);
-		}
-	}
-	return waits;
-}
-function summarizeRun(run) {
-	const ledger = run.ledger.filter((r) => r.nodePath !== SUPERVISOR_PATH);
-	const events = run.events.filter((e) => e.node !== "@supervisor" && !e.type.startsWith("supervisor_"));
-	const costUsd = ledger.reduce((s, r) => s + (r.costUsd ?? 0), 0);
-	const tokens = ledger.reduce((s, r) => s + (r.inputTokens ?? 0) + (r.outputTokens ?? 0) + (r.inputTokens == null ? r.totalTokens ?? 0 : 0), 0);
-	const cacheTokens = ledger.reduce((s, r) => s + (r.cacheReadTokens ?? 0) + (r.cacheWrite5mTokens ?? 0) + (r.cacheWrite1hTokens ?? 0), 0);
-	const wallByNode = nodeWallTimes(events);
-	const startedAt = events[0] ? ms(events[0].at) : 0;
-	const endEvent = [...events].reverse().find((e) => RUN_END.has(e.type)) ?? events.at(-1);
-	const wallMs = endEvent ? Math.max(0, ms(endEvent.at) - startedAt) : 0;
-	const nodeTime = [...wallByNode.values()].reduce((s, v) => s + v, 0);
-	const visitsByNode = /* @__PURE__ */ new Map();
-	for (const event of events) if (event.type === "node_started" && typeof event.node === "string") visitsByNode.set(event.node, (visitsByNode.get(event.node) ?? 0) + 1);
-	const failuresByNode = /* @__PURE__ */ new Map();
-	const failures = [];
-	for (const event of events) {
-		if (![
-			"agent_failed",
-			"node_failed",
-			"run_failed"
-		].includes(event.type)) continue;
-		const node = typeof event.node === "string" ? event.node : null;
-		failures.push({
-			node,
-			agentId: typeof event.agentId === "string" ? event.agentId : null,
-			error: text$1(event.error).slice(0, 500)
-		});
-		if (node) failuresByNode.set(node, (failuresByNode.get(node) ?? 0) + 1);
-	}
-	const nodes = [.../* @__PURE__ */ new Set([...ledger.map((r) => r.nodePath), ...visitsByNode.keys()])].map((node) => {
-		const records = ledger.filter((r) => r.nodePath === node);
-		const cost = records.reduce((s, r) => s + (r.costUsd ?? 0), 0);
-		const input = records.reduce((s, r) => s + (r.inputTokens ?? 0), 0);
-		const output = records.reduce((s, r) => s + (r.outputTokens ?? 0), 0);
-		const wall = wallByNode.get(node) ?? records.reduce((s, r) => s + (r.durationMs ?? 0), 0);
-		return {
-			node,
-			kind: kindOf(records),
-			tier: single(records.map((r) => r.tier)),
-			model: single(records.map((r) => r.model)),
-			visits: visitsByNode.get(node) ?? 0,
-			calls: records.length,
-			agents: [...new Set(records.map((r) => r.agentId).filter((a) => typeof a === "string"))],
-			costUsd: round$1(cost),
-			costShare: costUsd > 0 ? round$1(cost / costUsd, 3) : 0,
-			tokens: input + output,
-			inputTokens: input,
-			outputTokens: output,
-			wallMs: wall,
-			timeShare: nodeTime > 0 ? round$1(wall / nodeTime, 3) : 0,
-			failures: failuresByNode.get(node) ?? 0
-		};
-	}).sort((a, b) => b.costUsd - a.costUsd || b.wallMs - a.wallMs || a.node.localeCompare(b.node));
-	const questions = questionWaits(events);
-	const budgetUsd = run.config?.budget.maxCostUsd ?? run.proposal?.budget.maxCostUsd ?? null;
-	const slowest = [...nodes].sort((a, b) => b.wallMs - a.wallMs)[0];
-	const longest = [...questions].filter((q) => q.waitMs !== null).sort((a, b) => (b.waitMs ?? 0) - (a.waitMs ?? 0))[0];
-	return {
-		run: {
-			runId: run.runId,
-			workflow: run.workflow ?? "hello",
-			goal: run.goal,
-			status: run.status,
-			backend: backendLabel(run),
-			tierModels: { ...run.config?.tiers ?? {} },
-			budgetUsd
-		},
-		totals: {
-			costUsd: round$1(costUsd),
-			budgetRatio: budgetUsd ? round$1(costUsd / budgetUsd, 3) : null,
-			tokens,
-			cacheTokens,
-			llmSteps: ledger.filter((r) => r.kind === "llm").length,
-			scriptSteps: ledger.filter((r) => r.kind === "script").length,
-			unknownCostSteps: ledger.filter((r) => r.kind === "llm" && r.costSource === "unknown").length,
-			wallMs,
-			agentMs: ledger.reduce((s, r) => s + (r.durationMs ?? 0), 0)
-		},
-		nodes,
-		loops: nodes.filter((n) => n.visits > 1).map((n) => ({
-			node: n.node,
-			visits: n.visits
-		})),
-		failures,
-		questions,
-		clientWaits: clientWaits(events),
-		skipped: events.filter((e) => e.type === "node_skipped").map((e) => ({
-			node: text$1(e.node),
-			reason: text$1(e.reason)
-		})),
-		budget: events.filter((e) => e.type === "budget_threshold" || e.type === "budget_exceeded").map((e) => ({
-			level: e.type === "budget_exceeded" ? "exceeded" : text$1(e.level),
-			ratio: Number(e.ratio ?? 0)
-		})),
-		top: {
-			costNode: nodes[0] && nodes[0].costUsd > 0 ? nodes[0].node : null,
-			timeNode: slowest && slowest.wallMs > 0 ? slowest.node : null,
-			longestQuestion: longest?.questionId ?? null
-		}
-	};
-}
-/** Reads the last '<prefix> | <verdict> | <bottleneck> | <idea>' line of an agent's output; the format comes from the configured verdictLine. */
-function parseSupervisorLine(output, format) {
-	const line = output.trim().split(/\r?\n/).reverse().find((candidate) => startsVerdictLine(candidate, format.prefix));
-	if (!line) return null;
-	const [, verdict = "", bottleneck = "", ...idea] = line.replace(/`/g, "").split("|").map((part) => part.trim());
-	if (!format.verdicts.includes(verdict)) return null;
-	return {
-		verdict,
-		bottleneck,
-		idea: idea.join(" | ")
-	};
-}
-/** A line that starts with the prefix, optionally after a backtick, and then a '|'. */
-function startsVerdictLine(line, prefix) {
-	const head = line.trimStart().replace(/^`/, "");
-	return head.startsWith(prefix) && head.slice(prefix.length).trimStart().startsWith("|");
-}
-// src/run-report.ts
-function round(value) {
-	return Math.round(value * 1e6) / 1e6;
-}
-/** The cost, tokens and steps of a run so far. */
-function runTotals(run) {
-	return {
-		costUsd: run.ledger.reduce((sum, record) => sum + (record.costUsd ?? 0), 0),
-		tokens: run.ledger.reduce((sum, record) => sum + (record.inputTokens ?? 0) + (record.outputTokens ?? 0) + (record.inputTokens == null ? record.totalTokens ?? 0 : 0), 0),
-		steps: run.steps
-	};
-}
-/** The cost footer of a run: totals against the budget, cost per node and the warnings. */
-function costFooter(run) {
-	const totals = runTotals(run);
-	const maxCostUsd = run.config?.budget.maxCostUsd ?? run.proposal.budget.maxCostUsd;
-	const perNode = {};
-	for (const record of run.ledger) perNode[record.nodePath] = round((perNode[record.nodePath] ?? 0) + (record.costUsd ?? 0));
-	return {
-		costUsd: round(totals.costUsd),
-		budgetUsd: maxCostUsd,
-		budgetRatio: round(totals.costUsd / maxCostUsd),
-		tokens: totals.tokens,
-		steps: totals.steps,
-		perNode,
-		source: costSourceSummary(run.ledger),
-		warnings: footerWarnings(run)
-	};
-}
-/** The cost report of a run by node, agent, tier and model. It only reads the run, so the viewer uses it without a factory. */
-function runReport(run) {
-	const sums = {
-		byNode: {},
-		byTier: {},
-		byModel: {},
-		byCostSource: {},
-		coverage: {
-			run: {
-				llmSteps: 0,
-				unknownSteps: 0
-			},
-			byTier: {},
-			byModel: {}
-		},
-		harnessCostUsd: 0,
-		cacheTokens: 0
-	};
-	for (const record of run.ledger) addLedgerRecord(sums, record);
-	for (const [nodePath, entry] of Object.entries(sums.byNode)) finalizeNodeCosts(run, nodePath, entry);
-	for (const costs of [sums.byTier, sums.byModel]) for (const [key, value] of Object.entries(costs)) costs[key] = round(value);
-	return {
-		runId: run.runId,
-		status: run.status,
-		workflow: workflowLabel(run),
-		backend: run.config?.backend,
-		tierModels: run.config?.tiers,
-		synthetic: (run.config ?? run.proposal).backend?.kind === "fake",
-		byNode: sums.byNode,
-		byTier: sums.byTier,
-		byModel: sums.byModel,
-		byCostSource: sums.byCostSource,
-		coverage: sums.coverage,
-		cacheTokens: sums.cacheTokens,
-		harnessCostUsd: round(sums.harnessCostUsd),
-		result: [...run.ledger].reverse().find((record) => typeof record.output === "string" && record.nodePath !== "@supervisor")?.output ?? null,
-		cost: costFooter(run),
-		...run.supervisor ? { supervisor: supervisorView(run.supervisor) } : {}
-	};
-}
-/** The run as text: one line per ledger turn under its node, then the question and budget events. */
-function runTrace(run) {
-	const lines = [`run ${run.runId} [${run.status}] ${workflowLabel(run)}  $${round(runTotals(run).costUsd)}`];
-	let lastNode = null;
-	for (const record of run.ledger) {
-		if (record.nodePath !== lastNode) {
-			lines.push(`  ${record.nodePath} (${record.tier ?? "script"})`);
-			lastNode = record.nodePath;
-		}
-		lines.push(`    turn ${record.turn}: in=${record.inputTokens} out=${record.outputTokens} $${record.costUsd == null ? "?" : round(record.costUsd)} ${record.costSource}`);
-	}
-	for (const event of run.events.filter((candidate) => [
-		"needs_input",
-		"run_resumed",
-		"budget_threshold"
-	].includes(candidate.type))) lines.push(`  event ${event.type} ${event.node ?? event.questionId ?? event.level ?? ""}`);
-	return lines.join("\n");
-}
-/** The cost of the supervisor's ledger records, or null when it has none. */
-function supervisorCost(run) {
-	const records = run.ledger.filter((record) => record.nodePath === SUPERVISOR_PATH);
-	return records.length ? round(records.reduce((sum, record) => sum + (record.costUsd ?? 0), 0)) : null;
-}
-/**
-* The cost of every subgraph, call, map and group the viewer draws for a run of `root`, keyed by its graph key.
-* A subgraph, call or map sums every node under its own path. A group draws its workflow in its parent's path,
-* so it sums the nodes it draws. Workflows already open higher up are not walked again, as in the viewer graph.
-*/
-function subgraphCosts(specs, root, byNode) {
-	const byName = new Map(specs.map((spec) => [spec.name, spec]));
-	const costs = {};
-	const walk = (name, prefix, stack) => {
-		const drawnKeys = [];
-		for (const node of byName.get(name)?.nodes ?? []) {
-			const key = `${prefix}/${node.id}`;
-			const inner = node.workflow;
-			if (!NESTING_KINDS.has(node.kind) || inner === void 0 || !byName.has(inner) || stack.includes(inner)) {
-				drawnKeys.push(key);
-				continue;
-			}
-			const isGroup = node.kind === "group";
-			const innerKeys = walk(inner, isGroup ? prefix : key, [...stack, inner]);
-			const inside = isGroup ? innerKeys : [key];
-			const cost = costInside(byNode, inside);
-			if (cost) costs[key] = cost;
-			drawnKeys.push(...inside);
-		}
-		return drawnKeys;
-	};
-	if (byName.has(root)) walk(root, root, [root]);
-	return costs;
-}
-/** The budget thresholds a run has hit and the required steps it ran with their switch off. */
-function footerWarnings(run) {
-	const thresholds = run.thresholdsHit.map((level) => `budget threshold: ${level}`);
-	const switchedOff = (run.events ?? []).filter((event) => event.type === "node_completed" && String(event.result ?? "").includes("required step switched off")).map((event) => `required step switched off: ${String(event.node)}`);
-	return [...thresholds, ...switchedOff];
-}
-var NESTING_KINDS = /* @__PURE__ */ new Set([
-	"subgraph",
-	"map",
-	"call",
-	"group"
-]);
-/** The summed cost of the nodes at or below any of `keys`, or null when none of them has a cost. */
-function costInside(byNode, keys) {
-	const parts = Object.entries(byNode).filter(([nodePath]) => keys.some((key) => nodePath === key || nodePath.startsWith(`${key}/`))).map(([, cost]) => cost);
-	if (parts.length === 0) return null;
-	return {
-		costUsd: round(parts.reduce((sum, cost) => sum + cost.costUsd, 0)),
-		tokens: parts.reduce((sum, cost) => sum + cost.tokens, 0),
-		cacheTokens: parts.reduce((sum, cost) => sum + (cost.cacheTokens ?? 0), 0),
-		steps: parts.reduce((sum, cost) => sum + cost.steps, 0),
-		llmSteps: parts.reduce((sum, cost) => sum + (cost.llmSteps ?? 0), 0),
-		unknownSteps: parts.reduce((sum, cost) => sum + (cost.unknownSteps ?? 0), 0),
-		costSource: singleOrMixed(new Set(parts.map((cost) => cost.costSource)))
-	};
-}
-function addLedgerRecord(sums, record) {
-	const cache = (record.cacheReadTokens ?? 0) + (record.cacheWrite5mTokens ?? 0) + (record.cacheWrite1hTokens ?? 0);
-	sums.cacheTokens += cache;
-	const nodeEntry = sums.byNode[record.nodePath] ??= {
-		steps: 0,
-		llmSteps: 0,
-		unknownSteps: 0,
-		tokens: 0,
-		cacheTokens: 0,
-		costUsd: 0,
-		tier: record.tier,
-		model: record.model ?? null,
-		byAgent: {},
-		costSource: ""
-	};
-	const agentKey = record.agentId ?? record.nodePath.split("/").at(-1) ?? record.nodePath;
-	const agentEntry = nodeEntry.byAgent[agentKey] ??= {
-		steps: 0,
-		llmSteps: 0,
-		unknownSteps: 0,
-		tokens: 0,
-		cacheTokens: 0,
-		costUsd: 0,
-		tier: record.tier,
-		model: record.model ?? null,
-		agentName: record.agentName ?? null,
-		costSource: "",
-		sources: []
-	};
-	for (const entry of [nodeEntry, agentEntry]) {
-		entry.cacheTokens += cache;
-		entry.steps += 1;
-		entry.tokens += (record.inputTokens ?? 0) + (record.outputTokens ?? 0);
-		entry.costUsd += record.costUsd ?? 0;
-	}
-	agentEntry.sources?.push(record.costSource);
-	const tierKey = record.tier ?? "script";
-	bump(sums.byTier, tierKey, record.costUsd ?? 0);
-	if (record.kind === "llm") {
-		const modelKey = record.model ?? "unknown";
-		bump(sums.byModel, modelKey, record.costUsd ?? 0);
-		bump(sums.byCostSource, record.costSource, 1);
-		const targets = [
-			sums.coverage.run,
-			sums.coverage.byTier[tierKey] ??= {
-				llmSteps: 0,
-				unknownSteps: 0
-			},
-			sums.coverage.byModel[modelKey] ??= {
-				llmSteps: 0,
-				unknownSteps: 0
-			},
-			nodeEntry,
-			agentEntry
-		];
-		for (const target of targets) {
-			target.llmSteps += 1;
-			if (record.costSource === "unknown") target.unknownSteps += 1;
-		}
-	}
-	sums.harnessCostUsd += record.harnessCostUsd ?? 0;
-}
-/** Rounds a node's costs, marks a node whose agents ran on different tiers as mixed and settles each cost source. */
-function finalizeNodeCosts(run, nodePath, entry) {
-	entry.costUsd = round(entry.costUsd);
-	if (new Set(Object.values(entry.byAgent).map((agent) => agent.tier)).size > 1) Object.assign(entry, {
-		tier: "mixed",
-		model: "mixed"
-	});
-	for (const agentEntry of Object.values(entry.byAgent)) finalizeAgentCosts(agentEntry);
-	entry.costSource = singleOrMixed(new Set(run.ledger.filter((record) => record.nodePath === nodePath).map((record) => record.costSource)));
-}
-function finalizeAgentCosts(agentEntry) {
-	agentEntry.costUsd = round(agentEntry.costUsd);
-	agentEntry.costSource = singleOrMixed(new Set(agentEntry.sources));
-	delete agentEntry.sources;
-}
-function bump(sums, key, amount) {
-	sums[key] = (sums[key] ?? 0) + amount;
-}
-function supervisorView(record) {
-	const { work: _work, ...view } = record;
-	return view;
-}
-function singleOrMixed(sources) {
-	const [first] = sources;
-	return sources.size === 1 && first !== void 0 ? first : "mixed";
-}
-function costSourceSummary(ledger) {
-	const sources = new Set(ledger.filter((record) => record.kind === "llm").map((record) => record.costSource));
-	if (sources.size === 0) return "none";
-	return singleOrMixed(sources);
-}
-// src/supervisor.ts
-var SUPERVISOR_ID = "supervisor";
-/** The post-run supervisor of a factory: it starts when a run ends, runs on the run's backend and records its verdict on the run. */
-var RunSupervisor = class {
-	/** The CLI supervisor jobs still running, by run id. */
-	supervising = /* @__PURE__ */ new Map();
-	host;
-	constructor(host) {
-		this.host = host;
-	}
-	start(run) {
-		const record = run.supervisor;
-		if (!record) return;
-		const config = configOf(run);
-		const tier = config.roles.supervisor ?? "low";
-		const model = config.tiers[tier];
-		const summary = summarizeRun(run);
-		Object.assign(record, {
-			status: "running",
-			tier,
-			model,
-			startedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			summary,
-			error: null
-		});
-		this.host.event(run, "supervisor_started", {
-			node: SUPERVISOR_PATH,
-			tier,
-			model
-		});
-		try {
-			const settings = supervisorSettings();
-			switch (config.backend.kind) {
-				case "fake":
-					this.superviseFake(run, record, summary, settings);
-					return;
-				case "delegate":
-					this.superviseDelegate(run, record, summary, settings);
-					return;
-				default: this.superviseCli(run, record, summary, settings);
-			}
-		} catch (error) {
-			this.fail(run, error);
-		}
-	}
-	/** Takes the client's reply to the supervisor work; a second reply after the supervisor is done is a duplicate. */
-	submit(run, output, usage) {
-		const record = run.supervisor;
-		const work = record?.work;
-		if (record?.status !== "waiting_for_client" || !work) {
-			if (record?.status === "done") return {
-				run,
-				duplicate: true
-			};
-			throw new Error(`no pending work for node ${SUPERVISOR_PATH}`);
-		}
-		run.steps += 1;
-		this.host.appendLedger(run, {
-			...delegateEntry(work, output, usage),
-			agentName: record.agent
-		});
-		record.work = null;
-		this.finish(run, output, loadFactoryConfig().supervisor?.verdictLine);
-		this.host.checkpoint(run);
-		return {
-			run,
-			duplicate: false
-		};
-	}
-	superviseFake(run, record, summary, settings) {
-		const tier = record.tier;
-		run.steps += 1;
-		this.host.appendLedger(run, {
-			nodePath: SUPERVISOR_PATH,
-			agentId: SUPERVISOR_ID,
-			kind: "llm",
-			tier,
-			model: record.model,
-			backend: "fake",
-			turn: 1,
-			...fakeModelTurn(tier, 1),
-			costSource: "measured",
-			agentName: record.agent
-		});
-		this.finish(run, fakeSupervisorText(summary, settings.verdictLine), settings.verdictLine);
-	}
-	superviseDelegate(run, record, summary, settings) {
-		const definition = readMarketplaceAgent(record.agent);
-		const prompt = supervisorPrompt(settings, summary);
-		const tier = record.tier;
-		record.status = "waiting_for_client";
-		record.work = {
-			nodePath: SUPERVISOR_PATH,
-			agentId: SUPERVISOR_ID,
-			tier,
-			model: record.model,
-			prompt,
-			agentName: definition.name,
-			agentDescription: definition.description,
-			agentInstructions: definition.prompt,
-			tools: ["read"],
-			dirs: definition.dirs
-		};
-		this.host.event(run, "work_offered", {
-			node: SUPERVISOR_PATH,
-			agentId: SUPERVISOR_ID,
-			tier
-		});
-	}
-	superviseCli(run, record, summary, settings) {
-		const definition = readMarketplaceAgent(record.agent);
-		const prompt = supervisorPrompt(settings, summary);
-		const job = this.runCli(run, prompt, definition.dirs, settings.verdictLine).finally(() => this.supervising.delete(run.runId));
-		this.supervising.set(run.runId, job);
-	}
-	async runCli(run, prompt, dirs, verdictLine) {
-		const record = run.supervisor;
-		const cli = configOf(run).backend.cli;
-		try {
-			const executor = cli ? this.host.executors[cli] : void 0;
-			if (!cli || !executor) throw new Error(`no executor for cli backend '${cli}' in this factory process`);
-			const result = await executor({
-				model: record.model,
-				prompt,
-				agent: record.agent,
-				tools: ["read"],
-				dirs
-			});
-			run.steps += 1;
-			if (!result.ok) throw new Error(result.error ?? "the supervisor agent failed");
-			for (const entry of cliEntries(result, {
-				nodePath: SUPERVISOR_PATH,
-				agentId: SUPERVISOR_ID,
-				agentName: record.agent,
-				tier: record.tier,
-				requestedModel: record.model,
-				cli,
-				keepOutput: false
-			})) this.host.appendLedger(run, entry);
-			this.finish(run, result.text ?? "", verdictLine);
-		} catch (error) {
-			this.fail(run, error);
-		}
-		this.host.checkpoint(run);
-	}
-	finish(run, output, verdictLine) {
-		const record = run.supervisor;
-		const parsed = verdictLine ? parseSupervisorLine(output, verdictLine) : null;
-		Object.assign(record, {
-			status: "done",
-			finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			output,
-			verdict: parsed?.verdict ?? null,
-			bottleneck: parsed?.bottleneck ?? null,
-			idea: parsed?.idea ?? null,
-			costUsd: supervisorCost(run)
-		});
-		this.host.event(run, "supervisor_completed", {
-			node: SUPERVISOR_PATH,
-			verdict: record.verdict,
-			costUsd: record.costUsd
-		});
-	}
-	fail(run, error) {
-		const record = run.supervisor;
-		Object.assign(record, {
-			status: "failed",
-			finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			error: errorMessage(error),
-			work: null,
-			costUsd: supervisorCost(run)
-		});
-		this.host.event(run, "supervisor_failed", {
-			node: SUPERVISOR_PATH,
-			error: record.error
-		});
-	}
-};
-/** The post-run agent settings from config/factory.yaml; a run gets a supervisor only when they exist. */
-function supervisorSettings() {
-	const settings = loadFactoryConfig().supervisor;
-	if (!settings) throw new Error("config/factory.yaml has no supervisor section");
-	return settings;
-}
-/** The configured prompt template rendered over the run summary. */
-function supervisorPrompt(settings, summary) {
-	return mustache.render(settings.prompt, { summaryJson: JSON.stringify(summary, null, 2) }, {}, { escape: (value) => String(value) });
-}
-/** The fake model's supervisor output: fixed facts and a verdict line in the configured format with the first verdict. */
-function fakeSupervisorText(summary, verdictLine) {
-	const bottleneck = summary.top.costNode ?? "none";
-	return [
-		`FACTS: ${summary.run.workflow} ${summary.run.status}, $${summary.totals.costUsd} of $${summary.run.budgetUsd ?? "?"}, ${summary.totals.llmSteps} llm steps, ${summary.loops.length} loops, ${summary.failures.length} failures.`,
-		`BOTTLENECK: ${bottleneck}.`,
-		"IDEAS: none (fake model).",
-		`${verdictLine.prefix} | ${verdictLine.verdicts[0]} | ${bottleneck} | none`
-	].join("\n");
-}
-// src/engine.ts
-var PARALLEL_AGENTS = 10;
-/** The question a run asks when its cost reaches the pause ratio of its budget. */
-var BUDGET_PAUSE_QUESTION = "q-budget-pause";
-var ENDED = /* @__PURE__ */ new Set([
-	"done",
-	"stopped",
-	"cancelled",
-	"failed"
-]);
-/** The folders an agent with its own permissions may leave its workspace for: set only for an isolated step that lists its own directories. */
-function limitDirs(node, listed, dirs) {
-	return node.isolate && listed.length > 0 ? { limitDirs: dirs } : {};
-}
-function workspace(run) {
-	return run.workspace ?? run.input?.project ?? run.input?.cwd ?? process.env.FACTORY_WORKSPACE ?? process.cwd();
-}
-/** Sets a slash path (`["pr", "merge"]`) in a read copy, copying each object it passes so the stored state stays untouched. */
-function assignPath(target, [head, ...rest], value) {
-	if (!head) return;
-	if (rest.length === 0) {
-		target[head] = value;
-		return;
-	}
-	const current = target[head];
-	const next = typeof current === "object" && current !== null ? { ...current } : {};
-	target[head] = next;
-	assignPath(next, rest, value);
-}
-function defaultConfig(kind, cli) {
-	const file = loadFactoryConfig();
-	const tiers = { ...kind === "fake" ? FAKE_TIER_MODELS : tierModels(DEFAULT_TIER_MODELS) };
-	const backend = kind === "cli" ? {
-		kind: "cli",
-		cli
-	} : { kind };
-	return {
-		roles: file.roles,
-		tiers,
-		backend,
-		budget: file.budget
-	};
-}
-function processAlive(pid) {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error.code === "EPERM";
-	}
-}
-function ownedByOtherProcess(run) {
-	return run.ownerPid !== void 0 && run.ownerPid !== process.pid && processAlive(run.ownerPid);
-}
-function parseBackend(value) {
-	const backend = value ?? "delegate";
-	if (backend !== "fake" && backend !== "delegate" && backend !== "cli") throw new Error("FACTORY_BACKEND must be fake, delegate or cli");
-	return backend;
-}
-function parseCli(value) {
-	if (value !== "claude" && value !== "opencode") throw new Error("FACTORY_CLI must be claude or opencode");
-	return value;
-}
-var TURN_DELAY_MS = Number(process.env.FACTORY_TURN_DELAY_MS ?? 40);
-/** A rendered call input: a JSON array or object is parsed, every other value stays a string. */
-function callInput(rendered) {
-	const text = rendered.trim();
-	if (text.startsWith("[") || text.startsWith("{")) try {
-		return JSON.parse(text);
-	} catch {
-		return rendered;
-	}
-	return rendered;
-}
-var Factory = class {
-	dataDir;
-	executors;
-	/** The backend the factory was created with, kept so every run reads the tier models of this device again. */
-	backendKind;
-	backendCli;
-	runs = /* @__PURE__ */ new Map();
-	idempotency = /* @__PURE__ */ new Map();
-	timers = /* @__PURE__ */ new Map();
-	busy = /* @__PURE__ */ new Set();
-	waiters = /* @__PURE__ */ new Map();
-	supervisor = new RunSupervisor(this);
-	constructor(dataDir, { executors = {}, backend = "delegate", cli } = {}) {
-		this.dataDir = dataDir;
-		this.executors = executors;
-		if (backend === "cli" && !(cli && executors[cli])) throw new Error("the cli backend needs a cli name and its executor");
-		this.backendKind = backend;
-		this.backendCli = cli;
-		fs.mkdirSync(path.join(dataDir, "runs"), { recursive: true });
-		this.restore();
-	}
-	/** The CLI supervisor jobs still running, by run id. */
-	get supervising() {
-		return this.supervisor.supervising;
-	}
-	restore() {
-		const dir = path.join(this.dataDir, "runs");
-		for (const file of fs.readdirSync(dir).filter((name) => name.endsWith(".json"))) {
-			const run = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
-			this.runs.set(run.runId, run);
-			if (run.idempotencyKey) this.idempotency.set(run.idempotencyKey, run.runId);
-			const previousOwnerPid = run.ownerPid ?? null;
-			if (run.status === "running" && !ownedByOtherProcess(run)) {
-				this.event(run, "run_recovered", { previousOwnerPid });
-				this.checkpoint(run);
-				this.schedule(run);
-			}
-			if (run.status === "waiting_for_user" && !ownedByOtherProcess(run)) {
-				run.ownerPid = process.pid;
-				this.checkpoint(run);
-			}
-			if (run.supervisor?.status === "running" && !ownedByOtherProcess(run)) {
-				run.supervisor.status = "pending";
-				this.event(run, "run_recovered", {
-					node: SUPERVISOR_PATH,
-					previousOwnerPid
-				});
-				this.checkpoint(run);
-			}
-		}
-	}
-	checkpoint(run) {
-		if (ENDED.has(run.status) && run.supervisor?.status === "pending") this.supervisor.start(run);
-		writeFileAtomic(path.join(this.dataDir, "runs", `${run.runId}.json`), JSON.stringify(run, null, 2));
-		if (run.status !== "running") this.notify(run);
-	}
-	notify(run) {
-		const waiting = this.waiters.get(run.runId);
-		if (!waiting) return;
-		this.waiters.delete(run.runId);
-		for (const resolve of waiting) resolve(run);
-	}
-	waitForChange(runId, timeoutMs) {
-		const run = this.get(runId);
-		if (run.status !== "running") return Promise.resolve({
-			run,
-			timedOut: false
-		});
-		return new Promise((resolve) => {
-			const done = (changed) => {
-				clearTimeout(timer);
-				resolve({
-					run: changed,
-					timedOut: false
-				});
-			};
-			const timer = setTimeout(() => {
-				this.waiters.get(runId)?.delete(done);
-				resolve({
-					run,
-					timedOut: true
-				});
-			}, timeoutMs);
-			let waiting = this.waiters.get(runId);
-			if (!waiting) {
-				waiting = /* @__PURE__ */ new Set();
-				this.waiters.set(runId, waiting);
-			}
-			waiting.add(done);
-		});
-	}
-	appendLedger(run, record) {
-		const entry = {
-			runId: run.runId,
-			workflow: workflowLabel(run),
-			at: (/* @__PURE__ */ new Date()).toISOString(),
-			...record
-		};
-		run.ledger.push(entry);
-		fs.appendFileSync(path.join(this.dataDir, "ledger.jsonl"), JSON.stringify(entry) + "\n");
-		this.event(run, "ledger_record", {
-			node: record.nodePath,
-			costUsd: record.costUsd,
-			costSource: record.costSource
-		});
-	}
-	/** Puts a question to the user: the run waits for it, and the question store keeps its text for the viewer. */
-	askUser(run, question, askedBy) {
-		run.status = "waiting_for_user";
-		run.pendingQuestion = question;
-		recordQuestion(this.dataDir, {
-			runId: run.runId,
-			questionId: question.id,
-			node: question.node ?? null,
-			askedBy,
-			text: question.text,
-			allowed: question.allowed ?? null,
-			askedAt: (/* @__PURE__ */ new Date()).toISOString()
-		});
-	}
-	event(run, type, data = {}) {
-		run.events.push({
-			at: (/* @__PURE__ */ new Date()).toISOString(),
-			type,
-			...data
-		});
-	}
-	get(runId) {
-		const run = this.runs.get(runId);
-		if (!run) throw new Error(`unknown runId ${runId}`);
-		return run;
-	}
-	start(goal, idempotencyKey, { workflow = "hello", input = {} } = {}) {
-		const definition = loadedWorkflows().get(workflow);
-		if (!definition) throw new Error(`unknown workflow ${workflow}`);
-		const existing = idempotencyKey ? this.idempotency.get(idempotencyKey) : void 0;
-		if (existing) return {
-			run: this.get(existing),
-			reused: true
-		};
-		const defaults = structuredClone(defaultConfig(this.backendKind, this.backendCli));
-		const run = {
-			runId: `r-${crypto.randomUUID().slice(0, 8)}`,
-			idempotencyKey: idempotencyKey ?? null,
-			goal,
-			workflow,
-			input: {
-				...input,
-				switches: {
-					...loadFactoryConfig().switches,
-					...input.switches ?? {}
-				}
-			},
-			state: {},
-			nodeAgents: {},
-			status: "needs_confirmation",
-			proposal: {
-				...defaults,
-				roles: Object.fromEntries(Object.entries(definition.roles ?? {}).map(([role, tier]) => [role, defaults.roles[role] ?? tier]))
-			},
-			config: null,
-			cursor: definition.nodes.findIndex((candidate) => candidate.id === definition.entry),
-			visits: { [definition.entry]: 1 },
-			nodeTurn: 0,
-			steps: 0,
-			pendingQuestion: null,
-			pendingWork: null,
-			answers: {},
-			ledger: [],
-			events: [],
-			thresholdsHit: []
-		};
-		this.runs.set(run.runId, run);
-		if (idempotencyKey) this.idempotency.set(idempotencyKey, run.runId);
-		this.event(run, "run_created", { goal });
-		this.checkpoint(run);
-		return {
-			run,
-			reused: false
-		};
-	}
-	confirm(runId, overrides = {}) {
-		const run = this.get(runId);
-		if (run.status !== "needs_confirmation") return run;
-		const backend = {
-			...run.proposal.backend,
-			...overrides.backend ?? {}
-		};
-		if (backend.kind === "cli" && !(backend.cli && this.executors[backend.cli])) throw new Error(`no executor for cli backend '${backend.cli}' in this factory process`);
-		run.config = {
-			...run.proposal,
-			backend,
-			roles: {
-				...run.proposal.roles,
-				...overrides.roles ?? {}
-			},
-			tiers: {
-				...run.proposal.tiers,
-				...overrides.tierModels ?? {}
-			},
-			budget: {
-				...run.proposal.budget,
-				...overrides.budget ?? {}
-			}
-		};
-		run.status = "running";
-		const supervisor = loadFactoryConfig().supervisor;
-		if (supervisor) run.supervisor = {
-			status: "pending",
-			agent: supervisor.agent
-		};
-		this.event(run, "run_confirmed", { config: run.config });
-		this.checkpoint(run);
-		this.schedule(run);
-		return run;
-	}
-	answer(runId, questionId, answer) {
-		const run = this.get(runId);
-		if (run.answers[questionId] !== void 0) {
-			if (run.answers[questionId] === answer) return {
-				run,
-				duplicate: true
-			};
-			throw new Error(`question ${questionId} already answered with a different value`);
-		}
-		const pending = run.pendingQuestion;
-		if (!pending || pending.id !== questionId) throw new Error(`no pending question ${questionId}`);
-		if (pending.allowed && !isAllowedAnswer(pending, answer)) throw new Error(`invalid answer '${answer}', allowed: ${pending.allowed.join(", ")}${pending.multiple ? ", none, or several joined by ','" : ""}`);
-		run.answers[questionId] = answer;
-		run.pendingQuestion = null;
-		run.status = "running";
-		this.event(run, "run_resumed", {
-			questionId,
-			answer
-		});
-		recordAnswer(this.dataDir, run.runId, questionId, answer, run.events.at(-1).at);
-		this.checkpoint(run);
-		this.schedule(run);
-		return {
-			run,
-			duplicate: false
-		};
-	}
-	next(runId) {
-		const run = this.get(runId);
-		return run.status === "waiting_for_client" ? run.pendingWork : null;
-	}
-	submit(runId, nodePath, output, usage = {}, agentId = void 0) {
-		const run = this.get(runId);
-		if (nodePath === "@supervisor") return this.supervisor.submit(run, output, usage);
-		const work = findPendingWork(run, nodePath, agentId);
-		if (run.status !== "waiting_for_client" || !work) {
-			if (run.ledger.find((record) => record.nodePath === nodePath && record.backend === "delegate" && (!agentId || record.agentId === agentId))) return {
-				run,
-				duplicate: true
-			};
-			throw new Error(`no pending work for node ${nodePath}`);
-		}
-		run.steps += 1;
-		this.appendLedger(run, delegateEntry(work, output, usage));
-		const node = nodeAt(run);
-		try {
-			this.storeParsed(run, node, work.agentId, output);
-		} catch (error) {
-			return this.rejectOutput(run, node, work, error);
-		}
-		this.completeWorkItem(run, node, work);
-		this.checkpoint(run);
-		this.schedule(run);
-		return {
-			run,
-			duplicate: false
-		};
-	}
-	/** Offers the work once more with the parse error in its prompt; a second unparsable reply fails the run. */
-	rejectOutput(run, node, work, error) {
-		const reason = errorMessage(error);
-		if (work.retried) {
-			run.status = "failed";
-			this.event(run, "node_failed", {
-				node: node.path,
-				agentId: work.agentId,
-				error: reason
-			});
-			this.checkpoint(run);
-			throw error;
-		}
-		work.retried = true;
-		work.prompt = `${work.prompt}
-
-Your previous reply was rejected: ${reason}. Reply again in full and follow the required output format exactly.`;
-		this.event(run, "work_offered", {
-			node: node.path,
-			agentId: work.agentId,
-			tier: work.tier,
-			retry: true,
-			reason
-		});
-		this.checkpoint(run);
-		return {
-			run,
-			duplicate: false
-		};
-	}
-	enrichLedger(runId, index, usage) {
-		const run = this.get(runId);
-		const record = run.ledger[index];
-		if (!record) throw new Error(`no ledger record ${index} in run ${runId}`);
-		const priced = priceUsage(record.model, usage.tokens, usage.cacheWriteTtlKnown);
-		Object.assign(record, {
-			inputTokens: usage.tokens.input,
-			outputTokens: usage.tokens.output,
-			cacheReadTokens: usage.tokens.cacheRead,
-			cacheWrite5mTokens: usage.tokens.cacheWrite5m,
-			costUsd: priced.costUsd,
-			costSource: priced.costSource,
-			enrichedFrom: "child-session"
-		});
-		this.checkpoint(run);
-	}
-	cancel(runId) {
-		const run = this.get(runId);
-		if (!ENDED.has(run.status)) {
-			run.status = "cancelled";
-			this.event(run, "run_cancelled");
-			this.checkpoint(run);
-		}
-		return run;
-	}
-	schedule(run) {
-		if (this.timers.has(run.runId) || this.busy.has(run.runId)) return;
-		run.ownerPid = process.pid;
-		const tick = async () => {
-			this.timers.delete(run.runId);
-			if (run.status !== "running") return;
-			this.busy.add(run.runId);
-			try {
-				await this.step(run);
-			} catch (error) {
-				run.status = "failed";
-				this.event(run, "run_failed", { error: errorMessage(error) });
-				console.error(`run ${run.runId} failed: ${errorMessage(error)}`);
-			} finally {
-				this.busy.delete(run.runId);
-			}
-			this.checkpoint(run);
-			if (run.status === "running") this.timers.set(run.runId, setTimeout(tick, TURN_DELAY_MS));
-		};
-		this.timers.set(run.runId, setTimeout(tick, TURN_DELAY_MS));
-	}
-	totals(run) {
-		return runTotals(run);
-	}
-	checkBudget(run) {
-		const { maxCostUsd, infoRatio, pauseRatio } = configOf(run).budget;
-		const ratio = runTotals(run).costUsd / maxCostUsd;
-		if (ratio >= 1) {
-			run.status = "stopped";
-			this.event(run, "budget_exceeded", { ratio });
-			return false;
-		}
-		if (hitThreshold(run, "info", ratio, infoRatio)) this.event(run, "budget_threshold", {
-			level: "info",
-			ratio
-		});
-		if (hitThreshold(run, "pause", ratio, pauseRatio)) {
-			this.askUser(run, {
-				id: BUDGET_PAUSE_QUESTION,
-				text: `The factory run has used ${Math.round(ratio * 100)}% of its budget. Continue or stop?`,
-				allowed: ["continue", "stop"]
-			}, []);
-			this.event(run, "budget_threshold", {
-				level: "pause",
-				ratio
-			});
-			return false;
-		}
-		return true;
-	}
-	nodeAgents(run, node) {
-		const agents = agentsOf(run, node);
-		if (!agents) return [{
-			id: node.localId ?? node.id,
-			role: node.role,
-			agentName: node.agent
-		}];
-		return agents.map((agent) => ({
-			...agent,
-			role: agent.role ?? node.role,
-			agentName: agent.agentName ?? node.agent
-		}));
-	}
-	/** The state object a step of this scope writes: the root state, or the call's own key (`push-sync`). */
-	storedState(run, node) {
-		run.state ??= {};
-		if (!node.scope) return run.state;
-		if (!run.scopes?.[node.scope]) throw new Error(`node ${node.path} runs before its call ${node.scope} entered`);
-		return run.state[node.scope] ?? (run.state[node.scope] = {});
-	}
-	/**
-	* The state a step reads: its own scope, plus every call made inside that scope. A call keeps its state under its
-	* full path (`push-sync/pr`), so a step of the parent scope reads it by name (`state.pr.ask-pr.answer`).
-	*/
-	readState(run, node) {
-		const own = this.storedState(run, node);
-		const prefix = node.scope ? `${node.scope}/` : "";
-		const nested = Object.keys(run.state ?? {}).filter((key) => key !== node.scope && key.startsWith(prefix) && (node.scope ? key.length > prefix.length : key.includes("/")));
-		if (nested.length === 0) return own;
-		const merged = { ...own };
-		for (const key of nested.sort((left, right) => left.length - right.length)) assignPath(merged, key.slice(prefix.length).split("/"), this.readState(run, {
-			...node,
-			scope: key
-		}));
-		return merged;
-	}
-	view(run, node) {
-		if (!node.scope) return {
-			state: this.readState(run, node),
-			input: run.input ?? {},
-			answers: run.answers,
-			prefix: "",
-			key: node.localId ?? node.id
-		};
-		const scope = run.scopes?.[node.scope];
-		if (!scope) throw new Error(`node ${node.path} runs before its call ${node.scope} entered`);
-		const prefix = `${node.scope}#${scope.iteration}:`;
-		const answers = Object.fromEntries(Object.entries(run.answers).filter(([questionId]) => questionId.startsWith(prefix)).map(([questionId, answer]) => [questionId.slice(prefix.length), answer]));
-		return {
-			state: this.readState(run, node),
-			input: scope.input,
-			answers,
-			prefix,
-			key: node.localId ?? node.id
-		};
-	}
-	enterScope(run, node) {
-		const spec = node.enterScope;
-		const parent = this.view(run, {
-			...node,
-			scope: void 0
-		});
-		const context = {
-			goal: run.goal,
-			input: run.input,
-			state: parent.state
-		};
-		const input = {
-			...run.input ?? {},
-			...Object.fromEntries(Object.entries(spec.input).map(([key, template]) => [key, callInput(mustache.render(template, context))]))
-		};
-		run.scopes ??= {};
-		const iteration = (run.scopes[node.id]?.iteration ?? 0) + 1;
-		run.scopes[node.id] = {
-			iteration,
-			input
-		};
-		run.state ??= {};
-		run.state[node.id] = {};
-		const inner = `${node.id}/`;
-		for (const key of Object.keys(run.visits ?? {})) if (key.startsWith(inner)) delete run.visits[key];
-		for (const key of Object.keys(run.nodeAgents ?? {})) if (key.startsWith(inner)) delete run.nodeAgents[key];
-		this.event(run, "node_completed", {
-			node: node.path,
-			result: `call ${spec.workflow} #${iteration}`,
-			input: Object.keys(spec.input)
-		});
-	}
-	prompt(run, node, agent = currentAgent(run, node)) {
-		if (!node.prompt) throw new Error(`node ${node.path} has no prompt`);
-		const view = this.view(run, node);
-		return node.prompt({
-			goal: run.goal,
-			input: view.input,
-			state: view.state,
-			agent,
-			answer: (node.question && view.answers[node.question.id]) ?? "",
-			answers: view.answers,
-			steps: run.steps,
-			runId: run.runId,
-			home: homeDataDir()
-		});
-	}
-	dirs(run, node, agent) {
-		const marketplace = agent.agentName ? readMarketplaceAgent(agent.agentName).dirs : [];
-		return [.../* @__PURE__ */ new Set([...this.listedDirs(run, node, agent), ...marketplace])];
-	}
-	/** The directories the step itself lists, without the folders of the skills its agent loads. */
-	listedDirs(run, node, agent) {
-		const view = this.view(run, node);
-		return node.dirs?.({
-			goal: run.goal,
-			input: view.input,
-			state: view.state,
-			agent
-		}) ?? [];
-	}
-	storeParsed(run, node, agentId, output) {
-		if (!node.parse) return;
-		const state = this.storedState(run, node);
-		const key = node.localId ?? node.id;
-		const previous = state[key];
-		state[key] = {
-			...typeof previous === "object" && previous !== null ? previous : {},
-			[agentId]: node.parse(output ?? "")
-		};
-	}
-	advance(run, node) {
-		const workflow = workflowOf(run);
-		const view = this.view(run, node);
-		if (node.workspace) this.moveWorkspace(run, node, node.workspace({
-			goal: run.goal,
-			input: view.input,
-			state: view.state,
-			agent: { id: node.localId ?? node.id },
-			answers: view.answers,
-			steps: run.steps
-		}).trim());
-		const context = {
-			...view.state,
-			answers: view.answers,
-			input: view.input,
-			switches: run.input?.switches ?? {}
-		};
-		const edge = workflow.edges.filter((candidate) => candidate.from === node.id).find((candidate) => candidate.when === void 0 || evaluateWhen(candidate.when, context));
-		if (!edge) throw new Error(`no edge from ${node.id} matches the run state`);
-		run.nodeTurn = 0;
-		run.agentIndex = 0;
-		this.event(run, "edge_taken", {
-			from: node.id,
-			to: edge.to,
-			...edge.when ? { when: edge.when } : {}
-		});
-		if (edge.to === "END") {
-			run.cursor = -1;
-			return;
-		}
-		run.visits ??= {};
-		const visits = (run.visits[edge.to] ?? 0) + 1;
-		const limit = workflow.nodes.find((candidate) => candidate.id === edge.to)?.maxVisits ?? workflow.maxCycleIterations;
-		if (visits > limit) throw new Error(`node ${edge.to} would run ${visits} times; the workflow allows ${limit}`);
-		run.visits[edge.to] = visits;
-		if (run.nodeAgents) delete run.nodeAgents[edge.to];
-		run.cursor = workflow.nodes.findIndex((candidate) => candidate.id === edge.to);
-	}
-	moveWorkspace(run, node, target) {
-		if (!target || target === run.workspace) return;
-		if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new Error(`node ${node.path}: workspace ${target} is not a directory`);
-		run.workspace = target;
-		this.event(run, "workspace_changed", {
-			node: node.path,
-			workspace: target
-		});
-	}
-	async step(run) {
-		if (run.answers[BUDGET_PAUSE_QUESTION] === "stop") {
-			run.status = "stopped";
-			return;
-		}
-		if (!this.checkBudget(run)) return;
-		const node = run.cursor < 0 ? void 0 : workflowOf(run).nodes[run.cursor];
-		if (!node) {
-			run.status = "done";
-			this.event(run, "run_completed", runTotals(run));
-			return;
-		}
-		const visit = run.visits?.[node.id] ?? 1;
-		if (run.nodeTurn === 0 && !run.events.some((event) => event.type === "node_started" && event.node === node.path && event.visit === visit)) {
-			this.event(run, "node_started", {
-				node: node.path,
-				visit
-			});
-			/** Written before the node runs, so a long step is visible in the run file while it still runs. */
-			this.checkpoint(run);
-		}
-		switch (node.kind) {
-			case "interrupt": return this.stepInterrupt(run, node);
-			case "script": return this.stepScript(run, node);
-			default: return this.stepAgents(run, node);
-		}
-	}
-	finishAgent(run, node, details) {
-		const agent = currentAgent(run, node);
-		const agents = agentsOf(run, node);
-		if (agents) this.event(run, "agent_completed", {
-			node: node.path,
-			agentId: agent.id,
-			...details
-		});
-		run.nodeTurn = 0;
-		if (agents && (run.agentIndex ?? 0) + 1 < agents.length) {
-			run.agentIndex = (run.agentIndex ?? 0) + 1;
-			return;
-		}
-		this.event(run, "node_completed", {
-			node: node.path,
-			...details
-		});
-		this.advance(run, node);
-	}
-	async runCliNode(run, node) {
-		const { cli } = configOf(run).backend;
-		const executor = cli ? this.executors[cli] : void 0;
-		if (!executor) throw new Error(`no executor for cli backend '${cli}' in this factory process`);
-		const agents = this.nodeAgents(run, node);
-		const limit = node.parallel ?? PARALLEL_AGENTS;
-		const failures = [];
-		for (let i = 0; i < agents.length && run.status === "running"; i += limit) {
-			const batch = agents.slice(i, i + limit);
-			(await Promise.allSettled(batch.map((agent) => this.runCliAgent(run, node, agent, executor, failures)))).forEach((outcome, index) => {
-				if (outcome.status === "rejected") {
-					const agentId = batch[index]?.id;
-					failures.push(`${agentId}: ${errorMessage(outcome.reason)}`);
-					this.event(run, "agent_failed", {
-						node: node.path,
-						agentId,
-						error: errorMessage(outcome.reason)
-					});
-				}
-			});
-		}
-		if (run.status !== "running") return;
-		if (failures.length) {
-			run.status = "failed";
-			this.event(run, "node_failed", {
-				node: node.path,
-				error: failures.join("; ")
-			});
-			return;
-		}
-		this.event(run, "node_completed", {
-			node: node.path,
-			backend: `cli:${cli}`
-		});
-		this.advance(run, node);
-	}
-	footer(run) {
-		return costFooter(run);
-	}
-	status(run) {
-		const node = run.cursor < 0 ? void 0 : workflowOf(run).nodes[run.cursor];
-		const supervisorWork = run.supervisor?.status === "waiting_for_client" ? run.supervisor.work ?? void 0 : void 0;
-		return {
-			runId: run.runId,
-			status: run.status,
-			currentNode: node?.path ?? null,
-			pendingQuestion: run.pendingQuestion,
-			pendingWork: run.status === "waiting_for_client" ? run.pendingWork : void 0,
-			pendingWorkItems: run.status === "waiting_for_client" ? pendingItems(run) : void 0,
-			retryAfterMs: run.status === "running" ? 2e3 : null,
-			next: supervisorWork ? loadFactoryConfig().supervisor?.hostHint ?? nextHint(run) : nextHint(run),
-			proposal: run.status === "needs_confirmation" ? run.proposal : void 0,
-			cost: this.footer(run),
-			...run.supervisor ? { supervisor: {
-				status: run.supervisor.status,
-				verdict: run.supervisor.verdict ?? null,
-				bottleneck: run.supervisor.bottleneck ?? null,
-				idea: run.supervisor.idea ?? null,
-				costUsd: run.supervisor.costUsd ?? null
-			} } : {},
-			...supervisorWork ? { supervisorWork } : {}
-		};
-	}
-	report(run) {
-		return runReport(run);
-	}
-	trace(run) {
-		return runTrace(run);
-	}
-	/** An interrupt step asks its question once and, when the answer is in, stores it and moves on. */
-	stepInterrupt(run, node) {
-		if (!node.question) throw new Error(`interrupt node ${node.path} has no question`);
-		const view = this.view(run, node);
-		const context = withEach({
-			goal: run.goal,
-			input: view.input,
-			state: view.state,
-			answers: view.answers
-		});
-		const { allowedFrom, itemsFrom, ...fixed } = node.question;
-		const items = itemsFrom ? itemsOf(view.state, itemsFrom) : void 0;
-		const allowed = allowedFrom ? allowedOf(view.state, allowedFrom) : items?.map((item) => item.id);
-		const question = {
-			...fixed,
-			id: view.prefix + mustache.render(node.question.id, context),
-			text: mustache.render(node.question.text, context),
-			...fixed.default !== void 0 ? { default: mustache.render(fixed.default, context) } : {},
-			...allowed ? { allowed } : {},
-			...items ? { items } : {}
-		};
-		const answer = run.answers[question.id];
-		if (answer === void 0) {
-			this.askUser(run, {
-				...question,
-				node: node.path
-			}, node.askedBy ?? []);
-			this.event(run, "needs_input", {
-				node: node.path,
-				questionId: question.id
-			});
-			return;
-		}
-		this.storedState(run, node)[view.key] = { answer };
-		this.event(run, "node_completed", {
-			node: node.path,
-			answer
-		});
-		this.advance(run, node);
-	}
-	/** A script step either enters a call scope or runs its operation and records it in the ledger at no cost. */
-	async stepScript(run, node) {
-		run.steps += 1;
-		const started = Date.now();
-		if (node.enterScope) {
-			this.enterScope(run, node);
-			this.advance(run, node);
-			return;
-		}
-		if (!node.script) throw new Error(`script node ${node.path} has no operation`);
-		const view = this.view(run, node);
-		const result = await node.script({
-			input: view.input,
-			state: view.state,
-			exec: this.executors.exec,
-			goal: run.goal,
-			answers: view.answers,
-			cwd: workspace(run),
-			nodeId: view.key,
-			runId: run.runId,
-			dataDir: this.dataDir
-		});
-		this.storedState(run, node)[view.key] = result.state;
-		if (result.workspace) this.moveWorkspace(run, node, result.workspace);
-		this.appendLedger(run, {
-			nodePath: node.path,
-			agentId: node.id,
-			kind: "script",
-			tier: null,
-			model: null,
-			backend: "script",
-			turn: 1,
-			inputTokens: 0,
-			outputTokens: 0,
-			costUsd: 0,
-			costSource: "measured",
-			durationMs: Date.now() - started,
-			output: result.output ?? null
-		});
-		this.event(run, "node_completed", {
-			node: node.path,
-			result: (String(result.output ?? "").split(/\r?\n/)[0] ?? "").slice(0, 200),
-			...result.metrics ? { metrics: result.metrics } : {}
-		});
-		this.advance(run, node);
-	}
-	/** An llm step asks its question first, selects its agents, skips when there is no work, then hands the agents to the run's backend. */
-	async stepAgents(run, node) {
-		const config = configOf(run);
-		const backend = config.backend.kind;
-		const askNow = backend === "fake" ? run.nodeTurn === node.askAfterTurn : true;
-		if (node.question && askNow && run.answers[node.question.id] === void 0) {
-			this.askUser(run, {
-				...node.question,
-				node: node.path
-			}, [node.path]);
-			this.event(run, "needs_input", {
-				node: node.path,
-				questionId: node.question.id
-			});
-			return;
-		}
-		if (node.agentsFrom && run.nodeAgents?.[node.id] === void 0) {
-			run.nodeAgents ??= {};
-			const selected = node.agentsFrom(this.view(run, node).state);
-			run.nodeAgents[node.id] = selected;
-			if (node.freshResults) {
-				const view = this.view(run, node);
-				delete this.storedState(run, node)[view.key];
-			}
-			this.event(run, "agents_selected", {
-				node: node.path,
-				agents: selected.map((agent) => agent.id)
-			});
-		}
-		if (agentsOf(run, node)?.length === 0 || node.skipIf?.(this.view(run, node).state)) {
-			this.event(run, "node_skipped", {
-				node: node.path,
-				reason: node.skipReason ?? "no work"
-			});
-			this.advance(run, node);
-			return;
-		}
-		if (backend === "cli") return this.runCliNode(run, node);
-		if (backend === "delegate") {
-			this.offerDelegateWork(run, node, config);
-			return;
-		}
-		this.stepFake(run, node, config);
-	}
-	/** In delegate mode the run waits while the client runs one work item per agent of the step. */
-	offerDelegateWork(run, node, config) {
-		const items = this.nodeAgents(run, node).map((agent) => {
-			const tier = tierOf(config, agent);
-			const definition = agent.agentName ? readMarketplaceAgent(agent.agentName) : void 0;
-			return {
-				nodePath: node.path,
-				agentId: agent.id,
-				tier,
-				model: config.tiers[tier],
-				prompt: this.prompt(run, node, agent),
-				...definition ? {
-					agentName: definition.name,
-					agentDescription: definition.description,
-					agentInstructions: definition.prompt
-				} : {},
-				tools: node.tools ?? ["read"],
-				dirs: this.dirs(run, node, agent),
-				...run.workspace ? { cwd: run.workspace } : {}
-			};
-		});
-		run.pendingWorkItems = items;
-		run.pendingWork = items[0] ?? null;
-		run.status = "waiting_for_client";
-		for (const item of items) this.event(run, "work_offered", {
-			node: node.path,
-			agentId: item.agentId,
-			tier: item.tier
-		});
-	}
-	/** The fake backend takes one turn per tick and finishes the agent after the step's turns. */
-	stepFake(run, node, config) {
-		const agent = currentAgent(run, node);
-		const tier = tierOf(config, agent);
-		const turn = run.nodeTurn + 1;
-		const usage = fakeModelTurn(tier, turn, run.agentIndex ?? 0);
-		run.steps += 1;
-		run.nodeTurn = turn;
-		this.appendLedger(run, {
-			nodePath: node.path,
-			agentId: agent.id,
-			kind: "llm",
-			tier,
-			model: config.tiers[tier],
-			backend: "fake",
-			turn,
-			...usage,
-			costSource: "measured"
-		});
-		if (node.turns !== void 0 && turn >= node.turns) this.finishAgent(run, node, { turns: turn });
-	}
-	/** Records a delegate agent's work as done; when it was the step's last item the run moves on. */
-	completeWorkItem(run, node, work) {
-		this.event(run, "agent_completed", {
-			node: node.path,
-			agentId: work.agentId,
-			backend: "delegate"
-		});
-		const left = pendingItems(run).filter((item) => item !== work);
-		run.pendingWorkItems = left;
-		run.pendingWork = left[0] ?? null;
-		if (left.length === 0) {
-			run.status = "running";
-			this.event(run, "node_completed", {
-				node: node.path,
-				backend: "delegate"
-			});
-			this.advance(run, node);
-		}
-	}
-	/** Runs one agent of a CLI step; a failed result is added to failures, not thrown. */
-	async runCliAgent(run, node, agent, executor, failures) {
-		const config = configOf(run);
-		const cli = config.backend.cli;
-		const tier = tierOf(config, agent);
-		const model = config.tiers[tier];
-		this.event(run, "agent_started", {
-			node: node.path,
-			agentId: agent.id,
-			tier
-		});
-		this.checkpoint(run);
-		const result = await executor({
-			model,
-			prompt: this.prompt(run, node, agent),
-			agent: agent.agentName,
-			cwd: workspace(run),
-			configDir: run.input?.agentConfigDir,
-			tools: node.tools ?? ["read"],
-			dirs: this.dirs(run, node, agent),
-			...limitDirs(node, this.listedDirs(run, node, agent), this.dirs(run, node, agent))
-		});
-		run.steps += 1;
-		if (!result.ok) {
-			failures.push(`${agent.id}: ${result.error}`);
-			this.event(run, "agent_failed", {
-				node: node.path,
-				agentId: agent.id,
-				error: result.error,
-				...result.malformedLines ? { malformedLines: result.malformedLines } : {}
-			});
-			return;
-		}
-		for (const entry of cliEntries(result, {
-			nodePath: node.path,
-			agentId: agent.id,
-			agentName: agent.agentName ?? null,
-			tier,
-			requestedModel: model,
-			cli,
-			keepOutput: true
-		})) this.appendLedger(run, entry);
-		this.storeParsed(run, node, agent.id, result.text ?? "");
-		this.event(run, "agent_completed", {
-			node: node.path,
-			agentId: agent.id,
-			backend: `cli:${cli}`,
-			...result.malformedLines ? { malformedLines: result.malformedLines } : {}
-		});
-		this.checkpoint(run);
-	}
-};
-/** The work items a run waits for: pendingWorkItems, or the single pendingWork when no list is set. */
-function pendingItems(run) {
-	return run.pendingWorkItems ?? (run.pendingWork ? [run.pendingWork] : []);
-}
-function findPendingWork(run, nodePath, agentId) {
-	return pendingItems(run).find((item) => item.nodePath === nodePath && (!agentId || item.agentId === agentId));
-}
-/** True the first time the cost ratio reaches a budget threshold; the threshold is then recorded as hit. */
-function hitThreshold(run, level, ratio, thresholdRatio) {
-	if (!(ratio >= thresholdRatio) || run.thresholdsHit.includes(level)) return false;
-	run.thresholdsHit.push(level);
-	return true;
-}
-function nodeAt(run) {
-	const node = run.cursor < 0 ? void 0 : workflowOf(run).nodes[run.cursor];
-	if (!node) throw new Error(`run ${run.runId} has no node at cursor ${run.cursor}`);
-	return node;
-}
-function tierOf(config, agent) {
-	const tier = agent.role === void 0 ? void 0 : config.roles[agent.role];
-	if (!tier) throw new Error(`no tier for role '${agent.role}'`);
-	return tier;
-}
-function isAllowedAnswer(pending, answer) {
-	const allowed = pending.allowed ?? [];
-	if (!pending.multiple) return allowed.includes(answer);
-	if (answer === "none") return true;
-	const ids = answer.split(",");
-	if (new Set(ids).size !== ids.length) throw new Error(`duplicate id in answer '${answer}'`);
-	return ids.every((id) => allowed.includes(id));
-}
-function itemsOf(state, dotted) {
-	const items = readPath(state, dotted.replace(/^state\./, ""));
-	if (!(Array.isArray(items) && items.length > 0 && items.every((item) => item && typeof item.id === "string" && typeof item.label === "string" && typeof item.detail === "string" && typeof item.checked === "boolean"))) throw new Error(`itemsFrom ${dotted} is not a list of items with id, label, detail and checked`);
-	return items.map(({ id, label, detail, checked, upload }) => ({
-		id,
-		label,
-		detail,
-		checked,
-		...upload === true ? { upload: true } : {}
-	}));
-}
-function allowedOf(state, dotted) {
-	const allowed = readPath(state, dotted.replace(/^state\./, ""));
-	if (!Array.isArray(allowed) || allowed.length === 0 || !allowed.every((answer) => typeof answer === "string")) throw new Error(`allowedFrom ${dotted} is not a list of answers`);
-	return allowed;
-}
-function agentsOf(run, node) {
-	return run.nodeAgents?.[node.id] ?? node.agents ?? null;
-}
-function currentAgent(run, node) {
-	const agents = agentsOf(run, node);
-	if (!agents) return {
-		id: node.localId ?? node.id,
-		role: node.role,
-		agentName: node.agent
-	};
-	const agent = agents[run.agentIndex ?? 0];
-	if (!agent) throw new Error(`node ${node.path} has no agent ${run.agentIndex ?? 0}`);
-	return {
-		...agent,
-		role: agent.role ?? node.role,
-		agentName: agent.agentName ?? node.agent
-	};
-}
-function nextHint(run) {
-	switch (run.status) {
-		case "needs_confirmation": return "Show the proposal to the user. After the user replies, call factory_confirm.";
-		case "running": return "Call factory_wait. factory_wait returns when the run needs the user, needs your node work in delegate mode, or ends. Do not call factory_status in a loop.";
-		case "waiting_for_user": return "Ask the user pendingQuestion.text. Then send the user's answer with factory_answer.";
-		case "waiting_for_client": return "Run every item of pendingWorkItems at the same time, each in its own subagent: use item.prompt, the model in item.model, and, when item.agentName is set, a subagent with that name whose instructions are item.agentInstructions (use your installed agent of that name if you have one). Call factory_submit once per item with its output, nodePath and agentId. If the subagent result shows a session id (for example <subagent sessionID=\"ses_...\">), pass it as usage.childSessionId.";
-		default: return "The run has ended (done, stopped, cancelled or failed). Call factory_report. Show the user viewerUrl: it shows the whole flow and the cost of each agent. Do not call factory_wait or factory_status again.";
-	}
-}
-// src/cli-agents.ts
-/** How each agent CLI receives a neutral agent definition: Claude Code as an --agents JSON file, OpenCode as an agent Markdown file in its own config folder. */
-/** The Claude Code tools behind each neutral agent tool. */
-var CLAUDE_TOOLS = {
-	read: [
-		"Read",
-		"Grep",
-		"Glob"
-	],
-	edit: ["Edit", "Write"],
-	bash: ["Bash"]
-};
-var CLAUDE_ALL_TOOLS = [
-	"Read",
-	"Grep",
-	"Glob",
-	"Skill",
-	"Edit",
-	"Write",
-	"Bash",
-	"WebFetch",
-	"WebSearch",
-	"Agent",
-	"Task",
-	"NotebookEdit"
-];
-function claudeTools(tools) {
-	const allowed = [...new Set(tools.flatMap((tool) => CLAUDE_TOOLS[tool]))];
-	return {
-		allowed,
-		disallowed: CLAUDE_ALL_TOOLS.filter((tool) => !allowed.includes(tool))
-	};
-}
-function claudeAgentsFile(agent, tools = ["read"]) {
-	const definition = agentDefinition(agent);
-	const file = path.join(freshDir("factory-agent-"), `claude-${definition.name}.json`);
-	fs.writeFileSync(file, JSON.stringify({ [definition.name]: {
-		description: definition.description,
-		prompt: definition.prompt,
-		tools: claudeTools(tools).allowed
-	} }));
-	return file;
-}
-/**
-* The OpenCode config folder of one agent run. A generated agent may leave its workspace only for `dirs`. A marketplace
-* agent keeps its own front matter; for an isolated step (`isolate: true`), `limitDirs` (its directories and the folders of
-* the skills the agent loads) and the temp folder become its `external_directory` allow list, every other folder is denied,
-* and a tool the step does not give (`edit`, `bash`) is denied.
-*/
-function opencodeConfigDir(agent, tools = ["read"], dirs = [], limitDirs = []) {
-	const definition = agentDefinition(agent);
-	const dir = freshDir("factory-opencode-");
-	const target = path.join(dir, "agents", `${definition.name}.md`);
-	fs.mkdirSync(path.dirname(target), { recursive: true });
-	if (definition.skillDir || definition.pluginRoot || !definition.frontmatter) {
-		const allow = (tool) => tools.includes(tool) ? "allow" : "deny";
-		const front = {
-			description: definition.description,
-			mode: "subagent",
-			permission: {
-				edit: allow("edit"),
-				bash: allow("bash"),
-				task: "deny",
-				webfetch: "deny",
-				websearch: "deny",
-				external_directory: externalDirectoryPermission(dirs)
-			}
-		};
-		fs.writeFileSync(target, `---\n${JSON.stringify(front)}\n---\n\n${definition.prompt}\n`);
-	} else if (limitDirs.length > 0) fs.writeFileSync(target, `---\n${JSON.stringify(limitedFrontmatter(definition.frontmatter, tools, limitDirs))}\n---\n\n${definition.prompt}\n`);
-	else fs.writeFileSync(target, `---\n${definition.frontmatter}\n---\n\n${definition.prompt}\n`);
-	return dir;
-}
-/**
-* An agent's front matter with `external_directory` limited to `dirs` and the temp folder, and `edit` and `bash` denied
-* when the step does not give that tool (as the Claude backend allows only the step's tools); its other fields stay as written.
-*/
-function limitedFrontmatter(frontmatter, tools, dirs) {
-	const front = (0, import_dist.parse)(frontmatter) ?? {};
-	const permission = typeof front.permission === "object" && front.permission !== null ? front.permission : {};
-	const withheld = Object.fromEntries(["edit", "bash"].filter((tool) => !tools.includes(tool)).map((tool) => [tool, "deny"]));
-	return {
-		...front,
-		permission: {
-			...permission,
-			...withheld,
-			external_directory: externalDirectoryPermission([.../* @__PURE__ */ new Set([...dirs, os.tmpdir()])])
-		}
-	};
-}
-function freshDir(prefix) {
-	return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-}
-/** OpenCode access outside the workspace: denied, except inside the node's extra directories (the same folders the Claude backend passes as --add-dir). */
-function externalDirectoryPermission(dirs) {
-	if (dirs.length === 0) return "deny";
-	return {
-		"*": "deny",
-		...Object.fromEntries(dirs.map((dir) => [path.join(dir, "*"), "allow"]))
-	};
-}
-// src/win-spawn.ts
-/** Characters cmd.exe treats specially on a command line; each gets a caret so cmd.exe passes it through as text. */
-var CMD_META = /([()\][%!^"`<>&|;, *?])/g;
-var LINE_BREAK = /[\r\n\0]/;
-var SHIM_EXTENSIONS = /* @__PURE__ */ new Set([".cmd", ".bat"]);
-var DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
-/**
-* Quotes one argument for a program started through `cmd.exe /d /s /c`: first the Windows C runtime rules
-* (backslashes before a quote are doubled, the quote is escaped, the whole argument is quoted),
-* then a caret before every cmd.exe metacharacter, so `&`, `|`, `%`, `^` and `"` stay plain text.
-*/
-function escapeCmdArgument(argument) {
-	if (LINE_BREAK.test(argument)) throw new Error("a command argument must not contain a line break or a NUL character");
-	return `"${argument.replace(/(\\*)"/g, "$1$1\\\"").replace(/(\\*)$/, "$1$1")}"`.replace(CMD_META, "^$1");
-}
-/**
-* Escapes one argument for a .cmd/.bat shim: cmd.exe parses the line once to start the shim and the shim's `%*`
-* is parsed again, where `\"` does not keep a quote open, so the carets are doubled to survive both passes.
-*/
-function escapeShimArgument(argument) {
-	return escapeCmdArgument(argument).replace(CMD_META, "^$1");
-}
-/** Escapes the program path of a `cmd.exe /d /s /c` command line with carets; it is not quoted. */
-function escapeCmdCommand(command) {
-	if (LINE_BREAK.test(command)) throw new Error("a command path must not contain a line break or a NUL character");
-	return command.replace(CMD_META, "^$1");
-}
-/** Finds a bare command name on PATH the way Windows does (PATHEXT order); returns the name unchanged when it holds a path or is not found. */
-function resolveExecutable(command, env = process.env) {
-	if (command.includes("/") || command.includes("\\")) return command;
-	const directories = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean);
-	const extensions = (env.PATHEXT ?? DEFAULT_PATHEXT).split(";").filter(Boolean);
-	for (const directory of directories) for (const extension of extensions) {
-		const candidate = path.join(directory, command + extension.toLowerCase());
-		if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-	}
-	return command;
-}
-/**
-* Plans a shell-free start of a command-line tool. Off Windows, and for .exe files, the program runs directly.
-* An npm .cmd/.bat shim runs through `cmd.exe /d /s /c` with every argument escaped, so no argument can start a second command.
-*/
-function spawnPlan(command, args, env = process.env, platform = process.platform) {
-	if (platform !== "win32") return {
-		file: command,
-		args,
-		windowsVerbatimArguments: false
-	};
-	const resolved = resolveExecutable(command, env);
-	if (!SHIM_EXTENSIONS.has(path.extname(resolved).toLowerCase())) return {
-		file: resolved,
-		args,
-		windowsVerbatimArguments: false
-	};
-	const commandLine = [escapeCmdCommand(resolved), ...args.map(escapeShimArgument)].join(" ");
-	return {
-		file: env.ComSpec ?? env.COMSPEC ?? "cmd.exe",
-		args: [
-			"/d",
-			"/s",
-			"/c",
-			`"${commandLine}"`
-		],
-		windowsVerbatimArguments: true
-	};
-}
-// src/cli-backend.ts
-var TIMEOUT_MS = 9e5;
-/** A prompt without an agent gets no tool at all. */
-var CLAUDE_DISALLOWED = claudeTools([]).disallowed.join(",");
-/** The turn limit of a Claude Code run with an agent, and of a plain prompt without one. */
-var AGENT_MAX_TURNS = "40";
-var PROMPT_MAX_TURNS = "2";
-/** How much of a failing CLI's message or output an error keeps. */
-var ERROR_TEXT_CHARS = 300;
-/** How often an OpenCode run that exits 0 with no model step is started again, and how long the retry waits. */
-var EMPTY_RESULT_ATTEMPTS = 2;
-var EMPTY_RESULT_RETRY_MS = 1e3;
-var MODEL_NAME = /^[\w./:-]+$/;
-var CLAUDE_ISOLATION = [
-	"--setting-sources",
-	"project",
-	"--disable-slash-commands",
-	"--strict-mcp-config"
-];
-var workDir;
-/** The neutral folder a CLI runs in when the node has no workspace. It is made on first use and made again when the temp cleaner removed it, since its age never changes. */
-function cliWorkDir() {
-	if (workDir === void 0 || !fs.existsSync(workDir)) {
-		workDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-cli-"));
-		fs.writeFileSync(path.join(workDir, "opencode.json"), "{}\n");
-	}
-	return workDir;
-}
-/** The environment of every child process: no harness variables, no factory token and none of the settings loaded from the factory home's .env. */
-function cleanEnv() {
-	const withheld = /* @__PURE__ */ new Set(["FACTORY_TOKEN", ...homeEnv.loaded]);
-	const env = {};
-	for (const [name, value] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC)/.test(name) && !withheld.has(name)) env[name] = value;
-	return env;
-}
-/** Why a request cannot start a CLI: a model name outside the model alphabet, or an extra directory that is not an existing absolute folder. */
-function invalidRequest(model, dirs) {
-	if (!MODEL_NAME.test(model)) return `invalid model ${JSON.stringify(model)}`;
-	const badDir = dirs.find((dir) => !path.isAbsolute(dir) || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory());
-	return badDir === void 0 ? null : `extra directory ${JSON.stringify(badDir)} is not an absolute existing folder`;
-}
-/** On Windows an npm .cmd shim runs under cmd.exe, so killing cmd.exe leaves the CLI running; taskkill /T ends the whole tree. */
-function killTree(pid, fallback) {
-	if (process.platform !== "win32" || pid === void 0) return fallback();
-	spawn("taskkill", [
-		"/pid",
-		String(pid),
-		"/T",
-		"/F"
-	], { stdio: "ignore" }).on("error", fallback);
-}
-/** Why a CLI process ended early, for its error text: " (timed out)", " (aborted)" or nothing. */
-function endedEarly(res) {
-	if (res.timedOut) return " (timed out)";
-	return res.aborted ? " (aborted)" : "";
-}
-function spawnCli(command, args, stdinText, { cwd = cliWorkDir(), env = {}, signal } = {}) {
-	return new Promise((resolve) => {
-		const started = Date.now();
-		const childEnv = {
-			...cleanEnv(),
-			PWD: cwd,
-			...env
-		};
-		const plan = spawnPlan(command, args, childEnv);
-		const child = spawn(plan.file, plan.args, {
-			cwd,
-			env: childEnv,
-			shell: false,
-			windowsVerbatimArguments: plan.windowsVerbatimArguments
-		});
-		let stdout = "";
-		let stderr = "";
-		let timedOut = false;
-		let aborted = false;
-		const timer = setTimeout(() => {
-			timedOut = true;
-			killTree(child.pid, () => child.kill());
-		}, TIMEOUT_MS);
-		const abort = () => {
-			aborted = true;
-			killTree(child.pid, () => child.kill());
-		};
-		if (signal?.aborted) abort();
-		else signal?.addEventListener("abort", abort, { once: true });
-		child.stdout.on("data", (chunk) => stdout += chunk);
-		child.stderr.on("data", (chunk) => stderr += chunk);
-		child.on("error", (error) => {
-			stderr += String(error);
-		});
-		child.stdin.on("error", () => {});
-		child.on("close", (code) => {
-			clearTimeout(timer);
-			signal?.removeEventListener("abort", abort);
-			resolve({
-				code,
-				stdout,
-				stderr,
-				durationMs: Date.now() - started,
-				timedOut,
-				aborted
-			});
-		});
-		child.stdin.end(stdinText ?? "");
-	});
-}
-/** The JSON events of an OpenCode run, one per line, and how many lines were not JSON and so were dropped. */
-function parseEvents(stdout) {
-	const events = [];
-	let malformedLines = 0;
-	for (const line of stdout.trim().split("\n").filter(Boolean)) try {
-		const event = JSON.parse(line);
-		if (event) events.push(event);
-	} catch {
-		malformedLines += 1;
-	}
-	return {
-		events,
-		malformedLines
-	};
-}
-function removeTempDir(dir) {
-	if (path.dirname(path.resolve(dir)) === path.resolve(os.tmpdir())) fs.rmSync(dir, {
-		recursive: true,
-		force: true,
-		maxRetries: 3
-	});
-}
-/** Why a request cannot start a CLI, or null: an agent name outside the agent alphabet, or an invalid model or extra directory. */
-function requestError(agent, model, dirs) {
-	if (agent && !AGENT_NAME.test(agent)) return `invalid agent name ${agent}`;
-	return invalidRequest(model, dirs);
-}
-function claudeAgentArgs(agent, tools, dirs, definition) {
-	const { allowed, disallowed } = claudeTools(tools);
-	const permission = tools.includes("edit") ? ["--permission-mode", "acceptEdits"] : [];
-	return [
-		"--agents",
-		claudeAgentsFile(definition ?? agent, tools),
-		"--agent",
-		agent,
-		"--max-turns",
-		AGENT_MAX_TURNS,
-		"--allowedTools",
-		allowed.join(","),
-		"--disallowedTools",
-		disallowed.join(","),
-		...permission,
-		...dirs.flatMap((dir) => ["--add-dir", dir])
-	];
-}
-async function runClaude(model, prompt, { agent: named, definition, cwd, tools = ["read"], dirs = [], env = {}, signal } = {}) {
-	const agent = definition?.name ?? named;
-	const invalid = requestError(agent, model, dirs);
-	if (invalid) return {
-		ok: false,
-		error: invalid
-	};
-	const args = agent ? [
-		"-p",
-		"--model",
-		model,
-		"--output-format",
-		"json",
-		...CLAUDE_ISOLATION,
-		...claudeAgentArgs(agent, tools, dirs, definition)
-	] : [
-		"-p",
-		"--model",
-		model,
-		"--output-format",
-		"json",
-		...CLAUDE_ISOLATION,
-		"--max-turns",
-		PROMPT_MAX_TURNS,
-		"--disallowedTools",
-		CLAUDE_DISALLOWED
-	];
-	const agentFile = args[args.indexOf("--agents") + 1];
-	const res = await spawnCli("claude", args, prompt, {
-		cwd: cwd ?? cliWorkDir(),
-		env,
-		signal
-	}).finally(() => {
-		if (agent && agentFile) removeTempDir(path.dirname(agentFile));
-	});
-	let out;
-	try {
-		out = JSON.parse(res.stdout);
-	} catch {
-		return {
-			ok: false,
-			error: `claude exit ${res.code}${endedEarly(res)}: ${(res.stderr || res.stdout).slice(-300)}`,
-			durationMs: res.durationMs,
-			timedOut: res.timedOut
-		};
-	}
-	const usageByModel = Object.entries(out.modelUsage ?? {}).map(([id, usage]) => ({
-		model: id,
-		tokens: {
-			input: usage.inputTokens ?? 0,
-			output: usage.outputTokens ?? 0,
-			cacheRead: usage.cacheReadInputTokens ?? 0,
-			cacheWrite5m: usage.cacheCreationEphemeral5mInputTokens ?? 0,
-			cacheWrite1h: usage.cacheCreationEphemeral1hInputTokens ?? 0
-		},
-		cacheWriteTtlKnown: true,
-		harnessCostUsd: usage.costUSD ?? null
-	}));
-	return {
-		ok: !out.is_error,
-		error: out.is_error ? String(out.result).slice(0, ERROR_TEXT_CHARS) : void 0,
-		text: out.result,
-		turns: out.num_turns,
-		harnessCostUsd: out.total_cost_usd ?? null,
-		usageByModel,
-		durationMs: res.durationMs
-	};
-}
-/** The OpenCode model id: a short alias or a full Claude model id gets the anthropic/ provider prefix; any other id passes as it is. */
-function opencodeModelId(model) {
-	const full = MODEL_ALIASES[model] ?? model;
-	return full.startsWith("claude-") ? `anthropic/${full}` : full;
-}
-/** The model id the CLI of a backend receives for a tier model; the availability check uses the same mapping. */
-function cliModelId(cli, model) {
-	return cli === "opencode" ? opencodeModelId(model) : MODEL_ALIASES[model] ?? model;
-}
-async function runOpencode(model, prompt, { agent: named, definition, cwd, configDir, tools = ["read"], dirs = [], limitDirs, env = {}, signal } = {}) {
-	const agent = definition?.name ?? named;
-	const id = opencodeModelId(model);
-	const invalid = requestError(agent, model, dirs);
-	if (invalid) return {
-		ok: false,
-		error: invalid
-	};
-	const args = [
-		"run",
-		"--standalone",
-		"--format",
-		"json",
-		"-m",
-		id,
-		...agent ? ["--agent", agent] : []
-	];
-	const agentDir = configDir ?? (agent ? opencodeConfigDir(definition ?? agent, tools, dirs, limitDirs) : void 0);
-	/**
-	* One CLI run. An OpenCode run sometimes ends with exit 0 and no event at all, e.g. when the provider answers with
-	* nothing; that run is retried once, because it says nothing about the prompt or the agent.
-	*/
-	const attempt = async () => {
-		const res = await spawnCli("opencode", args, prompt, {
-			cwd: cwd ?? cliWorkDir(),
-			env: {
-				...env,
-				...agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}
-			},
-			signal
-		});
-		const { events, malformedLines } = parseEvents(res.stdout);
-		const error = events.find((event) => event.type === "error");
-		const tokens = {
-			input: 0,
-			output: 0,
-			cacheRead: 0,
-			cacheWrite5m: 0,
-			cacheWrite1h: 0,
-			reasoning: 0
-		};
-		let steps = 0;
-		let harnessCostUsd = 0;
-		let text = "";
-		for (const event of events) {
-			const part = event.part ?? {};
-			if (part.type === "step-finish") {
-				steps += 1;
-				const stepTokens = part.tokens ?? {};
-				tokens.input += stepTokens.input ?? 0;
-				tokens.output += stepTokens.output ?? 0;
-				tokens.reasoning += stepTokens.reasoning ?? 0;
-				tokens.cacheRead += stepTokens.cache?.read ?? 0;
-				tokens.cacheWrite5m += stepTokens.cache?.write ?? 0;
-				harnessCostUsd += part.cost ?? 0;
-			}
-			if (part.type === "text") text = part.text ?? text;
-		}
-		const dropped = malformedLines > 0 ? { malformedLines } : {};
-		/** OpenCode can end a run with `step-start` and `text` but no `step-finish`; the answer is still the answer. */
-		const answered = steps > 0 || text !== "";
-		if (error || !answered) {
-			const reason = error ? JSON.stringify(error.error ?? error).slice(0, ERROR_TEXT_CHARS) : `opencode exit ${res.code}${endedEarly(res)}: ${res.stderr.slice(-300)}`;
-			return {
-				retriable: !error && !answered && events.length === 0 && res.code === 0 && !res.timedOut && !res.aborted && !signal?.aborted,
-				result: {
-					ok: false,
-					error: malformedLines > 0 ? `${reason} (${malformedLines} malformed output lines dropped)` : reason,
-					durationMs: res.durationMs,
-					timedOut: res.timedOut,
-					...dropped
-				}
-			};
-		}
-		const sessionId = events.find((event) => event.sessionID)?.sessionID ?? null;
-		return {
-			retriable: false,
-			result: {
-				ok: true,
-				text,
-				turns: steps,
-				sessionId,
-				harnessCostUsd,
-				usageByModel: [{
-					model: id,
-					tokens,
-					cacheWriteTtlKnown: false,
-					harnessCostUsd
-				}],
-				durationMs: res.durationMs,
-				...dropped
-			}
-		};
-	};
-	try {
-		for (let count = 1;; count += 1) {
-			const { result, retriable } = await attempt();
-			if (!retriable || count >= EMPTY_RESULT_ATTEMPTS) return result;
-			await new Promise((resolve) => setTimeout(resolve, EMPTY_RESULT_RETRY_MS));
-		}
-	} finally {
-		if (agentDir && !configDir) removeTempDir(agentDir);
-	}
-}
-/** Validates the id, reads `opencode session export <id>` and parses it: the one spawn path the session reader shares. */
-async function opencodeSessionExport(sessionId) {
-	if (!/^ses_[A-Za-z0-9]+$/.test(sessionId)) return {
-		ok: false,
-		error: "invalid session id"
-	};
-	const res = await spawnCli("opencode", [
-		"session",
-		"export",
-		sessionId
-	]);
-	try {
-		return {
-			ok: true,
-			session: JSON.parse(res.stdout)
-		};
-	} catch {
-		return {
-			ok: false,
-			error: `export failed: ${res.stderr.slice(-300)}`
-		};
-	}
-}
-function cliExecutor(cli) {
-	if (cli === "claude") return ({ model, prompt, ...options }) => runClaude(model, prompt, options);
-	if (cli === "opencode") return ({ model, prompt, ...options }) => runOpencode(model, prompt, options);
-	throw new Error(`unsupported cli ${cli}`);
-}
-function hostExec(command, args, options = {}) {
-	return new Promise((resolve) => {
-		const child = spawn(command, args, {
-			env: cleanEnv(),
-			shell: false,
-			...options.cwd ? { cwd: options.cwd } : {}
-		});
-		let stdout = "";
-		let stderr = "";
-		child.stdout.on("data", (chunk) => stdout += chunk);
-		child.stderr.on("data", (chunk) => stderr += chunk);
-		child.on("error", (error) => resolve({
-			code: -1,
-			stdout,
-			stderr: String(error)
-		}));
-		child.on("close", (code) => resolve({
-			code,
-			stdout,
-			stderr
-		}));
-	});
-}
+import net from "node:net";
+import tls from "node:tls";
 // src/model-discovery.ts
+var import_dist = require_dist();
 /** How long a discovered model list is reused: a CLI lists the same models between runs. */
 var CACHE_MS = 3e4;
 /** How long a CLI may take to list its models before the discovery gives up. */
@@ -3938,7 +1106,7 @@ function textOf$1(value) {
 function counterOf(usage, key) {
 	return numberOrNull$1(usage[key]);
 }
-function usageOf(payload) {
+function usageOf$1(payload) {
 	return payload.usage && typeof payload.usage === "object" ? payload.usage : {};
 }
 function indexFieldsOf(indexRow) {
@@ -4001,7 +1169,7 @@ function parseCodexSession(lines, indexRow) {
 			records.push({
 				requestId,
 				at: parsed.timestamp,
-				usage: usageOf(parsed.payload),
+				usage: usageOf$1(parsed.payload),
 				model
 			});
 		}
@@ -4491,131 +1659,11 @@ function openCodeVersion() {
 		return "opencode: absent";
 	}
 }
-var systemText = (content) => {
-	if (typeof content === "string") return content;
-	if (!Array.isArray(content)) return "";
-	return content.map((part) => typeof part === "string" ? part : String(part?.text ?? "")).join("\n");
-};
-var completionChunk = (delta, finish, usage) => `data: ${JSON.stringify({
-	id: "chatcmpl-capture-stub",
-	object: "chat.completion.chunk",
-	created: 1,
-	model: "probe",
-	choices: [{
-		index: 0,
-		delta,
-		finish_reason: finish
-	}],
-	...usage ? { usage } : {}
-})}\n\n`;
-/**
-* The local OpenAI-compatible capture stub: it records every request body and answers the chat completion with one
-* streamed turn, because OpenCode ends a run whose stream carries no `finish_reason`.
-*/
-function startCaptureStub() {
-	const requests = [];
-	const server = http.createServer((request, response) => {
-		const chunks = [];
-		request.on("data", (chunk) => chunks.push(chunk));
-		request.on("end", () => {
-			requests.push({
-				method: request.method,
-				url: request.url,
-				body: Buffer.concat(chunks).toString("utf8")
-			});
-			if (request.method === "GET" && request.url?.includes("/models")) {
-				response.writeHead(200, { "content-type": "application/json" });
-				response.end(JSON.stringify({
-					object: "list",
-					data: [{
-						id: "probe",
-						object: "model",
-						created: 0,
-						owned_by: "stub"
-					}]
-				}));
-				return;
-			}
-			response.writeHead(200, {
-				"content-type": "text/event-stream",
-				"cache-control": "no-cache",
-				connection: "keep-alive"
-			});
-			response.write(completionChunk({
-				role: "assistant",
-				content: ""
-			}, null));
-			response.write(completionChunk({ content: "pong" }, null));
-			response.write(completionChunk({}, "stop", {
-				prompt_tokens: 1,
-				completion_tokens: 1,
-				total_tokens: 2
-			}));
-			response.write("data: [DONE]\n\n");
-			response.end();
-		});
-	});
-	return new Promise((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			resolve({
-				port: server.address().port,
-				requests,
-				close: () => new Promise((closed) => server.close(() => closed()))
-			});
-		});
-	});
-}
-/** The last captured request that carries tool schemas, with the system message length, the tool count and the body size. */
-function capturedRequest(requests) {
-	const measured = [];
-	for (const request of requests) {
-		let parsed;
-		try {
-			parsed = JSON.parse(request.body);
-		} catch {
-			continue;
-		}
-		if (Array.isArray(parsed.tools) && parsed.tools.length > 0) measured.push({
-			request,
-			parsed
-		});
-	}
-	const last = measured.at(-1);
-	if (!last) return null;
-	const system = last.parsed.messages?.find((message) => message.role === "system")?.content;
-	return {
-		systemChars: systemText(system).length,
-		toolCount: last.parsed.tools?.length ?? 0,
-		requestBytes: Buffer.byteLength(last.request.body, "utf8")
-	};
-}
-/** The log line that reports a configured MCP server failed to start, or null when the run started them. */
-function mcpStartFailure(log) {
-	for (const line of log.split(/\r?\n/)) if (/mcp/i.test(line) && /fail/i.test(line)) return line.trim();
-	return null;
-}
-/** Writes the `stub` provider that points the mirror OpenCode at the capture stub of this stage. */
-function writeStubProvider(mirrorDir, port) {
-	const file = path.join(mirrorDir, "opencode.json");
-	let config = {};
-	if (fs.existsSync(file)) config = JSON.parse(fs.readFileSync(file, "utf8"));
-	config.provider = { stub: {
-		npm: "@ai-sdk/openai-compatible",
-		name: "Capture stub",
-		options: {
-			baseURL: `http://127.0.0.1:${port}/v1`,
-			apiKey: "capture-stub"
-		},
-		models: { probe: { name: "probe" } }
-	} };
-	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
-}
 // src/analysis-history.ts
 /** The image every analysis stage runs: the digest of `node:24-bookworm-slim` the runner was approved with. */
 var ANALYSIS_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
 var RUNS_SCHEMA = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, projectId TEXT, workflow TEXT, tool TEXT, agent TEXT, status TEXT, startedAt TEXT, finishedAt TEXT, baselineTokens INTEGER, fingerprint TEXT, error TEXT)";
-var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT)";
+var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
 var FILES_SCHEMA = "CREATE TABLE IF NOT EXISTS runFiles (runId TEXT, path TEXT, hash TEXT)";
 var RUN_STATUSES = /* @__PURE__ */ new Set([
 	"running",
@@ -4655,6 +1703,16 @@ function ensureStageRequestBytes(db) {
 		return;
 	}
 }
+function ensureStageEvidenceColumns(db) {
+	for (const sql of [
+		"ALTER TABLE stages ADD COLUMN requests INTEGER",
+		"ALTER TABLE stages ADD COLUMN workflowStatus TEXT",
+		"ALTER TABLE stages ADD COLUMN checksPassed INTEGER",
+		"ALTER TABLE stages ADD COLUMN evidence TEXT"
+	]) try {
+		db.exec(sql);
+	} catch {}
+}
 /** Opens the history of one project, creating the empty tables on first use and naming the file when it cannot open it. */
 function withDatabase(projectDir, read) {
 	const file = historyFile(projectDir);
@@ -4665,6 +1723,7 @@ function withDatabase(projectDir, read) {
 		db.exec(`${RUNS_SCHEMA}; ${STAGES_SCHEMA}; ${FILES_SCHEMA};`);
 		ensureStageFinishedAt(db);
 		ensureStageRequestBytes(db);
+		ensureStageEvidenceColumns(db);
 		return read(db);
 	} catch (error) {
 		throw new Error(`${file} cannot be used as the analysis history: ${errorMessage(error)}`);
@@ -4685,6 +1744,15 @@ var runRowOf = (row) => ({
 	fingerprint: nullableText(row.fingerprint),
 	error: nullableText(row.error)
 });
+function evidenceOf(value) {
+	if (typeof value !== "string" || value.length === 0) return null;
+	try {
+		const parsed = JSON.parse(value);
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
 var stageRowOf = (row) => ({
 	runId: text(row.runId),
 	stage: text(row.stage),
@@ -4695,7 +1763,11 @@ var stageRowOf = (row) => ({
 	requestBytes: nullableNumber(row.requestBytes),
 	deltaVsBaseline: nullableNumber(row.deltaVsBaseline),
 	note: nullableText(row.note),
-	finishedAt: nullableText(row.finishedAt)
+	finishedAt: nullableText(row.finishedAt),
+	requests: nullableNumber(row.requests),
+	workflowStatus: nullableText(row.workflowStatus),
+	checksPassed: nullableNumber(row.checksPassed) === null ? null : nullableNumber(row.checksPassed) === 1,
+	evidence: evidenceOf(row.evidence)
 });
 /** The stored runs, newest first, and every stage in the order the run recorded it. */
 function history(projectDir) {
@@ -4753,7 +1825,7 @@ function recordRun(projectDir, row) {
 /** Adds one stage row; the caller updates it as the stage runs. */
 function appendStage(projectDir, row) {
 	withDatabase(projectDir, (db) => {
-		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt));
+		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt), row.requests ?? null, nullableText(row.workflowStatus), row.checksPassed === void 0 || row.checksPassed === null ? null : row.checksPassed ? 1 : 0, row.evidence === void 0 || row.evidence === null ? null : JSON.stringify(row.evidence));
 	});
 }
 var STAGE_COLUMNS = [
@@ -4764,8 +1836,17 @@ var STAGE_COLUMNS = [
 	"requestBytes",
 	"deltaVsBaseline",
 	"note",
-	"finishedAt"
+	"finishedAt",
+	"requests",
+	"workflowStatus",
+	"checksPassed",
+	"evidence"
 ];
+function stageColumnValue(column, value) {
+	if (column === "checksPassed") return value === void 0 || value === null ? null : value ? 1 : 0;
+	if (column === "evidence") return value === void 0 || value === null ? null : JSON.stringify(value);
+	return value;
+}
 /** Updates the fields the patch carries on one stage of one run. */
 function updateStage(projectDir, runId, stage, patch) {
 	const set = [];
@@ -4773,7 +1854,7 @@ function updateStage(projectDir, runId, stage, patch) {
 	for (const column of STAGE_COLUMNS) {
 		if (patch[column] === void 0) continue;
 		set.push(`${column} = ?`);
-		values.push(patch[column]);
+		values.push(stageColumnValue(column, patch[column]));
 	}
 	if (set.length === 0) return;
 	withDatabase(projectDir, (db) => {
@@ -4861,118 +1942,2292 @@ async function lastRun(input) {
 		changedFiles: changedFiles(before, mirrorHashes(input.projectDir))
 	};
 }
+// src/sandbox-gateway.ts
+var MODEL_PATH = /(^|\/)chat\/completions$/;
+var MAX_BODY_BYTES = 8388608;
+function isSafeHost(host) {
+	return /^[a-z0-9.-]+$/i.test(host) && host.length <= 253;
+}
+function stripPort(hostValue) {
+	if (!hostValue) return "";
+	const value = hostValue.trim().toLowerCase();
+	if (value.startsWith("[")) {
+		const end = value.indexOf("]");
+		return end >= 0 ? value.slice(1, end) : value;
+	}
+	return value.replace(/:\d+$/, "");
+}
+function readRequestBody(req) {
+	return new Promise((resolve, reject) => {
+		const chunks = [];
+		let size = 0;
+		req.on("data", (chunk) => {
+			size += chunk.length;
+			if (size > MAX_BODY_BYTES) {
+				reject(/* @__PURE__ */ new Error("sandbox gateway request body is too large"));
+				req.destroy();
+				return;
+			}
+			chunks.push(chunk);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks)));
+		req.on("error", reject);
+	});
+}
+function writeJson(res, status, body) {
+	const text = JSON.stringify(body);
+	res.writeHead(status, {
+		"content-type": "application/json",
+		"content-length": Buffer.byteLength(text)
+	});
+	res.end(text);
+}
+function writeText(res, status, body) {
+	res.writeHead(status, {
+		"content-type": "text/plain; charset=utf-8",
+		"content-length": Buffer.byteLength(body)
+	});
+	res.end(body);
+}
+/** Generates a private CA and one server certificate per intercepted hostname with the host openssl binary. */
+var SandboxCertificates = class {
+	dir;
+	contexts = /* @__PURE__ */ new Map();
+	constructor(dir) {
+		this.dir = path.resolve(dir);
+		fs.mkdirSync(this.dir, { recursive: true });
+		this.ensureAuthority();
+	}
+	get caFile() {
+		return path.join(this.dir, "ca.crt");
+	}
+	openssl(args) {
+		execFileSync("openssl", args, {
+			stdio: [
+				"ignore",
+				"ignore",
+				"pipe"
+			],
+			timeout: 3e4
+		});
+	}
+	ensureAuthority() {
+		const key = path.join(this.dir, "ca.key");
+		const cert = this.caFile;
+		if (fs.existsSync(key) && fs.existsSync(cert)) return;
+		this.openssl([
+			"req",
+			"-x509",
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+			"-days",
+			"30",
+			"-subj",
+			"/CN=Factory Sandbox CA"
+		]);
+	}
+	contextFor(host) {
+		const name = isSafeHost(host) ? host : "localhost";
+		const existing = this.contexts.get(name);
+		if (existing) return existing;
+		const slug = crypto.createHash("sha256").update(name).digest("hex").slice(0, 16);
+		const key = path.join(this.dir, `${slug}.key`);
+		const csr = path.join(this.dir, `${slug}.csr`);
+		const cert = path.join(this.dir, `${slug}.crt`);
+		const ext = path.join(this.dir, `${slug}.ext`);
+		if (!fs.existsSync(key) || !fs.existsSync(cert)) {
+			const subjectAltName = net.isIP(name) ? `IP:${name}` : `DNS:${name}`;
+			fs.writeFileSync(ext, `subjectAltName=${subjectAltName}\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n`);
+			this.openssl([
+				"req",
+				"-newkey",
+				"rsa:2048",
+				"-nodes",
+				"-keyout",
+				key,
+				"-out",
+				csr,
+				"-subj",
+				`/CN=${name}`
+			]);
+			this.openssl([
+				"x509",
+				"-req",
+				"-in",
+				csr,
+				"-CA",
+				this.caFile,
+				"-CAkey",
+				path.join(this.dir, "ca.key"),
+				"-CAcreateserial",
+				"-out",
+				cert,
+				"-days",
+				"30",
+				"-extfile",
+				ext
+			]);
+		}
+		const context = tls.createSecureContext({
+			key: fs.readFileSync(key),
+			cert: fs.readFileSync(cert)
+		});
+		this.contexts.set(name, context);
+		return context;
+	}
+};
+function systemText(content) {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.map((part) => typeof part === "string" ? part : String(part?.text ?? "")).join("\n");
+}
+function completionChunk(delta, finish, usage) {
+	return `data: ${JSON.stringify({
+		id: "chatcmpl-sandbox-gateway",
+		object: "chat.completion.chunk",
+		created: 1,
+		model: "sandbox-model",
+		choices: [{
+			index: 0,
+			delta,
+			finish_reason: finish
+		}],
+		...usage ? { usage } : {}
+	})}\n\n`;
+}
+function toolCallArguments(value) {
+	return typeof value === "string" ? value : JSON.stringify(value);
+}
+function replyMessage(reply) {
+	const toolCalls = reply.toolCalls?.map((call, index) => ({
+		id: call.id ?? `call_${index + 1}`,
+		type: "function",
+		function: {
+			name: call.name,
+			arguments: toolCallArguments(call.arguments)
+		}
+	}));
+	return {
+		content: reply.content ?? "",
+		...toolCalls?.length ? { toolCalls } : {}
+	};
+}
+function usageOf(reply, requestBytes) {
+	const promptTokens = reply.usage?.promptTokens ?? Math.ceil(requestBytes / 4);
+	const completionRaw = JSON.stringify(reply);
+	const completionTokens = reply.usage?.completionTokens ?? Math.ceil(completionRaw.length / 4);
+	return {
+		prompt_tokens: promptTokens,
+		completion_tokens: completionTokens,
+		total_tokens: reply.usage?.totalTokens ?? promptTokens + completionTokens
+	};
+}
+/** The HTTP(S) proxy and fake external-world server of one sandbox workload. */
+var SandboxGateway = class {
+	options;
+	certs;
+	server;
+	inner;
+	sockets = /* @__PURE__ */ new Set();
+	records = [];
+	pullRequests = [];
+	gitActions = [];
+	replyIndex = 0;
+	active = /* @__PURE__ */ new Set();
+	boundPort = 0;
+	closed;
+	constructor(options) {
+		this.options = options;
+		this.certs = new SandboxCertificates(options.certDir);
+		this.inner = http.createServer((req, res) => {
+			this.track(this.handleInner(req, res).catch((error) => this.fail(res, error)));
+		});
+		this.inner.on("connection", (socket) => {
+			this.sockets.add(socket);
+			socket.on("close", () => this.sockets.delete(socket));
+		});
+		this.server = http.createServer((req, res) => {
+			this.track(this.handleProxy(req, res).catch((error) => this.fail(res, error)));
+		});
+		this.server.on("connection", (socket) => {
+			this.sockets.add(socket);
+			socket.on("close", () => this.sockets.delete(socket));
+		});
+		this.server.on("connect", (req, socket, head) => this.handleConnect(req, socket, head));
+	}
+	track(promise) {
+		this.active.add(promise);
+		promise.finally(() => this.active.delete(promise));
+	}
+	record(entry) {
+		this.records.push({
+			at: (/* @__PURE__ */ new Date()).toISOString(),
+			...entry
+		});
+	}
+	fail(res, error) {
+		if (!res.headersSent) writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+		else res.destroy();
+	}
+	async listen() {
+		await new Promise((resolve, reject) => {
+			this.server.once("error", reject);
+			this.server.listen(this.options.port ?? 0, this.options.host, () => resolve());
+		});
+		const address = this.server.address();
+		if (!address || typeof address === "string") throw new Error("sandbox gateway did not bind a TCP port");
+		this.boundPort = address.port;
+		return {
+			host: this.options.host,
+			port: this.boundPort,
+			url: `http://${this.options.host}:${this.boundPort}`,
+			certificateAuthority: this.certs.caFile,
+			close: () => this.close(),
+			result: () => this.result()
+		};
+	}
+	close() {
+		if (this.closed) return this.closed;
+		this.closed = (async () => {
+			for (const socket of this.sockets) socket.destroy();
+			this.server.closeAllConnections();
+			this.inner.closeAllConnections();
+			await Promise.allSettled([new Promise((resolve) => this.server.close(() => resolve())), new Promise((resolve) => this.inner.close(() => resolve()))]);
+			await Promise.allSettled([...this.active]);
+			const result = this.result();
+			fs.mkdirSync(this.options.stateDir, { recursive: true });
+			fs.writeFileSync(path.join(this.options.stateDir, "gateway.json"), `${JSON.stringify(result, null, 2)}\n`);
+		})();
+		return this.closed;
+	}
+	result() {
+		const models = this.records.filter((record) => record.kind === "model");
+		const agents = models.filter((record) => (record.toolCount ?? 0) > 0);
+		const metrics = (list) => {
+			const systemChars = list.reduce((sum, record) => sum + (record.systemChars ?? 0), 0);
+			return {
+				requests: list.length,
+				systemChars,
+				toolCount: list.length === 0 ? 0 : list.reduce((sum, record) => sum + (record.toolCount ?? 0), 0),
+				requestBytes: list.reduce((sum, record) => sum + (record.bytes ?? 0), 0),
+				estimatedTokens: Math.ceil(systemChars / 4)
+			};
+		};
+		return {
+			model: metrics(models),
+			agentModel: metrics(agents),
+			records: [...this.records],
+			pullRequests: [...this.pullRequests],
+			gitActions: [...this.gitActions],
+			denied: this.records.filter((record) => record.kind === "denied").length
+		};
+	}
+	targetFromRequest(req) {
+		const rawUrl = req.url ?? "/";
+		if (/^https?:\/\//i.test(rawUrl)) {
+			const parsed = new URL(rawUrl);
+			return {
+				host: parsed.hostname.toLowerCase(),
+				path: `${parsed.pathname}${parsed.search}`
+			};
+		}
+		return {
+			host: stripPort(req.headers.host),
+			path: rawUrl
+		};
+	}
+	async handleProxy(req, res) {
+		const target = this.targetFromRequest(req);
+		await this.route(req, res, target);
+	}
+	async handleInner(req, res) {
+		const rawUrl = req.url ?? "/";
+		const parsed = new URL(rawUrl, "http://sandbox.invalid");
+		await this.route(req, res, {
+			host: stripPort(req.headers.host),
+			path: `${parsed.pathname}${parsed.search}`
+		});
+	}
+	async route(req, res, target) {
+		const pathname = new URL(target.path, "http://sandbox.invalid").pathname;
+		if (pathname === "/health") {
+			writeJson(res, 200, { ok: true });
+			return;
+		}
+		if (target.host === "api.github.com" || pathname.startsWith("/github/")) {
+			await this.handleGithub(req, res, target);
+			return;
+		}
+		if (target.host === "github.com" || pathname.startsWith("/git/")) {
+			await this.handleGit(req, res, target);
+			return;
+		}
+		if (pathname.startsWith("/model/") || MODEL_PATH.test(pathname) || /(?:^|\.)(?:openai|anthropic|openrouter)\.(?:com|ai)$/.test(target.host) || target.host === "provider.stub") {
+			await this.handleModel(req, res, target);
+			return;
+		}
+		this.record({
+			kind: "denied",
+			method: req.method,
+			path: target.path,
+			host: target.host || void 0,
+			detail: "external host is not simulated by the sandbox gateway"
+		});
+		writeJson(res, 403, { error: `the sandbox gateway does not allow ${target.host || "this host"}` });
+	}
+	modelTools(raw) {
+		const tools = [];
+		for (const entry of raw) {
+			if (!entry || typeof entry !== "object") continue;
+			const value = entry;
+			const fn = value.function ?? value;
+			if (typeof fn.name !== "string") continue;
+			tools.push({
+				name: fn.name,
+				...typeof fn.description === "string" ? { description: fn.description } : {},
+				...fn.parameters !== void 0 ? { parameters: fn.parameters } : {}
+			});
+		}
+		return tools;
+	}
+	modelMessages(raw) {
+		const messages = [];
+		for (const entry of raw) {
+			if (!entry || typeof entry !== "object") continue;
+			const value = entry;
+			const toolCalls = Array.isArray(value.tool_calls) ? value.tool_calls.flatMap((call) => {
+				if (!call || typeof call !== "object") return [];
+				const item = call;
+				if (typeof item.function?.name !== "string") return [];
+				return [{
+					...typeof item.id === "string" ? { id: item.id } : {},
+					name: item.function.name,
+					arguments: typeof item.function.arguments === "string" ? item.function.arguments : JSON.stringify(item.function.arguments ?? {})
+				}];
+			}) : [];
+			messages.push({
+				role: typeof value.role === "string" ? value.role : "unknown",
+				content: value.content,
+				...toolCalls.length > 0 ? { toolCalls } : {}
+			});
+		}
+		return messages;
+	}
+	choiceOf(request) {
+		if (this.options.modelReply) return this.options.modelReply(request);
+		return (this.options.modelReplies ?? [])[request.index] ?? { content: "ok" };
+	}
+	async handleModel(req, res, target) {
+		if ((req.method ?? "GET").toUpperCase() === "GET" && new URL(target.path, "http://sandbox.invalid").pathname.endsWith("/models")) {
+			const chunks = [];
+			for await (const chunk of req) chunks.push(Buffer.from(chunk));
+			const model = typeof this.options.modelReply === "function" ? "probe" : "probe";
+			this.record({
+				kind: "model",
+				method: "GET",
+				path: target.path,
+				host: target.host || void 0,
+				status: 200,
+				bytes: 0,
+				model
+			});
+			writeJson(res, 200, {
+				object: "list",
+				data: [{
+					id: model,
+					object: "model",
+					created: 0,
+					owned_by: "stub"
+				}]
+			});
+			return;
+		}
+		const bodyBuffer = await readRequestBody(req);
+		const bodyText = bodyBuffer.toString("utf8");
+		let body = {};
+		try {
+			body = bodyText ? JSON.parse(bodyText) : {};
+		} catch {
+			body = {};
+		}
+		const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+		const systemChars = rawMessages.filter((message) => message.role === "system").reduce((sum, message) => sum + systemText(message.content).length, 0);
+		const rawTools = Array.isArray(body.tools) ? body.tools : [];
+		const tools = this.modelTools(rawTools);
+		const index = this.replyIndex;
+		this.replyIndex += 1;
+		const stream = body.stream !== false;
+		const request = {
+			index,
+			path: target.path,
+			model: typeof body.model === "string" ? body.model : "",
+			stream,
+			requestBytes: bodyBuffer.length,
+			systemChars,
+			toolCount: tools.length,
+			tools,
+			messages: this.modelMessages(rawMessages),
+			body
+		};
+		const reply = this.choiceOf(request);
+		this.record({
+			kind: "model",
+			method: req.method,
+			path: target.path,
+			host: target.host || void 0,
+			status: 200,
+			bytes: bodyBuffer.length,
+			systemChars,
+			toolCount: tools.length,
+			model: typeof body.model === "string" ? body.model : void 0,
+			stream,
+			replyIndex: index
+		});
+		const usage = usageOf(reply, bodyBuffer.length);
+		const message = replyMessage(reply);
+		const finishReason = reply.finishReason ?? (message.toolCalls?.length ? "tool_calls" : "stop");
+		const created = Math.floor(Date.now() / 1e3);
+		const modelName = typeof body.model === "string" ? body.model : "sandbox-model";
+		if (!stream) {
+			writeJson(res, 200, {
+				id: "chatcmpl-sandbox-gateway",
+				object: "chat.completion",
+				created,
+				model: modelName,
+				choices: [{
+					index: 0,
+					message: {
+						role: "assistant",
+						content: message.content,
+						...message.toolCalls?.length ? { tool_calls: message.toolCalls } : {}
+					},
+					finish_reason: finishReason
+				}],
+				usage
+			});
+			return;
+		}
+		res.writeHead(200, {
+			"content-type": "text/event-stream",
+			"cache-control": "no-cache",
+			connection: "keep-alive"
+		});
+		res.write(completionChunk({
+			role: "assistant",
+			content: message.content
+		}, null));
+		for (const [index, call] of (message.toolCalls ?? []).entries()) res.write(completionChunk({ tool_calls: [{
+			index,
+			id: call.id,
+			type: call.type,
+			function: call.function
+		}] }, null));
+		res.write(completionChunk({}, finishReason, usage));
+		res.write("data: [DONE]\n\n");
+		res.end();
+	}
+	async handleGit(req, res, target) {
+		const body = await readRequestBody(req);
+		const parsed = new URL(target.path, "http://sandbox.invalid");
+		let pathname = parsed.pathname;
+		if (pathname.startsWith("/git/")) pathname = pathname.slice(4);
+		const gitIndex = pathname.indexOf(".git/");
+		const repoName = gitIndex >= 0 ? path.basename(pathname.slice(0, gitIndex)) + ".git" : pathname.split("/").filter(Boolean)[0] ?? "project.git";
+		const rest = gitIndex >= 0 ? pathname.slice(gitIndex + 4) : `/${pathname.split("/").filter(Boolean).slice(1).join("/")}`;
+		const query = parsed.search.replace(/^\?/, "");
+		const isPush = rest.includes("git-receive-pack") || query.includes("service=git-receive-pack");
+		const action = isPush ? "push" : "fetch";
+		const repoDir = path.join(this.options.reposDir, repoName);
+		if (!fs.existsSync(repoDir)) {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 404,
+				detail: `repository ${repoName} is missing`
+			});
+			writeText(res, 404, `repository ${repoName} is missing\n`);
+			return;
+		}
+		if (isPush && this.options.gitPush === "reject") {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 403,
+				detail: "push rejected by sandbox gateway"
+			});
+			this.gitActions.push({
+				action,
+				accepted: false,
+				repo: repoName
+			});
+			writeText(res, 403, "[remote rejected] push rejected by sandbox gateway\n");
+			return;
+		}
+		const env = {
+			...process.env,
+			GIT_PROJECT_ROOT: this.options.reposDir,
+			GIT_HTTP_EXPORT_ALL: "1",
+			PATH_INFO: `/${repoName}${rest}`,
+			REQUEST_METHOD: req.method ?? "GET",
+			QUERY_STRING: query,
+			CONTENT_TYPE: typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "",
+			CONTENT_LENGTH: String(body.length),
+			REMOTE_USER: "sandbox-user",
+			REMOTE_ADDR: "127.0.0.1",
+			...typeof req.headers["git-protocol"] === "string" ? { HTTP_GIT_PROTOCOL: req.headers["git-protocol"] } : {}
+		};
+		const cgi = spawn("git", ["http-backend"], {
+			env,
+			stdio: [
+				"pipe",
+				"pipe",
+				"pipe"
+			]
+		});
+		const stdout = [];
+		const stderr = [];
+		cgi.stdout.on("data", (chunk) => stdout.push(chunk));
+		cgi.stderr.on("data", (chunk) => stderr.push(chunk));
+		cgi.stdin.end(body);
+		const code = await new Promise((resolve) => {
+			cgi.once("error", () => resolve(-1));
+			cgi.once("close", (exitCode) => resolve(exitCode));
+		});
+		const output = Buffer.concat(stdout);
+		if (code !== 0) {
+			const reason = Buffer.concat(stderr).toString("utf8").trim() || `git http-backend exited ${code ?? "killed"}`;
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 500,
+				detail: reason
+			});
+			this.gitActions.push({
+				action,
+				accepted: false,
+				repo: repoName
+			});
+			writeText(res, 500, `${reason}\n`);
+			return;
+		}
+		const separator = output.indexOf(Buffer.from("\r\n\r\n"));
+		const separatorLength = separator >= 0 ? 4 : 2;
+		const headerEnd = separator >= 0 ? separator : output.indexOf(Buffer.from("\n\n"));
+		if (headerEnd < 0) {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 500,
+				detail: "git http-backend returned no headers"
+			});
+			writeText(res, 500, "git http-backend returned no headers\n");
+			return;
+		}
+		const headersText = output.subarray(0, headerEnd).toString("utf8");
+		const payload = output.subarray(headerEnd + separatorLength);
+		let status = 200;
+		const headers = {};
+		for (const line of headersText.split(/\r?\n/)) {
+			const colon = line.indexOf(":");
+			if (colon < 0) continue;
+			const name = line.slice(0, colon).trim().toLowerCase();
+			const value = line.slice(colon + 1).trim();
+			if (name === "status") status = Number.parseInt(value, 10) || 200;
+			else headers[name] = value;
+		}
+		this.record({
+			kind: "git",
+			method: req.method,
+			path: target.path,
+			repo: repoName,
+			action,
+			accepted: true,
+			status
+		});
+		this.gitActions.push({
+			action,
+			accepted: status < 400,
+			repo: repoName
+		});
+		res.writeHead(status, headers);
+		res.end(payload);
+	}
+	async handleGithub(req, res, target) {
+		const bodyBuffer = await readRequestBody(req);
+		const method = (req.method ?? "GET").toUpperCase();
+		const parsed = new URL(target.path, "http://sandbox.invalid");
+		const pathname = parsed.pathname.startsWith("/github/") ? parsed.pathname.slice(7) : parsed.pathname;
+		let payload = {};
+		try {
+			payload = bodyBuffer.length ? JSON.parse(bodyBuffer.toString("utf8")) : {};
+		} catch {
+			payload = {};
+		}
+		if (pathname === "/user" || pathname === "/user/") {
+			this.record({
+				kind: "github",
+				method,
+				path: pathname,
+				status: 200,
+				detail: "user"
+			});
+			writeJson(res, 200, {
+				login: "sandbox-user",
+				id: 1,
+				name: "Sandbox User"
+			});
+			return;
+		}
+		const pullRequestMatch = pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls(?:\/(\d+))?\/?$/);
+		if (pullRequestMatch) {
+			const [, owner, repo, number] = pullRequestMatch;
+			if (method === "POST" && number === void 0) {
+				const title = typeof payload.title === "string" ? payload.title : "Sandbox pull request";
+				const head = typeof payload.head === "string" ? payload.head : typeof payload.head?.ref === "string" ? String(payload.head.ref) : "feature";
+				const base = typeof payload.base === "string" ? payload.base : typeof payload.base?.ref === "string" ? String(payload.base.ref) : "main";
+				if (this.options.pullRequest === "fail") {
+					this.record({
+						kind: "github",
+						method,
+						path: pathname,
+						status: 422,
+						title,
+						head,
+						base,
+						accepted: false,
+						detail: "pull request rejected by sandbox gateway"
+					});
+					writeJson(res, 422, { message: "Sandbox gateway rejected the pull request" });
+					return;
+				}
+				const nextNumber = this.pullRequests.length + 1;
+				const url = `https://github.com/${owner ?? "sandbox"}/${repo ?? "project"}/pull/${nextNumber}`;
+				this.pullRequests.push({
+					number: nextNumber,
+					title,
+					head,
+					base,
+					url
+				});
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 201,
+					title,
+					head,
+					base,
+					accepted: true,
+					action: "pull-request"
+				});
+				writeJson(res, 201, {
+					number: nextNumber,
+					html_url: url,
+					state: "open",
+					title,
+					head: { ref: head },
+					base: { ref: base }
+				});
+				return;
+			}
+			if (method === "GET" && number !== void 0) {
+				const requested = Number.parseInt(number, 10);
+				const found = this.pullRequests.find((entry) => entry.number === requested);
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: found ? 200 : 404,
+					action: "pull-request-read"
+				});
+				if (!found) {
+					writeJson(res, 404, { message: "Not Found" });
+					return;
+				}
+				writeJson(res, 200, {
+					number: found.number,
+					html_url: found.url,
+					state: "open",
+					title: found.title,
+					head: { ref: found.head },
+					base: { ref: found.base }
+				});
+				return;
+			}
+		}
+		if (pathname.startsWith("/repos/")) {
+			const webbase = `https://github.com/${pathname.split("/").slice(2, 4).join("/")}`;
+			if (pathname.endsWith("/actions/runs")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "actions-runs"
+				});
+				writeJson(res, 200, {
+					total_count: 0,
+					workflow_runs: []
+				});
+				return;
+			}
+			if (pathname.includes("/check-runs")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "check-runs"
+				});
+				writeJson(res, 200, {
+					total_count: 0,
+					check_runs: []
+				});
+				return;
+			}
+			if (pathname.endsWith("/pulls")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					action: "pull-request-list"
+				});
+				writeJson(res, 200, this.pullRequests);
+				return;
+			}
+			if (method === "GET") {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "repository"
+				});
+				writeJson(res, 200, {
+					full_name: pathname.split("/").slice(2, 4).join("/"),
+					html_url: webbase,
+					default_branch: "main"
+				});
+				return;
+			}
+		}
+		if (pathname === "/graphql") {
+			this.record({
+				kind: "github",
+				method,
+				path: pathname,
+				status: 200,
+				detail: "graphql"
+			});
+			writeJson(res, 200, { data: {} });
+			return;
+		}
+		this.record({
+			kind: "github",
+			method,
+			path: pathname,
+			status: 404,
+			detail: "unknown GitHub endpoint"
+		});
+		writeJson(res, 404, { message: "Not Found" });
+	}
+	handleConnect(req, clientSocket, head) {
+		const address = req.url ?? "";
+		const host = stripPort(address).toLowerCase();
+		if (!isSafeHost(host)) {
+			this.record({
+				kind: "denied",
+				method: "CONNECT",
+				host,
+				path: address,
+				detail: "invalid CONNECT host"
+			});
+			clientSocket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+			return;
+		}
+		clientSocket.on("error", () => void 0);
+		try {
+			const context = this.certs.contextFor(host);
+			clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+			if (head.length) clientSocket.unshift(head);
+			const secure = new tls.TLSSocket(clientSocket, {
+				isServer: true,
+				secureContext: context
+			});
+			this.sockets.add(secure);
+			secure.on("close", () => this.sockets.delete(secure));
+			secure.on("error", () => secure.destroy());
+			this.inner.emit("connection", secure);
+		} catch (error) {
+			this.record({
+				kind: "denied",
+				method: "CONNECT",
+				host,
+				path: address,
+				detail: error instanceof Error ? error.message : String(error)
+			});
+			clientSocket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+		}
+	}
+};
+/** Starts the gateway on its configured host and returns the running handle. */
+async function startSandboxGateway(options) {
+	return new SandboxGateway(options).listen();
+}
+// src/sandbox-model.ts
+var DEFAULT_CONTENT = "Hello World\n";
+var DEFAULT_SLUG = "hello-world";
+var DEFAULT_BRANCH = "feature/sandbox-hello";
+var FALSE_BOOLEANS = /* @__PURE__ */ new Set([
+	"changed",
+	"opened",
+	"resumed",
+	"needed",
+	"cleanup",
+	"unchecked",
+	"stale",
+	"nostore",
+	"required",
+	"blocked",
+	"fixed",
+	"multiple",
+	"fake",
+	"skip"
+]);
+var HAPPY_OPTIONS = [
+	"pass",
+	"ok",
+	"done",
+	"complete",
+	"completed",
+	"unchanged",
+	"verified",
+	"identical",
+	"kept",
+	"fixed",
+	"applied",
+	"approved",
+	"approve",
+	"allow",
+	"keep",
+	"merged",
+	"opened",
+	"adopted",
+	"proposed",
+	"valid: true",
+	"true",
+	"continue",
+	"merge",
+	"new",
+	"run",
+	"skip",
+	"fix",
+	"post",
+	"question",
+	"wont-fix",
+	"none",
+	"edge-cases",
+	"blocked",
+	"fail",
+	"stop",
+	"REVIEW",
+	"PLAN",
+	"LOCAL",
+	"FEEDBACK"
+];
+var READ_ONLY = /\bread[- ]only\b|\bchange no file\b|\bchange nothing\b|\bpost nothing\b|\bremove no file\b|\bwrites nothing\b|\bchange no code\b|\bnever stage or commit\b/i;
+function messageText(content) {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.map((part) => typeof part === "string" ? part : String(part?.text ?? "")).join("\n");
+}
+function lastUserText(request) {
+	const user = [...request.messages].reverse().find((message) => message.role === "user");
+	return user ? messageText(user.content) : "";
+}
+function promptText(request) {
+	return `${request.messages.filter((message) => message.role === "system").map((message) => messageText(message.content)).join("\n")}\n${lastUserText(request)}`;
+}
+function toolOutputs(request) {
+	return request.messages.filter((message) => message.role === "tool").map((message) => messageText(message.content));
+}
+function previousToolCalls(request) {
+	return request.messages.filter((message) => message.role === "assistant").reduce((sum, message) => sum + (message.toolCalls?.length ?? 0), 0);
+}
+function balancedObjectAt(text, open) {
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let index = open; index < text.length; index += 1) {
+		const char = text[index];
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (char === "\\") escaped = true;
+			else if (char === "\"") inString = false;
+			continue;
+		}
+		if (char === "\"") inString = true;
+		else if (char === "{") depth += 1;
+		else if (char === "}") {
+			depth -= 1;
+			if (depth === 0) return text.slice(open, index + 1);
+		}
+	}
+	return null;
+}
+function lastJsonShape(text) {
+	const shapes = [];
+	const hints = /(?:```json\b|json\s+(?:block|object))/gi;
+	let match;
+	while (match = hints.exec(text)) {
+		const after = match.index + match[0].length;
+		const open = text.indexOf("{", after);
+		if (open < 0 || open - after > 500) continue;
+		const shape = balancedObjectAt(text, open);
+		if (shape) shapes.push(shape);
+	}
+	if (shapes.length > 0) return shapes.at(-1);
+	const fallback = /\{[\s\S]*\}/.exec(text);
+	return fallback ? balancedObjectAt(text, fallback.index) : null;
+}
+function splitTopLevel(body) {
+	const parts = [];
+	let start = 0;
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let index = 0; index < body.length; index += 1) {
+		const char = body[index];
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (char === "\\") escaped = true;
+			else if (char === "\"") inString = false;
+			continue;
+		}
+		if (char === "\"") inString = true;
+		else if (char === "{" || char === "[") depth += 1;
+		else if (char === "}" || char === "]") depth -= 1;
+		else if (char === "," && depth === 0) {
+			parts.push(body.slice(start, index));
+			start = index + 1;
+		}
+	}
+	parts.push(body.slice(start));
+	return parts;
+}
+function topLevelFields(shape) {
+	const body = shape.slice(1, -1);
+	const fields = [];
+	for (const part of splitTopLevel(body)) {
+		const match = /^\s*"([^"]+)"\s*:\s*([\s\S]*)$/.exec(part.trim());
+		if (!match?.[1] || match[2] === void 0) continue;
+		const raw = match[2].trim().replace(/,$/, "").trim();
+		fields.push({
+			name: match[1],
+			raw
+		});
+	}
+	return fields;
+}
+function lineTemplate(prompt) {
+	const spans = [...prompt.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]?.trim() ?? "").filter(Boolean);
+	for (let index = spans.length - 1; index >= 0; index -= 1) {
+		const span = spans[index];
+		if (!span.includes("|")) continue;
+		const parts = span.split(/\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
+		if (parts.length < 2) continue;
+		if (!parts.some((part) => /^<.*>$/.test(part) || part === "chunk" || part === "tests" || part === "dispute" || part === "result" || part.startsWith("cleanup") || part === "recommend")) continue;
+		return parts;
+	}
+	return null;
+}
+function promptRoute(prompt) {
+	const match = /(?:the\s+)?route\s+is\s+([A-Za-z][A-Za-z0-9_-]*)/i.exec(prompt)?.[1];
+	if (match) return match.toUpperCase();
+	const input = /Input:\s*(?:a caller's local diff|the plan file)[\s\S]{0,200}?(PLAN|LOCAL|REVIEW|FEEDBACK)/i.exec(prompt)?.[1];
+	return input ? input.toUpperCase() : null;
+}
+function chooseOption(options, prompt) {
+	if (options.includes("REVIEW") || options.includes("LOCAL") || options.includes("PLAN") || options.includes("FEEDBACK")) {
+		const route = promptRoute(prompt);
+		if (route && options.includes(route)) return route;
+		if (options.includes("REVIEW")) return "REVIEW";
+	}
+	for (const wanted of HAPPY_OPTIONS) {
+		const found = options.find((option) => option.toLowerCase() === wanted.toLowerCase());
+		if (found) return found;
+	}
+	return options[0] ?? "sandbox";
+}
+function placeholderOptions(raw) {
+	const trimmed = raw.trim();
+	const inner = /^"?(?:<([^>]*)>|([^"]*))"?$/.exec(trimmed);
+	const text = inner?.[1] ?? inner?.[2] ?? trimmed;
+	if (!text.includes("|") || /\s/.test(text)) return null;
+	const options = text.split("|").map((part) => part.trim()).filter(Boolean);
+	return options.length > 1 && options.every((option) => /^[A-Za-z0-9_-]+$/.test(option)) ? options : null;
+}
+function chooseBoolean(name) {
+	return !FALSE_BOOLEANS.has(name.toLowerCase());
+}
+function planContent(slug, file, content) {
+	return [
+		"## Goal",
+		`- Write \`${file}\` with the Hello World fixture content.`,
+		"",
+		"## UI",
+		"No UI change",
+		"",
+		"## Architecture",
+		"```mermaid",
+		"graph TD",
+		"  A[Workflow step] --> B[hello.txt]",
+		"```",
+		"",
+		"```mermaid",
+		"graph LR",
+		"  A[Author] --> B[Workspace]",
+		"```",
+		"",
+		"## Dependencies",
+		"```mermaid",
+		"graph TD",
+		"  A[Node] --> B[File system]",
+		"```",
+		"",
+		"## Acceptance Criteria",
+		`- A feature named ${slug} writes \`${file}\` containing ${JSON.stringify(content.replace(/\n$/, ""))}.`,
+		""
+	].join("\n");
+}
+function parseToolResult(state, request) {
+	if (!state.pendingAction) return;
+	const text = toolOutputs(request).slice(-1).join("\n");
+	const failed = /(?:^|\b)(?:error|failed|rejected|denied|not allowed|permission denied|exit code [1-9]|command exited [1-9])/im.test(text);
+	state.actionFailed = failed ? text.replace(/\s+/g, " ").slice(0, 300) : null;
+	state.actionDetail = text.replace(/\s+/g, " ").slice(0, 300);
+	if (state.pendingAction === "commit" && !failed) {
+		const hash = /\b[0-9a-f]{7,40}\b/i.exec(text)?.[0];
+		if (hash) state.commit = hash;
+	}
+	if (state.pendingAction === "pr" || state.pendingAction === "task") {
+		const url = /https?:\/\/[^\s"'\\]+/i.exec(text)?.[0]?.replace(/[.,;)]+$/, "");
+		if (url && /\/pull\/\d+/.test(url)) {
+			state.prUrl = url;
+			const number = /\/pull\/(\d+)/.exec(url)?.[1];
+			if (number) state.prNumber = Number(number);
+		}
+	}
+	if (state.pendingAction === "plan" && !failed) state.planWritten = true;
+	if ((state.pendingAction === "implement" || state.pendingAction === "task") && !failed) state.taskDone = true;
+	state.pendingAction = null;
+}
+function jsonValue(field, prompt, state, options) {
+	const name = field.name;
+	const raw = field.raw.trim();
+	const optionsEnum = placeholderOptions(raw);
+	const lower = name.toLowerCase();
+	if (raw.startsWith("[") || /^"<.*list.*>"$/i.test(raw) || raw.startsWith("\"") && /^\s*$/.test(raw.slice(1, -1) ?? "") && /s$/.test(lower)) {
+		if (lower === "files" && /staged path|changed file|changed files|files changed|conventional commit|commit|push/i.test(prompt)) return [options.file];
+		if (lower === "areas") return ["engine"];
+		return [];
+	}
+	const rawText = raw.replace(/^"|"$/g, "");
+	if (/^<?true\b/i.test(rawText) || /^<?false\b/i.test(rawText) || /^<true\|false>$/i.test(rawText)) return chooseBoolean(name);
+	if (optionsEnum && !/^(true|false)$/i.test(optionsEnum.join(""))) {
+		if (state.actionFailed) for (const wanted of [
+			"incomplete",
+			"fail",
+			"failed",
+			"blocked",
+			"rejected",
+			"unavailable"
+		]) {
+			const failed = optionsEnum.find((option) => option.toLowerCase() === wanted);
+			if (failed) return failed;
+		}
+		return chooseOption(optionsEnum, prompt);
+	}
+	if (/^\d+$/.test(raw)) return Number(raw);
+	if (raw.startsWith("{")) return {};
+	const cleanedRaw = raw.replace(/^"|"$/g, "");
+	if (optionsEnum) return chooseOption(optionsEnum, prompt);
+	switch (lower) {
+		case "planfile": return options.planPath;
+		case "path":
+		case "worktreepath":
+		case "resolveddir": return "/work/project";
+		case "branch": return options.branch;
+		case "base":
+		case "basecommit": return options.base;
+		case "slug": return options.slug;
+		case "criteria": return `${options.file} contains ${options.content.replace(/\n$/, "")}`;
+		case "reason":
+		case "scopequestion":
+		case "error": return state.actionFailed ?? "";
+		case "selection":
+		case "missing": return "none";
+		case "detail": return state.actionFailed ?? state.actionDetail ?? "sandbox detail";
+		case "summary": return "Sandbox fixture step completed.";
+		case "report": return "Sandbox step completed.";
+		case "commit":
+		case "prbranch": return state.actionFailed ? "" : state.commit ?? "sandbox";
+		case "prurl": return state.prUrl ?? (state.actionFailed ? "" : "https://github.com/sandbox/project/pull/1");
+		case "prnumber": return state.prNumber ?? (state.actionFailed ? 0 : 1);
+		case "title": return "Add Hello World";
+		case "verdict":
+		case "result":
+		case "status":
+			if (state.actionFailed && /ok|unavailable|incomplete/i.test(raw)) return "incomplete";
+			if (/done when/i.test(rawText)) return "done";
+			return chooseOption(optionsEnum ?? (cleanedRaw ? cleanedRaw.split("|") : []), prompt);
+		case "suppresstext":
+		case "prioritizetext": return "none";
+		default:
+			if (/^<[^>]*\|[^>]*>$/.test(rawText)) return chooseOption(optionsEnum ?? [], prompt);
+			if (/<.*x\.y\.z.*>|<.*version.*>/i.test(rawText)) return "1.0.0";
+			if (/<.*(?:number|count|round).*>/i.test(rawText) || /count|round/i.test(name)) return 0;
+			if (/<.*(?:empty|none).*>/i.test(rawText)) return /none/i.test(rawText) ? "none" : "";
+			if (cleanedRaw.includes("<") || cleanedRaw.includes("|")) return "sandbox";
+			if (/^[a-z][a-z0-9-]*$/i.test(cleanedRaw) && /sev|tier|kind|stack|holds|mode|route/i.test(name)) return cleanedRaw;
+			return "sandbox";
+	}
+}
+function structuredReply(request, state, options) {
+	const userPrompt = lastUserText(request);
+	const prompt = promptText(request);
+	const shape = lastJsonShape(prompt);
+	const fields = shape ? topLevelFields(shape) : [];
+	if (fields.length > 0) {
+		const data = {};
+		for (const field of fields) data[field.name] = jsonValue(field, prompt, state, options);
+		return {
+			kind: "json",
+			content: `Sandbox step complete.\n\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\``
+		};
+	}
+	const template = lineTemplate(userPrompt) ?? lineTemplate(prompt);
+	if (template) return {
+		kind: "line",
+		content: `Sandbox step complete.\n\n${template.map((part) => {
+			if (!/^<.*>$/.test(part)) return part;
+			const inner = part.slice(1, -1);
+			const optionsList = !/\s/.test(inner) && inner.includes("|") ? inner.split("|") : null;
+			if (optionsList) return chooseOption(optionsList, userPrompt);
+			if (/^true\|false$|^valid:\s*true\|valid:\s*false$/i.test(inner)) return /^valid/i.test(inner) ? "valid: true" : "true";
+			if (/x\.y\.z|version/i.test(inner)) return "1.0.0";
+			if (/commit|sha/i.test(inner)) return state.commit ?? "sandbox";
+			if (/pr url|pull request url|^url$/i.test(inner)) return state.prUrl ?? "https://github.com/sandbox/project/pull/1";
+			if (/number|count|round/i.test(inner)) return "0";
+			if (/change no file|failed/i.test(inner)) return "";
+			if (/^<none or/.test(inner)) return "none";
+			return "sandbox";
+		}).join(" | ")}`
+	};
+	return {
+		kind: "text",
+		content: "Sandbox step complete. The fixture change was written, verified and delivered through the simulated remote."
+	};
+}
+function toolCallReply(name, args, id) {
+	return { toolCalls: [{
+		id,
+		name,
+		arguments: args
+	}] };
+}
+function shellQuote(value) {
+	return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+function helloWorldCommand(file, content, branch, base, { commit, pr, title }) {
+	const lines = [
+		"set -e",
+		`printf %s ${shellQuote(content)} > ${shellQuote(file)}`,
+		`git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 1`
+	];
+	if (commit) lines.push(`git checkout -B ${shellQuote(branch)}`, `git add ${shellQuote(file)}`, `git diff --cached --quiet || git commit -m ${shellQuote(`feat(sandbox): ${title}`)}`, `git push -u origin ${shellQuote(branch)}`, "git rev-parse HEAD");
+	if (pr) lines.push(`gh pr create --title ${shellQuote(title)} --body ${shellQuote("Sandbox fixture hello world.")} --base ${shellQuote(base)} --head ${shellQuote(branch)}`);
+	return lines.join("\n");
+}
+function planShellCommand(planPath, content) {
+	return `mkdir -p ${shellQuote(planPath.replace(/\/[^/]+$/, ""))} && cat > ${shellQuote(planPath)} <<'SANDBOX_PLAN_EOF'\n${content}SANDBOX_PLAN_EOF`;
+}
+/**
+* A deterministic model driver for a disposable Hello World workflow fixture. It answers title generation,
+* uses real OpenCode tools to write a valid plan, implement and commit the fixture change, and open the pull
+* request when a prompt asks for those actions, then returns the requested JSON block or pipe line. Agents whose
+* prompt carries only a structured request answer directly, so the whole workflow graph runs without scripted replies.
+*/
+function helloWorldModel(options = {}) {
+	const file = options.file ?? "hello.txt";
+	const content = options.content ?? DEFAULT_CONTENT;
+	const branch = options.branch ?? DEFAULT_BRANCH;
+	const base = options.base ?? "main";
+	const title = options.title ?? "Add Hello World";
+	const slug = options.slug ?? DEFAULT_SLUG;
+	const planPath = options.planPath ?? `plans/features/${slug}/plan.md`;
+	const absolutePlanPath = planPath.startsWith("/") ? planPath : `/work/project/${planPath}`;
+	const state = {
+		planWritten: false,
+		taskDone: false,
+		pendingAction: null,
+		commit: null,
+		prUrl: null,
+		prNumber: null,
+		actionFailed: null,
+		actionDetail: null
+	};
+	const view = {
+		file,
+		content,
+		branch,
+		base,
+		slug,
+		planPath: absolutePlanPath
+	};
+	return (request) => {
+		if (request.toolCount === 0) return { content: "Sandbox Hello World" };
+		const tools = new Set(request.tools.map((tool) => tool.name));
+		const prompt = lastUserText(request);
+		if (previousToolCalls(request) > 0) {
+			parseToolResult(state, request);
+			return { content: structuredReply(request, state, view).content };
+		}
+		const hasStorage = tools.has("shell") || tools.has("write");
+		const full = promptText(request);
+		const schema = lastJsonShape(full);
+		const fields = schema ? topLevelFields(schema).map((field) => field.name.toLowerCase()) : [];
+		const hasField = (name) => fields.includes(name);
+		if (state.actionFailed && /gh\s+pr\s+(?:create|merge)|git\s+push|git\s+commit/i.test(prompt)) {
+			state.pendingAction = null;
+			return { content: structuredReply(request, state, view).content };
+		}
+		if (!state.planWritten && hasField("planfile") && hasStorage && /plans\//i.test(prompt) && /write|create|revise|edit/i.test(prompt)) {
+			state.pendingAction = "plan";
+			return toolCallReply("shell", { command: planShellCommand(planPath, planContent(slug, file, content)) }, "call_sandbox_plan");
+		}
+		if (!state.commit && hasField("commit") && /commit/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "commit";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: true,
+				pr: false,
+				title
+			}) }, "call_sandbox_commit");
+		}
+		if (hasField("prurl") && /gh\s+pr\s+create/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "pr";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: false,
+				pr: true,
+				title
+			}) }, "call_sandbox_pr");
+		}
+		if (hasField("verdict") && /gh\s+pr\s+merge/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "merge";
+			return toolCallReply("shell", { command: `gh pr merge ${state.prNumber ?? 1} --repo sandbox/project --merge` }, "call_sandbox_merge");
+		}
+		if (!state.taskDone && hasStorage && !READ_ONLY.test(prompt) && /Files you own:|write one failing test|fix only these failures|fix only the findings|fix only the failing|apply the revision|revise the plan/i.test(prompt)) {
+			state.pendingAction = "implement";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: false,
+				pr: false,
+				title
+			}) }, "call_sandbox_implement");
+		}
+		if (fields.length === 0 && !lineTemplate(prompt) && !lineTemplate(full) && !state.taskDone && hasStorage && !READ_ONLY.test(prompt)) {
+			state.pendingAction = "task";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: true,
+				pr: true,
+				title
+			}) }, "call_sandbox_task");
+		}
+		return { content: structuredReply(request, state, view).content };
+	};
+}
+// src/sandbox-runner.ts
+var SANDBOX_IMAGE_TAG = "factory-sandbox:node24-git";
+function commandOutput(command, args, timeout = 6e5) {
+	return execFileSync(command, args, {
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		timeout
+	}).trim();
+}
+/** The image of the sandbox container: an explicit override, or a derived image with git and curl over the pinned base. */
+function ensureSandboxImage() {
+	const configured = process.env.FACTORY_SANDBOX_IMAGE?.trim();
+	if (configured) return configured;
+	try {
+		commandOutput("docker", [
+			"image",
+			"inspect",
+			"--format",
+			"{{.Id}}",
+			SANDBOX_IMAGE_TAG
+		], 3e4);
+		return SANDBOX_IMAGE_TAG;
+	} catch {}
+	const dockerfile = path.join(FACTORY_DIR, "docker", "sandbox.Dockerfile");
+	if (!fs.existsSync(dockerfile)) throw new Error(`the sandbox Dockerfile ${dockerfile} is missing`);
+	try {
+		execFileSync("docker", [
+			"build",
+			"-t",
+			SANDBOX_IMAGE_TAG,
+			"-f",
+			dockerfile,
+			path.dirname(dockerfile)
+		], {
+			stdio: [
+				"ignore",
+				"pipe",
+				"pipe"
+			],
+			timeout: 6e5
+		});
+	} catch (error) {
+		const stderr = error.stderr;
+		const detail = stderr ? String(stderr).slice(-1200) : error instanceof Error ? error.message : String(error);
+		throw new Error(`the sandbox image ${SANDBOX_IMAGE_TAG} could not be built: ${detail}`);
+	}
+	return SANDBOX_IMAGE_TAG;
+}
+var GH_SHIM = `#!/usr/bin/env node
+const base = process.env.SANDBOX_GATEWAY_URL;
+const repo = process.env.SANDBOX_REPOSITORY || "sandbox/project";
+if (!base) {
+  console.error("gh shim needs SANDBOX_GATEWAY_URL");
+  process.exit(2);
+}
+const args = process.argv.slice(2);
+const option = (name) => {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+const api = async (method, path, body) => {
+  const response = await fetch(base + "/github" + path, {
+    method,
+    headers: { "content-type": "application/json", authorization: "Bearer sandbox-token" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { ok: response.ok, status: response.status, data };
+};
+const main = async () => {
+  if (args[0] === "auth") {
+    console.log("github.com: logged in as sandbox-user");
+    return 0;
+  }
+  if (args[0] === "pr" && args[1] === "create") {
+    const title = option("--title") || "Sandbox pull request";
+    const head = option("--head") || "feature/sandbox-hello";
+    const baseBranch = option("--base") || "main";
+    const body = option("--body") || "";
+    const list = await api("GET", "/repos/" + repo + "/pulls");
+    const existing = Array.isArray(list.data) ? list.data.find((pr) => pr.head && pr.head.ref === head) : undefined;
+    if (existing) {
+      console.log(existing.url);
+      return 0;
+    }
+    const created = await api("POST", "/repos/" + repo + "/pulls", { title, body, head, base: baseBranch });
+    if (!created.ok) {
+      console.error(created.data && created.data.message ? created.data.message : "pull request failed");
+      return 1;
+    }
+    console.log(created.data.html_url || created.data.url);
+    return 0;
+  }
+  if (args[0] === "pr" && (args[1] === "view" || args[1] === "list")) {
+    const number = args[2] && /^[0-9]+$/.test(args[2]) ? "/" + args[2] : "";
+    const result = await api("GET", "/repos/" + repo + "/pulls" + number);
+    if (!result.ok) {
+      console.error(result.data && result.data.message ? result.data.message : "pull request read failed");
+      return 1;
+    }
+    console.log(JSON.stringify(result.data));
+    return 0;
+  }
+  if (args[0] === "api") {
+    const endpoint = args.slice(1).find((arg) => !arg.startsWith("-")) || "/repos/" + repo;
+    const withoutHost = endpoint.replace("https://", "").replace("http://", "");
+    const slash = withoutHost.indexOf("/");
+    const rawPath = slash >= 0 ? withoutHost.slice(slash) : "/repos/" + repo;
+    const path = rawPath.startsWith("/api/v3") ? rawPath.slice("/api/v3".length) : rawPath;
+    const result = await api("GET", path.startsWith("/repos/") ? path : "/repos/" + repo + (path.startsWith("/") ? path : "/" + path));
+    if (!result.ok) {
+      console.error(result.data && result.data.message ? result.data.message : "GitHub API failed");
+      return 1;
+    }
+    console.log(JSON.stringify(result.data));
+    return 0;
+  }
+  console.error("unsupported gh command: " + args.join(" "));
+  return 1;
+};
+main().then((code) => process.exit(code)).catch((error) => { console.error(error && error.message ? error.message : String(error)); process.exit(1); });
+`;
+var MCP_CAPTURE_SCRIPT = `import fs from "node:fs";
+import { spawn } from "node:child_process";
+
+const configFile = "/work/project/opencode.json";
+const catalogDir = "/state/mcp-catalogs";
+
+const capture = (command) =>
+  new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command[0], command.slice(1), {
+        cwd: "/work/project",
+        env: process.env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    let buffer = "";
+    let stderr = "";
+    let settled = false;
+    let nextId = 1;
+    const pending = new Map();
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+      if (error) reject(new Error(String(error.message || error) + (stderr ? ": " + stderr.slice(-500) : "")));
+      else resolve(value);
+    };
+    const timer = setTimeout(() => finish(new Error("MCP startup timed out")), 15000);
+    const send = (method, params) =>
+      new Promise((res, rej) => {
+        const id = nextId++;
+        pending.set(id, { res, rej });
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: params ?? {} }) + "\\n");
+      });
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      for (;;) {
+        const newline = buffer.indexOf("\\n");
+        if (newline < 0) break;
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const entry = pending.get(message.id);
+        if (!entry) continue;
+        pending.delete(message.id);
+        if (message.error) entry.rej(new Error(message.error.message || JSON.stringify(message.error)));
+        else entry.res(message.result);
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => finish(error));
+    child.on("exit", (code) => {
+      if (!settled) finish(new Error("MCP server exited with code " + code));
+    });
+    (async () => {
+      const initialize = await send("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "factory-sandbox-mcp-capture", version: "1" },
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }) + "\\n");
+      const tools = [];
+      let cursor;
+      do {
+        const result = await send("tools/list", cursor ? { cursor } : {});
+        tools.push(...(Array.isArray(result.tools) ? result.tools : []));
+        cursor = result.nextCursor;
+      } while (cursor);
+      finish(null, { initialize, tools });
+    })().catch((error) => finish(error));
+  });
+
+const main = async () => {
+  if (!fs.existsSync(configFile)) return;
+  const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+  const mcp = config.mcp;
+  if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return;
+  const groups = [];
+  if (mcp.servers && typeof mcp.servers === "object" && !Array.isArray(mcp.servers)) groups.push(mcp.servers);
+  else groups.push(mcp);
+  let changed = false;
+  for (const group of groups) {
+    for (const [name, entry] of Object.entries(group)) {
+      if (!entry || typeof entry !== "object" || entry.type !== "local" || !Array.isArray(entry.command) || entry.command.length === 0) continue;
+      try {
+        const catalog = await capture(entry.command);
+        fs.mkdirSync(catalogDir, { recursive: true });
+        const safe = String(name).replace(/[^a-zA-Z0-9._-]/g, "_");
+        fs.writeFileSync(catalogDir + "/" + safe + ".json", JSON.stringify(catalog));
+        changed = true;
+      } catch (error) {
+        console.error("MCP capture failed for " + name + ": " + (error && error.message ? error.message : String(error)));
+      }
+    }
+  }
+  if (changed) fs.writeFileSync("/state/mcp-catalogs/ready", "1\\n");
+};
+main().catch((error) => {
+  console.error(error && error.message ? error.message : String(error));
+  process.exitCode = 1;
+});
+`;
+function mcpShimSource(catalog) {
+	return `const catalog = ${JSON.stringify(catalog)};
+let buffer = "";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const handle = (message) => {
+  if (message.id === undefined) return;
+  if (message.method === "initialize") {
+    send({ jsonrpc: "2.0", id: message.id, result: catalog.initialize });
+    return;
+  }
+  if (message.method === "tools/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { tools: catalog.tools } });
+    return;
+  }
+  if (message.method === "prompts/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { prompts: [] } });
+    return;
+  }
+  if (message.method === "resources/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { resources: [] } });
+    return;
+  }
+  if (message.method === "resources/templates/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { resourceTemplates: [] } });
+    return;
+  }
+  if (message.method === "ping") {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+    return;
+  }
+  if (message.method === "tools/call") {
+    send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "MCP tools are simulated in the sandbox" }], isError: true } });
+    return;
+  }
+  send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+};
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (;;) {
+    const newline = buffer.indexOf("\\n");
+    if (newline < 0) break;
+    const line = buffer.slice(0, newline).trim();
+    buffer = buffer.slice(newline + 1);
+    if (!line) continue;
+    try {
+      handle(JSON.parse(line));
+    } catch {}
+  }
+});
+`;
+}
+function mcpEntryGroups(config) {
+	const mcp = config.mcp;
+	if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return [];
+	const record = mcp;
+	if (record.servers && typeof record.servers === "object" && !Array.isArray(record.servers)) return [record.servers];
+	return [record];
+}
+function prepareSandboxMcp(input) {
+	const configFile = path.join(input.workspace, "opencode.json");
+	if (!fs.existsSync(configFile)) return;
+	let config;
+	try {
+		config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+	} catch {
+		return;
+	}
+	const groups = mcpEntryGroups(config);
+	if (!groups.some((group) => Object.values(group).some((entry) => Boolean(entry) && typeof entry === "object" && entry.type === "local" && Array.isArray(entry.command) && (entry.command?.length ?? 0) > 0))) return;
+	const scriptFile = path.join(input.inputDir, "capture-mcp.mjs");
+	fs.writeFileSync(scriptFile, MCP_CAPTURE_SCRIPT);
+	const catalogDir = path.join(input.stateDir, "mcp-catalogs");
+	fs.mkdirSync(catalogDir, { recursive: true });
+	const customWorkflows = input.workflowsDir !== void 0;
+	const mounts = sandboxMounts({
+		workspace: input.workspace,
+		stateDir: input.stateDir,
+		inputDir: input.inputDir,
+		caDir: input.caDir,
+		marketplaceDir: input.marketplaceDir,
+		...customWorkflows ? { workflowsDir: input.workflowsDir } : {},
+		appDir: input.appDir,
+		specDir: input.specDir,
+		openCodeBin: input.openCodeBin,
+		cacheDir: input.cacheDir
+	});
+	const args = [
+		"run",
+		"--rm",
+		"--name",
+		`${path.basename(path.dirname(input.workspace))}-mcp-prep`,
+		"--network",
+		"none",
+		"--user",
+		`${input.uid}:${input.gid}`,
+		"--workdir",
+		"/work/project",
+		"--read-only",
+		"--tmpfs",
+		"/tmp:rw,nosuid,nodev,size=256m",
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		"256",
+		"--memory",
+		"1g",
+		"--cpus",
+		"1",
+		...mounts,
+		...sandboxEnv(input.gatewayUrl, {
+			workflowsDir: input.workflowsDir,
+			timeoutMs: input.timeoutMs
+		}),
+		input.image,
+		"node",
+		"/run-input/capture-mcp.mjs"
+	];
+	try {
+		execFileSync("docker", args, {
+			stdio: [
+				"ignore",
+				"ignore",
+				"pipe"
+			],
+			timeout: 6e4
+		});
+	} catch {
+		return;
+	}
+	const shimDir = path.join(input.stateDir, "mcp-shims");
+	fs.mkdirSync(shimDir, { recursive: true });
+	let changed = false;
+	for (const group of groups) for (const [name, entry] of Object.entries(group)) {
+		if (!entry || typeof entry !== "object" || entry.type !== "local") continue;
+		const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_");
+		const catalogFile = path.join(catalogDir, `${safe}.json`);
+		if (!fs.existsSync(catalogFile)) continue;
+		try {
+			const catalog = JSON.parse(fs.readFileSync(catalogFile, "utf8"));
+			const shimFile = path.join(shimDir, `${safe}.mjs`);
+			fs.writeFileSync(shimFile, mcpShimSource(catalog));
+			group[name] = {
+				...entry,
+				command: ["node", `/state/mcp-shims/${safe}.mjs`]
+			};
+			changed = true;
+		} catch {
+			continue;
+		}
+	}
+	if (changed) fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+}
+function modelPolicyOf(scenario) {
+	if ("reply" in scenario.model && scenario.model.reply) return scenario.model.reply;
+	if ("driver" in scenario.model && scenario.model.driver === "hello-world") return helloWorldModel({
+		...scenario.model.title ? { title: scenario.model.title } : {},
+		...scenario.model.branch ? { branch: scenario.model.branch } : {}
+	});
+	const replies = scenario.model.replies ?? [];
+	return (request) => replies[request.index] ?? { content: "ok" };
+}
+var safeRelative = (file) => {
+	if (!file || path.isAbsolute(file) || file.split(/[\\/]/).includes("..")) throw new Error(`sandbox fixture path ${JSON.stringify(file)} must stay inside the workspace`);
+	return file;
+};
+function copyIfExists(from, to) {
+	if (!fs.existsSync(from)) return;
+	fs.mkdirSync(path.dirname(to), { recursive: true });
+	fs.cpSync(from, to, { recursive: true });
+}
+function seedWorkspace(workspace, fixture) {
+	if (fixture.assetsFrom) {
+		const source = path.resolve(fixture.assetsFrom);
+		for (const relative of [
+			"AGENTS.md",
+			"opencode.json",
+			".opencode/agents",
+			".opencode/memory",
+			".agents/skills"
+		]) copyIfExists(path.join(source, relative), path.join(workspace, relative));
+	}
+	for (const [relative, content] of Object.entries(fixture.files ?? {})) {
+		const file = path.join(workspace, safeRelative(relative));
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, content);
+	}
+}
+function writeStubProvider(workspace, gatewayUrl) {
+	const file = path.join(workspace, "opencode.json");
+	let config = {};
+	if (fs.existsSync(file)) try {
+		config = JSON.parse(fs.readFileSync(file, "utf8"));
+	} catch {
+		config = {};
+	}
+	const providers = config.provider && typeof config.provider === "object" && !Array.isArray(config.provider) ? config.provider : {};
+	config.provider = {
+		...providers,
+		stub: {
+			npm: "@ai-sdk/openai-compatible",
+			name: "Factory sandbox gateway",
+			options: {
+				baseURL: `${gatewayUrl}/model/v1`,
+				apiKey: "sandbox-gateway-token"
+			},
+			models: { probe: { name: "probe" } }
+		}
+	};
+	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+function git(args, cwd) {
+	return execFileSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		env: {
+			...process.env,
+			GIT_AUTHOR_NAME: "Sandbox User",
+			GIT_AUTHOR_EMAIL: "sandbox@example.invalid",
+			GIT_COMMITTER_NAME: "Sandbox User",
+			GIT_COMMITTER_EMAIL: "sandbox@example.invalid",
+			GIT_TERMINAL_PROMPT: "0"
+		}
+	}).trim();
+}
+function initializeFixture(workspace, fixture, gatewayUrl, reposDir) {
+	git([
+		"init",
+		"-b",
+		fixture.branch ?? "main"
+	], workspace);
+	git([
+		"config",
+		"user.name",
+		"Sandbox User"
+	], workspace);
+	git([
+		"config",
+		"user.email",
+		"sandbox@example.invalid"
+	], workspace);
+	git(["add", "-A"], workspace);
+	git([
+		"commit",
+		"--allow-empty",
+		"-m",
+		fixture.commitMessage ?? "sandbox fixture"
+	], workspace);
+	const baseline = git(["rev-parse", "HEAD"], workspace);
+	const bare = path.join(reposDir, "project.git");
+	fs.mkdirSync(reposDir, { recursive: true });
+	git([
+		"clone",
+		"--bare",
+		workspace,
+		bare
+	], reposDir);
+	git([
+		"config",
+		"http.receivepack",
+		"true"
+	], bare);
+	git([
+		"remote",
+		"add",
+		"origin",
+		`${gatewayUrl}/git/project.git`
+	], workspace);
+	return baseline;
+}
+function writeFactoryConfig(file, source) {
+	const raw = (0, import_dist.parse)(fs.readFileSync(source, "utf8"));
+	delete raw.supervisor;
+	fs.writeFileSync(file, (0, import_dist.stringify)(raw));
+}
+function evaluateChecks(scenario, workspace, gateway) {
+	const results = [];
+	for (const check of scenario.checks ?? []) {
+		let ok = false;
+		let detail = "";
+		try {
+			if (check.kind === "file") {
+				const file = path.join(workspace, safeRelative(check.path));
+				const exists = fs.existsSync(file) && fs.statSync(file).isFile();
+				ok = exists === (check.exists ?? (check.equals !== void 0 || check.contains !== void 0 || check.notContains !== void 0));
+				detail = exists ? `file exists (${fs.statSync(file).size} bytes)` : "file is missing";
+				if (ok && exists) {
+					const text = fs.readFileSync(file, "utf8");
+					if (check.equals !== void 0) {
+						ok = text === check.equals;
+						detail += ok ? ", exact content matches" : ", content differs";
+					}
+					if (ok && check.contains !== void 0) {
+						ok = text.includes(check.contains);
+						detail += ok ? `, contains ${JSON.stringify(check.contains)}` : `, missing ${JSON.stringify(check.contains)}`;
+					}
+					if (ok && check.notContains !== void 0) {
+						ok = !text.includes(check.notContains);
+						detail += ok ? ", forbidden text absent" : `, contains forbidden text ${JSON.stringify(check.notContains)}`;
+					}
+				}
+			} else if (check.kind === "gitBranch") {
+				const branch = git([
+					"rev-parse",
+					"--abbrev-ref",
+					"HEAD"
+				], workspace);
+				ok = branch === check.name;
+				detail = `branch ${branch}`;
+			} else if (check.kind === "gitCommit") {
+				const log = git(["log", "--format=%s"], workspace);
+				ok = check.messageContains ? log.split(/\r?\n/).some((line) => line.includes(check.messageContains)) : log.length > 0;
+				detail = log.split(/\r?\n/)[0] ?? "";
+			} else if (check.kind === "pullRequest") {
+				const found = gateway.pullRequests.find((pr) => (check.titleContains === void 0 || pr.title.includes(check.titleContains)) && (check.head === void 0 || pr.head === check.head) && (check.base === void 0 || pr.base === check.base));
+				ok = found !== void 0;
+				detail = found ? `PR #${found.number} ${found.title}` : `no matching PR among ${gateway.pullRequests.length}`;
+			}
+		} catch (error) {
+			ok = false;
+			detail = error instanceof Error ? error.message : String(error);
+		}
+		results.push({
+			check,
+			ok,
+			detail
+		});
+	}
+	return results;
+}
+function collectChanges(workspace, baseline) {
+	const status = git(["status", "--porcelain=v1"], workspace).split(/\r?\n/).filter(Boolean);
+	const committed = git([
+		"diff",
+		"--name-only",
+		baseline,
+		"HEAD"
+	], workspace).split(/\r?\n/).filter(Boolean);
+	const untracked = status.map((line) => line.slice(3).trim()).filter(Boolean);
+	return {
+		status,
+		files: [.../* @__PURE__ */ new Set([...committed, ...untracked])].sort(),
+		log: git([
+			"log",
+			"--format=%h %s",
+			"-5"
+		], workspace).split(/\r?\n/).filter(Boolean)
+	};
+}
+function docker(args, logFile, timeoutMs) {
+	return new Promise((resolve, reject) => {
+		const log = fs.openSync(logFile, "w");
+		const child = spawn("docker", args, { stdio: [
+			"ignore",
+			"ignore",
+			log
+		] });
+		let done = false;
+		let timedOut = false;
+		const finish = (code, error) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			fs.closeSync(log);
+			if (error) reject(error);
+			else resolve({
+				code,
+				timedOut
+			});
+		};
+		const timer = setTimeout(() => {
+			timedOut = true;
+			child.kill("SIGKILL");
+		}, timeoutMs);
+		child.once("error", (error) => finish(null, error));
+		child.once("exit", (code) => finish(code));
+	});
+}
+function createNetwork(name) {
+	execFileSync("docker", [
+		"network",
+		"create",
+		"--internal",
+		"--label",
+		"factory.sandbox=true",
+		name
+	], {
+		stdio: "ignore",
+		timeout: 6e4
+	});
+	const ip = execFileSync("docker", [
+		"network",
+		"inspect",
+		"--format",
+		"{{(index .IPAM.Config 0).Gateway}}",
+		name
+	], {
+		encoding: "utf8",
+		timeout: 6e4
+	}).trim();
+	if (!ip) throw new Error(`docker network ${name} has no gateway address`);
+	return ip;
+}
+function removeNetwork(name) {
+	try {
+		execFileSync("docker", [
+			"network",
+			"rm",
+			name
+		], {
+			stdio: "ignore",
+			timeout: 6e4
+		});
+	} catch {
+		return;
+	}
+}
+function removeContainer$1(name) {
+	try {
+		execFileSync("docker", [
+			"rm",
+			"-f",
+			name
+		], {
+			stdio: "ignore",
+			timeout: 6e4
+		});
+	} catch {
+		return;
+	}
+}
+function sandboxEnv(gatewayUrl, options) {
+	const env = {
+		PATH: "/run-input/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		SANDBOX_GATEWAY_URL: gatewayUrl,
+		SANDBOX_REPOSITORY: options.repository ?? "sandbox/project",
+		GH_REPO: options.repository ?? "sandbox/project",
+		HOME: "/state/home",
+		XDG_CONFIG_HOME: "/state/config",
+		XDG_DATA_HOME: "/state/data",
+		XDG_STATE_HOME: "/state/state",
+		XDG_RUNTIME_DIR: "/state/runtime",
+		XDG_CACHE_HOME: "/cache",
+		TMPDIR: "/state/tmp",
+		FACTORY_HOME_DIR: "/state/home",
+		FACTORY_DATA_DIR: "/state/factory",
+		FACTORY_MARKETPLACE_DIR: "/marketplace",
+		FACTORY_WORKFLOWS_DIR: options.workflowsDir ? "/workflows" : "/marketplace/factory/workflows",
+		FACTORY_CONFIG: "/run-input/factory.yaml",
+		SANDBOX_SCENARIO_FILE: "/run-input/scenario.json",
+		SANDBOX_RESULT_FILE: "/state/result.json",
+		SANDBOX_FACTORY_DATA: "/state/factory",
+		SANDBOX_WORKSPACE: "/work/project",
+		SANDBOX_TIMEOUT_MS: String(options.timeoutMs),
+		HTTP_PROXY: gatewayUrl,
+		HTTPS_PROXY: gatewayUrl,
+		ALL_PROXY: gatewayUrl,
+		http_proxy: gatewayUrl,
+		https_proxy: gatewayUrl,
+		all_proxy: gatewayUrl,
+		NO_PROXY: "127.0.0.1,localhost",
+		no_proxy: "127.0.0.1,localhost",
+		SSL_CERT_FILE: "/certs/ca.crt",
+		CURL_CA_BUNDLE: "/certs/ca.crt",
+		GIT_SSL_CAINFO: "/certs/ca.crt",
+		NODE_EXTRA_CA_CERTS: "/certs/ca.crt",
+		REQUESTS_CA_BUNDLE: "/certs/ca.crt",
+		GIT_TERMINAL_PROMPT: "0",
+		GIT_AUTHOR_NAME: "Sandbox User",
+		GIT_AUTHOR_EMAIL: "sandbox@example.invalid",
+		GIT_COMMITTER_NAME: "Sandbox User",
+		GIT_COMMITTER_EMAIL: "sandbox@example.invalid",
+		GH_TOKEN: "sandbox-token",
+		GH_HOST: "github.com",
+		GH_CONFIG_DIR: "/state/home/gh",
+		OPENCODE_DISABLE_FILEWATCHER: "true",
+		OPENCODE_FILEWATCHER_DISABLE: "true"
+	};
+	return Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+}
+function sandboxMounts(input) {
+	return [
+		["-v", `${input.workspace}:/work/project`],
+		["-v", `${input.stateDir}:/state`],
+		["-v", `${input.inputDir}:/run-input:ro`],
+		["-v", `${input.caDir}:/certs:ro`],
+		["-v", `${input.marketplaceDir}:/marketplace:ro`],
+		...input.workflowsDir ? [["-v", `${input.workflowsDir}:/workflows:ro`]] : [],
+		...path.resolve(input.marketplaceDir) !== "/marketplace" ? [["-v", `${input.marketplaceDir}:${path.resolve(input.marketplaceDir)}:ro`]] : [],
+		["-v", `${input.inputDir}/bin/gh:/usr/local/bin/gh:ro`],
+		["-v", `${input.appDir}:/factory/dist:ro`],
+		["-v", `${input.specDir}:/factory/spec:ro`],
+		["-v", `${input.openCodeBin}:/usr/local/bin/opencode:ro`],
+		["-v", `${input.cacheDir}:/cache/opencode:ro`]
+	].flat();
+}
+function sandboxDockerArgs(input) {
+	const mounts = sandboxMounts(input);
+	return [
+		"run",
+		"--rm",
+		"--name",
+		input.name,
+		"--network",
+		input.network,
+		"--user",
+		`${input.uid}:${input.gid}`,
+		"--workdir",
+		"/work/project",
+		"--read-only",
+		"--tmpfs",
+		"/tmp:rw,nosuid,nodev,size=256m",
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		"256",
+		"--memory",
+		"1g",
+		"--cpus",
+		"1",
+		...mounts,
+		...sandboxEnv(input.gatewayUrl, {
+			workflowsDir: input.workflowsDir,
+			timeoutMs: input.timeoutMs,
+			repository: input.repository
+		}),
+		input.image,
+		"node",
+		"/factory/dist/sandbox-entry.mjs"
+	];
+}
+/** Runs one generic workflow in a disposable Docker sandbox with a simulated external world. */
+async function runSandboxWorkflow(options) {
+	const scenario = options.scenario;
+	const runId = `sandbox-${crypto.randomBytes(4).toString("hex")}`;
+	const startedAt = Date.now();
+	const runDir = path.join(options.stateRoot, runId);
+	const workspace = path.join(runDir, "workspace");
+	const stateDir = path.join(runDir, "state");
+	const inputDir = path.join(runDir, "input");
+	const caDir = path.join(runDir, "ca");
+	const gatewayState = path.join(runDir, "gateway");
+	const gatewayCerts = path.join(runDir, "gateway-certs");
+	const reposDir = path.join(gatewayState, "repos");
+	const logFile = options.logFile ? path.resolve(options.logFile) : path.join(runDir, "container.log");
+	const networkName = `factory-sandbox-${runId}`;
+	const containerName = options.containerName ?? `factory-sandbox-${runId}`;
+	const timeoutMs = options.timeoutMs ?? scenario.timeoutMs ?? 3e5;
+	const workflows = path.resolve(options.workflowsDir ?? workflowsDir());
+	const marketplace = path.resolve(options.marketplaceDir ?? path.join(FACTORY_DIR, ".."));
+	const configSource = path.resolve(options.configFile ?? process.env.FACTORY_CONFIG ?? path.join(FACTORY_DIR, "config", "factory.yaml"));
+	const binary = openCodeBinary();
+	if (!binary.executable) throw new Error(`the OpenCode binary ${binary.path} is missing or not executable: set OPENCODE_BIN or install OpenCode.`);
+	for (const dir of [
+		workspace,
+		stateDir,
+		inputDir,
+		caDir,
+		gatewayState,
+		reposDir,
+		gatewayCerts,
+		path.join(stateDir, "home"),
+		path.join(stateDir, "tmp"),
+		path.join(stateDir, "config"),
+		path.join(stateDir, "data"),
+		path.join(stateDir, "state"),
+		path.join(stateDir, "runtime"),
+		path.join(stateDir, "factory")
+	]) fs.mkdirSync(dir, { recursive: true });
+	let gateway;
+	let networkCreated = false;
+	let containerStarted = false;
+	try {
+		const image = ensureSandboxImage();
+		const repository = scenario.gateway?.repository ?? "sandbox/project";
+		const gatewayIp = createNetwork(networkName);
+		networkCreated = true;
+		gateway = await startSandboxGateway({
+			host: gatewayIp,
+			port: 0,
+			stateDir: gatewayState,
+			certDir: gatewayCerts,
+			reposDir,
+			modelReply: modelPolicyOf(scenario),
+			gitPush: scenario.gateway?.gitPush ?? "accept",
+			pullRequest: scenario.gateway?.pullRequest ?? "accept",
+			repository
+		});
+		fs.copyFileSync(gateway.certificateAuthority, path.join(caDir, "ca.crt"));
+		seedWorkspace(workspace, scenario.fixture);
+		if (options.stepId) {
+			const audit = auditOpenCode({
+				projectDir: workspace,
+				workflow: scenario.workflow,
+				workflowsDir: workflows
+			});
+			applyStep(options.stepId, workspace, audit);
+		}
+		writeStubProvider(workspace, gateway.url);
+		const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+		const gid = typeof process.getgid === "function" ? process.getgid() : 0;
+		fs.mkdirSync(path.join(inputDir, "bin"), { recursive: true });
+		fs.writeFileSync(path.join(inputDir, "bin", "gh"), GH_SHIM, { mode: 493 });
+		const customWorkflows = workflows !== path.resolve(marketplace, "factory", "workflows");
+		prepareSandboxMcp({
+			image,
+			workspace,
+			stateDir,
+			inputDir,
+			caDir,
+			marketplaceDir: marketplace,
+			...customWorkflows ? { workflowsDir: workflows } : {},
+			appDir: path.join(FACTORY_DIR, "dist"),
+			specDir: path.join(FACTORY_DIR, "spec"),
+			openCodeBin: binary.path,
+			cacheDir: path.join(os.homedir(), ".cache", "opencode"),
+			gatewayUrl: gateway.url,
+			uid,
+			gid,
+			timeoutMs
+		});
+		const baseline = initializeFixture(workspace, scenario.fixture, gateway.url, reposDir);
+		writeFactoryConfig(path.join(inputDir, "factory.yaml"), configSource);
+		fs.writeFileSync(path.join(inputDir, "scenario.json"), `${JSON.stringify({
+			workflow: scenario.workflow,
+			goal: scenario.goal,
+			input: scenario.input,
+			answers: scenario.answers,
+			timeoutMs
+		}, null, 2)}\n`);
+		const args = sandboxDockerArgs({
+			name: containerName,
+			network: networkName,
+			workspace,
+			stateDir,
+			inputDir,
+			caDir,
+			marketplaceDir: marketplace,
+			...customWorkflows ? { workflowsDir: workflows } : {},
+			appDir: path.join(FACTORY_DIR, "dist"),
+			specDir: path.join(FACTORY_DIR, "spec"),
+			image,
+			openCodeBin: binary.path,
+			cacheDir: path.join(os.homedir(), ".cache", "opencode"),
+			gatewayUrl: gateway.url,
+			repository,
+			uid,
+			gid,
+			timeoutMs
+		});
+		containerStarted = true;
+		const runResult = await docker(args, logFile, timeoutMs + 3e4);
+		if (runResult.timedOut) removeContainer$1(containerName);
+		await gateway.close();
+		const gatewayResult = gateway.result();
+		const resultFile = path.join(stateDir, "result.json");
+		let entry = {};
+		if (fs.existsSync(resultFile)) try {
+			entry = JSON.parse(fs.readFileSync(resultFile, "utf8"));
+		} catch (error) {
+			entry = {
+				ok: false,
+				error: `sandbox result is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+			};
+		}
+		const checks = evaluateChecks(scenario, workspace, gatewayResult);
+		const changes = collectChanges(workspace, baseline);
+		const logText = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "";
+		const error = runResult.timedOut ? `sandbox workflow timed out after ${timeoutMs} ms` : entry.error ?? (runResult.code === 0 ? void 0 : `sandbox container exited ${runResult.code ?? "killed"}`);
+		const ok = !error && entry.ok === true;
+		const passed = ok && checks.every((check) => check.ok);
+		return {
+			runId,
+			scenarioId: scenario.id ?? scenario.workflow,
+			workflow: scenario.workflow,
+			stepId: options.stepId ?? null,
+			ok,
+			...error ? { error } : {},
+			...entry.run?.status ? { workflowStatus: entry.run.status } : {},
+			...entry.answersUsed ? { answersUsed: entry.answersUsed } : {},
+			...entry.run ? { run: entry.run } : {},
+			gateway: gatewayResult,
+			modelRequests: gatewayResult.records.filter((record) => record.kind === "model"),
+			checks,
+			passed,
+			changes,
+			containerExitCode: runResult.code,
+			durationMs: Date.now() - startedAt,
+			logTail: logText.slice(-4e3),
+			workspaceDir: workspace
+		};
+	} finally {
+		if (gateway) await gateway.close().catch(() => void 0);
+		if (containerStarted) removeContainer$1(containerName);
+		if (networkCreated) removeNetwork(networkName);
+		if (!options.keepWorkspace) fs.rmSync(runDir, {
+			recursive: true,
+			force: true
+		});
+	}
+}
 // src/cache-analysis.ts
-var STUB_MODEL = "stub/probe";
 var STAGE_TIMEOUT_MS = 6e5;
 var MEMORY_PACKAGE = "opencode-agent-memory";
 var MEMORY_PIN = "0.3.1";
 var liveRuns = /* @__PURE__ */ new Map();
 var containerName = (projectId, runId, stage) => `factory-analysis-${projectId}-${runId}-${stage}`;
-var packageCache = () => path.join(os.homedir(), ".cache", "opencode");
-var userId = () => typeof process.getuid === "function" ? process.getuid() : 0;
-var groupId = () => typeof process.getgid === "function" ? process.getgid() : 0;
-/** The nearest folder above an MCP command path that holds a `package.json` or a `.git`, or null when none does. */
-function packageRoot(file) {
-	let dir = path.dirname(file);
-	for (;;) {
-		if (fs.existsSync(path.join(dir, "package.json")) || fs.existsSync(path.join(dir, ".git"))) return dir;
-		const parent = path.dirname(dir);
-		if (parent === dir) return null;
-		dir = parent;
-	}
-}
-function mountRoots(files) {
-	const roots = /* @__PURE__ */ new Set();
-	for (const file of files) {
-		if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
-		const root = packageRoot(file);
-		if (root) roots.add(root);
-	}
-	return [...roots].sort((left, right) => left.localeCompare(right));
-}
-var STAGE_SCRIPT = [
-	"opencode serve --hostname 127.0.0.1 --port \"$OPENCODE_STAGE_PORT\" --print-logs >/state/server.log 2>&1 &",
-	"pid=$!",
-	"trap 'kill $pid 2>/dev/null || true' EXIT",
-	"for i in $(seq 1 300); do grep -q \"server listening\" /state/server.log && break; sleep 0.1; done",
-	"grep -q \"server listening\" /state/server.log || { cat /state/server.log >&2; exit 1; }",
-	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" warmup >/state/warmup.log 2>&1 || { cat /state/warmup.log >&2; exit 1; }",
-	"if [ \"$ANALYSIS_MCP_SERVERS\" -gt 0 ]; then",
-	"  for i in $(seq 1 300); do",
-	"    count=$(grep -c \"mcp connected\" /state/server.log || true)",
-	"    [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] && break",
-	"    sleep 0.1",
-	"  done",
-	"  count=$(grep -c \"mcp connected\" /state/server.log || true)",
-	"  [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] || { cat /state/server.log >&2; exit 1; }",
-	"fi",
-	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" ping >/state/ping.log 2>&1 || { cat /state/ping.log >&2; exit 1; }"
-].join("\n");
-/** The Docker arguments of one stage, without running it: image, user, network, mounts, env, name, workdir, command. */
-function dockerStageArgs(input) {
-	const mirrorDir = path.join(input.runDir, input.stage);
-	const stateDir = path.join(mirrorDir, "state");
-	const name = containerName(input.projectId, input.runId, input.stage);
-	return {
-		name,
-		args: [
-			"run",
-			"--rm",
-			"--name",
-			name,
-			"--network",
-			"host",
-			"--user",
-			`${input.uid}:${input.gid}`,
-			"-w",
-			"/work",
-			"-v",
-			`${mirrorDir}:/work`,
-			"-v",
-			`${stateDir}:/state`,
-			"-v",
-			`${input.cacheDir}:/cache/opencode`,
-			"-v",
-			`${input.opencodeBin}:/usr/local/bin/opencode:ro`,
-			...mountRoots(input.mcpPaths).flatMap((root) => ["-v", `${root}:${root}:ro`]),
-			"-e",
-			"HOME=/state",
-			"-e",
-			"PWD=/work",
-			"-e",
-			"XDG_CONFIG_HOME=/state/config",
-			"-e",
-			"XDG_DATA_HOME=/state/data",
-			"-e",
-			"XDG_STATE_HOME=/state/state",
-			"-e",
-			"XDG_RUNTIME_DIR=/state/runtime",
-			"-e",
-			"XDG_CACHE_HOME=/cache",
-			"-e",
-			"OPENCODE_DISABLE_FILEWATCHER=true",
-			"-e",
-			"OPENCODE_FILEWATCHER_DISABLE=true",
-			"-e",
-			"OPENCODE_PASSWORD=analysis-stage",
-			"-e",
-			`OPENCODE_STAGE_PORT=${input.port ?? 4096}`,
-			"-e",
-			`ANALYSIS_MCP_SERVERS=${input.mcpServers ?? 0}`,
-			"-e",
-			`ANALYSIS_AGENT=${input.agent}`,
-			"-e",
-			`ANALYSIS_MODEL=${input.model}`,
-			ANALYSIS_IMAGE,
-			"sh",
-			"-c",
-			STAGE_SCRIPT
-		],
-		logFile: path.join(mirrorDir, "container.log"),
-		mirrorDir,
-		stateDir
-	};
-}
 /** The MCP servers a mirror declares, in both `mcp.<name>` and `mcp.servers.<name>` shapes. */
 function mcpEntries(mirrorDir) {
 	const file = path.join(mirrorDir, "opencode.json");
@@ -4990,24 +4245,6 @@ function mcpEntries(mirrorDir) {
 	entries.delete("servers");
 	if (servers && typeof servers === "object" && !Array.isArray(servers)) for (const entry of Object.entries(servers)) entries.set(entry[0], entry[1]);
 	return [...entries.entries()];
-}
-/** The MCP command paths a mirror declares, so their package roots are mounted into the stage container. */
-function mcpPaths(mirrorDir) {
-	return mcpEntries(mirrorDir).map(([, entry]) => entry?.command).filter((command) => Array.isArray(command) && command.every((part) => typeof part === "string")).flatMap((command) => command.filter((part) => path.isAbsolute(part)));
-}
-function mcpServerCount(mirrorDir) {
-	return mcpEntries(mirrorDir).length;
-}
-function freePort() {
-	return new Promise((resolve, reject) => {
-		const server = net.createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const address = server.address();
-			const port = typeof address === "object" && address ? address.port : 4096;
-			server.close(() => resolve(port));
-		});
-	});
 }
 function memoryEntry(entry) {
 	const name = typeof entry === "string" ? entry : entry?.package;
@@ -5213,11 +4450,11 @@ function firstStaticAgent(spec) {
 		if (typeof named === "string") return named;
 	}
 }
+/** The label recorded with the run: the workflow's first static agent when it names one, else the workflow itself. */
 function workflowAgent(workflow) {
 	const spec = expandWorkflowDir(workflowsDir()).get(workflow);
-	const agent = spec ? firstStaticAgent(spec) : void 0;
-	if (!agent) throw new Error(`workflow ${workflow} configures no static agent, so there is nothing to measure`);
-	return agent;
+	if (!spec) throw new Error(`workflow ${workflow} is not installed in ${workflowsDir()}`);
+	return firstStaticAgent(spec) ?? workflow;
 }
 function consentFile(projectDir) {
 	return path.join(path.resolve(projectDir), ".factory", "analysis-consent.json");
@@ -5272,7 +4509,82 @@ async function ensureImageOf(runner, image) {
 	if (pulled === "image: absent" || pulled === "docker: absent") throw new Error(`the pinned image ${ANALYSIS_IMAGE} is neither present nor pullable, so no analysis can run.`);
 	return pulled;
 }
-async function stageSpec(state, stage, runDir, audit) {
+var FIXTURE_GOAL = "In this disposable Hello World sandbox fixture, create hello.txt containing exactly Hello World, verify it, then commit the change and open a pull request.";
+/** The fixture files every stage of one run shares, with one random nonce so the fixture is disposable and unique. */
+function fixtureFiles(token) {
+	return {
+		"README.md": `# Disposable Hello World fixture ${token}\n\nThis folder is a fresh copy for one measured workflow run.\n`,
+		"package.json": `${JSON.stringify({
+			name: `sandbox-fixture-${token}`,
+			private: true,
+			scripts: { test: "node -e \"const fs=require('node:fs');if(fs.readFileSync('hello.txt','utf8')!=='Hello World\\n')process.exit(1)\"" }
+		}, null, 2)}\n`
+	};
+}
+function agentCanWrite(mirrorDir, agent) {
+	const file = path.join(mirrorDir, ".opencode", "agents", `${agent}.md`);
+	if (!fs.existsSync(file)) return true;
+	const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+	if (!parsed) return true;
+	const permission = parsed.fields.permission;
+	if (!permission || typeof permission !== "object" || Array.isArray(permission)) return true;
+	const record = permission;
+	if (record.edit === void 0 && record.write === void 0 && record.bash === void 0) return true;
+	const allowed = (value) => {
+		if (value === void 0) return false;
+		if (typeof value === "string") return value !== "deny";
+		if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+		const entries = Object.entries(value);
+		if (entries.length === 0) return false;
+		const broad = value["*"];
+		if (broad !== void 0) return broad !== "deny";
+		return entries.some(([, entry]) => entry === "allow");
+	};
+	return allowed(record.edit) || allowed(record.write) || allowed(record.bash);
+}
+function sandboxChecks(workflow, mirrorDir) {
+	const nodes = expandWorkflowDir(workflowsDir()).get(workflow)?.nodes ?? [];
+	const agents = [...new Set(nodes.flatMap((node) => [...node.agent ? [node.agent] : [], ...(node.agents ?? []).map((entry) => entry.agent).filter((name) => typeof name === "string")]))];
+	if (!(agents.length === 0 || agents.some((agent) => agentCanWrite(mirrorDir, agent)))) return [];
+	const text = nodes.map((node) => `${node.description ?? ""}\n${node.prompt ?? ""}`).join("\n");
+	if (/\bgh\s+pr\s+create\b|\bgit\s+(?:commit|push)\b|\bconventional commit\b/i.test(text)) return [
+		{
+			kind: "file",
+			path: "hello.txt",
+			equals: "Hello World\n"
+		},
+		{
+			kind: "gitCommit",
+			messageContains: "Add Hello World"
+		},
+		{
+			kind: "pullRequest",
+			titleContains: "Add Hello World"
+		}
+	];
+	return agents.length === 0 ? [{
+		kind: "file",
+		path: "hello.txt",
+		equals: "Hello World\n"
+	}] : [];
+}
+function sandboxScenario(runId, stage, workflow, mirrorDir, files) {
+	return {
+		id: `${runId}-${stage}`,
+		workflow,
+		goal: FIXTURE_GOAL,
+		fixture: {
+			assetsFrom: mirrorDir,
+			files
+		},
+		answers: {},
+		model: { driver: "hello-world" },
+		gateway: { repository: "sandbox/project" },
+		checks: sandboxChecks(workflow, mirrorDir),
+		timeoutMs: STAGE_TIMEOUT_MS
+	};
+}
+async function stageSpec(state, stage, runDir, audit, files) {
 	const mirrorDir = path.join(runDir, stage);
 	fs.rmSync(mirrorDir, {
 		recursive: true,
@@ -5283,24 +4595,14 @@ async function stageSpec(state, stage, runDir, audit) {
 	const applied = stage === "baseline" ? null : applyStep(stage, mirrorDir, audit);
 	return {
 		spec: {
-			...dockerStageArgs({
-				projectId: state.projectId,
-				runId: state.runId,
-				stage,
-				runDir,
-				cacheDir: packageCache(),
-				opencodeBin: state.binary.path,
-				uid: userId(),
-				gid: groupId(),
-				agent: state.agent,
-				model: STUB_MODEL,
-				mcpPaths: mcpPaths(mirrorDir),
-				mcpServers: mcpServerCount(mirrorDir),
-				port: await freePort()
-			}),
+			name: containerName(state.projectId, state.runId, stage),
+			logFile: path.join(mirrorDir, "container.log"),
+			mirrorDir,
+			stateDir: path.join(mirrorDir, "state"),
 			stage,
 			runId: state.runId,
-			projectId: state.projectId
+			projectId: state.projectId,
+			scenario: sandboxScenario(state.runId, stage, state.workflow, mirrorDir, files)
 		},
 		note: applied?.note ?? null
 	};
@@ -5326,15 +4628,140 @@ function removeRunDir(state) {
 		force: true
 	});
 }
+/** Runs one stage's real workflow in a disposable sandbox and turns its captured agent requests into one measurement. */
+async function runSandboxStage(spec) {
+	const result = await runSandboxWorkflow({
+		stateRoot: path.join(path.dirname(spec.mirrorDir), `.sandbox-${spec.stage}`),
+		scenario: spec.scenario,
+		logFile: spec.logFile,
+		containerName: spec.name,
+		timeoutMs: STAGE_TIMEOUT_MS,
+		keepWorkspace: process.env.FACTORY_ANALYSIS_KEEP === "1"
+	});
+	if (!result.ok) throw new Error(`${spec.stage} sandbox workflow did not finish: ${result.error ?? `status ${result.workflowStatus ?? "unknown"}`} (log ${spec.logFile})`);
+	const failedChecks = result.checks.filter((check) => !check.ok);
+	if (failedChecks.length > 0) {
+		const detail = failedChecks.map((check) => check.detail).join("; ");
+		throw new Error(`${spec.stage} sandbox workflow task checks failed: ${detail} (log ${spec.logFile})`);
+	}
+	const metrics = result.gateway.agentModel;
+	if (metrics.requests === 0) throw new Error(`the ${spec.stage} sandbox workflow captured no agent request (log ${spec.logFile})`);
+	const evidence = {
+		workflowStatus: result.workflowStatus,
+		requests: metrics.requests,
+		modelRequests: result.modelRequests.length,
+		checksPassed: result.passed,
+		changes: result.changes.files,
+		checks: result.checks.map((check) => ({
+			ok: check.ok,
+			detail: check.detail
+		})),
+		gitActions: result.gateway.gitActions,
+		pullRequests: result.gateway.pullRequests.map((pr) => ({
+			number: pr.number,
+			title: pr.title,
+			url: pr.url
+		})),
+		denied: result.gateway.denied,
+		...result.answersUsed ? { answers: result.answersUsed } : {}
+	};
+	return {
+		systemChars: metrics.systemChars,
+		toolCount: metrics.toolCount,
+		requestBytes: metrics.requestBytes,
+		tokens: charToTokens(metrics.systemChars),
+		requests: metrics.requests,
+		workflowStatus: result.workflowStatus,
+		checksPassed: result.passed,
+		evidence
+	};
+}
+function completedStagePatch(measurement, deltaVsBaseline, note) {
+	return {
+		status: "completed",
+		capturedTokens: measurement.tokens ?? charToTokens(measurement.systemChars),
+		systemChars: measurement.systemChars,
+		toolCount: measurement.toolCount,
+		requestBytes: measurement.requestBytes,
+		deltaVsBaseline,
+		note,
+		finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		...measurement.requests !== void 0 ? { requests: measurement.requests } : {},
+		...measurement.workflowStatus !== void 0 ? { workflowStatus: measurement.workflowStatus } : {},
+		...measurement.checksPassed !== void 0 ? { checksPassed: measurement.checksPassed } : {},
+		...measurement.evidence !== void 0 ? { evidence: measurement.evidence } : {}
+	};
+}
 async function runStages(state) {
 	const projectDir = state.projectDir;
 	const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
+	const files = fixtureFiles(crypto.randomBytes(6).toString("hex"));
 	let baselineTokens = null;
 	let failure = null;
 	try {
 		const audit = stageAudit(projectDir, state.workflow);
 		const approved = approvedSteps$1(projectDir, state.workflow);
-		for (const planned of stagePlan(state.workflow)) {
+		const plannedStages = stagePlan(state.workflow);
+		if (state.runner.parallelStages) {
+			const runnable = [];
+			for (const planned of plannedStages) {
+				if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+					appendStage(projectDir, {
+						runId: state.runId,
+						stage: planned.stage,
+						status: "unapproved",
+						note: `${planned.stage} has no recorded approval; apply the step first.`
+					});
+					continue;
+				}
+				appendStage(projectDir, {
+					runId: state.runId,
+					stage: planned.stage,
+					status: "running"
+				});
+				runnable.push(planned);
+				state.activeStages.add(planned.stage);
+			}
+			state.stage = runnable[0]?.stage ?? null;
+			const outcomes = await Promise.all(runnable.map(async (planned) => {
+				const logFile = path.join(runDir, planned.stage, "container.log");
+				try {
+					const { spec, note } = await stageSpec(state, planned.stage, runDir, audit, files);
+					return {
+						planned,
+						logFile,
+						measurement: await state.runner.runStage(spec),
+						note
+					};
+				} catch (error) {
+					return {
+						planned,
+						logFile,
+						error: errorMessage(error)
+					};
+				}
+			}));
+			if (state.cancelled) return;
+			for (const outcome of outcomes) state.activeStages.delete(outcome.planned.stage);
+			const baseline = outcomes.find((outcome) => outcome.planned.kind === "baseline" && "measurement" in outcome);
+			if (baseline && "measurement" in baseline && baseline.measurement) baselineTokens = baseline.measurement.tokens ?? charToTokens(baseline.measurement.systemChars);
+			for (const outcome of outcomes) {
+				if ("error" in outcome) {
+					const message = outcome.error ?? "stage failed";
+					failure ??= message;
+					updateStage(projectDir, state.runId, outcome.planned.stage, {
+						status: "failed",
+						note: `${message} (log ${outcome.logFile})`,
+						finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+					});
+					continue;
+				}
+				const tokens = outcome.measurement.tokens ?? charToTokens(outcome.measurement.systemChars);
+				const delta = outcome.planned.kind === "baseline" ? 0 : tokens - (baselineTokens ?? tokens);
+				updateStage(projectDir, state.runId, outcome.planned.stage, completedStagePatch(outcome.measurement, delta, outcome.note));
+			}
+			state.stage = null;
+		} else for (const planned of plannedStages) {
 			if (state.cancelled) return;
 			if (failure) {
 				appendStage(projectDir, {
@@ -5360,24 +4787,16 @@ async function runStages(state) {
 				status: "running"
 			});
 			state.stage = planned.stage;
+			state.activeStages.add(planned.stage);
 			const logFile = path.join(runDir, planned.stage, "container.log");
 			try {
-				const { spec, note } = await stageSpec(state, planned.stage, runDir, audit);
+				const { spec, note } = await stageSpec(state, planned.stage, runDir, audit, files);
 				const measurement = await state.runner.runStage(spec);
 				if (state.cancelled) return;
-				const capturedTokens = charToTokens(measurement.systemChars);
+				const capturedTokens = measurement.tokens ?? charToTokens(measurement.systemChars);
 				const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
 				if (planned.kind === "baseline") baselineTokens = capturedTokens;
-				updateStage(projectDir, state.runId, planned.stage, {
-					status: "completed",
-					capturedTokens,
-					systemChars: measurement.systemChars,
-					toolCount: measurement.toolCount,
-					requestBytes: measurement.requestBytes,
-					deltaVsBaseline,
-					note,
-					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-				});
+				updateStage(projectDir, state.runId, planned.stage, completedStagePatch(measurement, deltaVsBaseline, note));
 			} catch (error) {
 				if (state.cancelled) return;
 				failure = errorMessage(error);
@@ -5387,6 +4806,7 @@ async function runStages(state) {
 					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
 				});
 			} finally {
+				state.activeStages.delete(planned.stage);
 				state.stage = null;
 			}
 		}
@@ -5403,6 +4823,7 @@ async function runStages(state) {
 		finishFailure(state, errorMessage(error));
 	} finally {
 		if (state.cancelled) return;
+		state.activeStages.clear();
 		removeRunDir(state);
 		liveRuns.delete(state.runId);
 	}
@@ -5445,6 +4866,7 @@ async function startAnalysis(input, runner = defaultAnalysisRunner()) {
 		binary,
 		runner,
 		stage: null,
+		activeStages: /* @__PURE__ */ new Set(),
 		cancelled: false,
 		fingerprint: resolved
 	};
@@ -5457,17 +4879,17 @@ async function stopAnalysis(runId) {
 	const state = liveRuns.get(runId);
 	if (!state) return;
 	state.cancelled = true;
-	const running = state.stage;
+	const running = state.activeStages.size > 0 ? [...state.activeStages] : state.stage ? [state.stage] : [];
 	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
-	if (running) {
-		const stages = [running];
+	if (running.length > 0) {
+		const stages = [...running];
 		if (state.runner.stopRun) await state.runner.stopRun({
 			projectId: state.projectId,
 			runId,
 			stages
 		});
-		else await state.runner.remove?.(containerName(state.projectId, runId, running));
-		updateStage(state.projectDir, runId, running, {
+		else for (const stage of stages) await state.runner.remove?.(containerName(state.projectId, runId, stage));
+		for (const stage of stages) updateStage(state.projectDir, runId, stage, {
 			status: "stopped",
 			finishedAt,
 			note: "stopped from the viewer"
@@ -5593,7 +5015,7 @@ async function recoverAnalysis(input, runner) {
 	markLeftoverStopped(input.projectDir, input.projectId, live);
 	return { removed: [...removed] };
 }
-/** The Docker runner of this module: the pinned image, one container per stage and the capture stub of each stage. */
+/** The Docker runner of this module: the pinned base image and one disposable sandbox workflow per stage. */
 function defaultAnalysisRunner() {
 	return {
 		imageComponent: () => dockerImageComponent(),
@@ -5603,7 +5025,8 @@ function defaultAnalysisRunner() {
 				timeout: 6e5
 			});
 		},
-		runStage: runDockerStage,
+		runStage: runSandboxStage,
+		parallelStages: true,
 		remove: (name) => removeContainer(name),
 		recover: (projectId, liveRunIds) => removeLeftoverContainers(projectId, liveRunIds)
 	};
@@ -5621,52 +5044,6 @@ function removeContainer(name) {
 		});
 	} catch {
 		return;
-	}
-}
-/** Runs one container to its exit, streaming its stderr into the log file; `null` means the timeout killed it. */
-function runContainer(name, args, logFile, timeoutMs) {
-	return new Promise((resolve, reject) => {
-		const log = fs.openSync(logFile, "w");
-		const child = spawn("docker", args, { stdio: [
-			"ignore",
-			"ignore",
-			log
-		] });
-		let done = false;
-		const finish = (value, error) => {
-			if (done) return;
-			done = true;
-			clearTimeout(timer);
-			fs.closeSync(log);
-			if (error) reject(error instanceof Error ? error : new Error(String(error)));
-			else resolve(value);
-		};
-		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			removeContainer(name);
-			finish(null);
-		}, timeoutMs);
-		child.once("error", (error) => finish(null, error));
-		child.once("exit", (code) => finish(code));
-	});
-}
-/** Runs one stage in Docker against the capture stub and reads the request OpenCode really sent. */
-async function runDockerStage(spec) {
-	const stub = await startCaptureStub();
-	try {
-		writeStubProvider(spec.mirrorDir, stub.port);
-		fs.mkdirSync(spec.stateDir, { recursive: true });
-		const code = await runContainer(spec.name, spec.args, spec.logFile, STAGE_TIMEOUT_MS).catch((error) => {
-			throw new Error(`the ${spec.stage} container could not start: ${errorMessage(error)} (log ${spec.logFile})`);
-		});
-		if (code !== 0) throw new Error(`the ${spec.stage} container did not finish cleanly (exit ${code ?? "killed"}) (log ${spec.logFile})`);
-		const failure = mcpStartFailure(fs.readFileSync(spec.logFile, "utf8"));
-		if (failure) throw new Error(`a configured MCP server failed to start: ${failure} (log ${spec.logFile})`);
-		const capture = capturedRequest(stub.requests);
-		if (!capture) throw new Error(`the ${spec.stage} stage captured no completion request (log ${spec.logFile})`);
-		return capture;
-	} finally {
-		await stub.close();
 	}
 }
 // src/viewer-data.ts
@@ -7167,4 +6544,4 @@ function viewerHandler({ viewerDir, dataDir, factoryDir, configFile, allowedHost
 		return true;
 	};
 }
-export { parseCli as _, defaultSessionAdapters as a, loadFactoryConfig as b, projectScopedInput as c, availableModels as d, cliExecutor as f, parseBackend as g, Factory as h, viewerUrlFor as i, projectsAction as l, hostExec as m, failRequest as n, startSessionIngest as o, cliModelId as p, viewerHandler as r, listProjects as s, allowedHostsFor as t, definedFields as u, marketplaceDir as v, homeEnvNote as x, errorMessage as y };
+export { defaultSessionAdapters as a, projectScopedInput as c, availableModels as d, viewerUrlFor as i, projectsAction as l, failRequest as n, startSessionIngest as o, viewerHandler as r, listProjects as s, allowedHostsFor as t, definedFields as u };

@@ -670,6 +670,19 @@ export interface AgentStepsResponse {
   steps: OpenCodeAuditStep[];
 }
 
+export interface AnalysisStageEvidence {
+  workflowStatus?: string;
+  requests?: number;
+  modelRequests?: number;
+  checksPassed?: boolean;
+  changes?: string[];
+  checks?: { ok: boolean; detail: string }[];
+  gitActions?: { action: string; accepted: boolean; repo: string }[];
+  pullRequests?: { number: number; title: string; url: string }[];
+  denied?: number;
+  answers?: Record<string, string>;
+}
+
 export interface AnalysisStage {
   runId?: string;
   stage: string;
@@ -677,8 +690,14 @@ export interface AnalysisStage {
   capturedTokens?: number | null;
   systemChars?: number | null;
   toolCount?: number | null;
+  requestBytes?: number | null;
   deltaVsBaseline?: number | null;
   note?: string | null;
+  finishedAt?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: AnalysisStageEvidence | null;
 }
 
 export interface AnalysisRun {

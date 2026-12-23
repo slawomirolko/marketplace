@@ -6,11 +6,13 @@ import {
   ANALYSIS_TOOL,
   analysisConsentRecorded,
   currentStage,
+  measuredStageDetails,
   measuredStages,
   normalizeSteps,
   runIdOf,
   runIsRunning,
   runsNewestFirst,
+  stageWorkflowText,
   stateCounts,
   verdictCounts,
   verdictText,
@@ -362,6 +364,8 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
 
   const baseStepRows = normalizeSteps(audit?.steps);
   const measured = measuredStages(history);
+  const stageDetails = measuredStageDetails(history);
+  const measuredEvidence = [...stageDetails.entries()].filter(([, detail]) => detail.status === "completed" && (detail.workflowStatus !== undefined || detail.requests !== undefined || detail.checksPassed !== undefined));
   const stepRows = withMeasuredStages(baseStepRows, measured);
   const verdicts = verdictCounts(stepRows);
   const running = runIsRunning(analysis);
@@ -486,6 +490,22 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
             Steps…
           </button>
         </div>
+        {measuredEvidence.length > 0 && (
+          <ul className="sandbox-evidence">
+            {measuredEvidence.map(([stage, detail]) => (
+              <li key={stage}>
+                <code>{stage}</code> <span>{stageWorkflowText(detail)}</span> · <span>{formatCount(detail.requests ?? 0)} requests</span>
+                {detail.evidence?.changes && detail.evidence.changes.length > 0 && <span> · changes {detail.evidence.changes.join(", ")}</span>}
+                {detail.evidence?.pullRequests && detail.evidence.pullRequests.length > 0 && (
+                  <span>
+                    {" "}
+                    · PR #{detail.evidence.pullRequests[0]!.number} {detail.evidence.pullRequests[0]!.title}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {stepRows.length > 0 && (
           <div className="table-wrap">
             <table className="optimize-steps-table">
@@ -495,6 +515,8 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
                   <th>Total</th>
                   <th>Delta</th>
                   <th>Verdict</th>
+                  <th>Requests</th>
+                  <th>Workflow</th>
                 </tr>
               </thead>
               <tbody>
@@ -510,6 +532,8 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
                       {row.measured && <span className="muted"> measured</span>}
                     </td>
                     <td>{verdictText(row.verdict)}</td>
+                    <td>{stageDetails.get(row.id)?.requests === null || stageDetails.get(row.id)?.requests === undefined ? "—" : formatCount(stageDetails.get(row.id)?.requests)}</td>
+                    <td>{stageWorkflowText(stageDetails.get(row.id))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -573,7 +597,9 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
           {audit.runId && <p className="muted">Measured by run {audit.runId}.</p>}
         </>
       )}
-      {stepsOpen && audit && historyLoaded && <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} onClose={() => setStepsOpen(false)} onApprove={approveStep} />}
+      {stepsOpen && audit && historyLoaded && (
+        <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} details={stageDetails} onClose={() => setStepsOpen(false)} onApprove={approveStep} />
+      )}
       {consentPrompt && (
         <Modal title="Analyse the OpenCode requests" onClose={() => setConsentPrompt(null)}>
           <p>The analysis sends one captured request through the project setup inside Docker image {consentPrompt.commands.image ?? "the pinned image"}.</p>

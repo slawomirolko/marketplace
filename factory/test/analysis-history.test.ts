@@ -31,8 +31,14 @@ interface StageRow {
   capturedTokens?: number | null;
   systemChars?: number | null;
   toolCount?: number | null;
+  requestBytes?: number | null;
   deltaVsBaseline?: number | null;
   note?: string | null;
+  finishedAt?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: Record<string, unknown> | null;
 }
 
 interface LastRun {
@@ -110,7 +116,26 @@ test("stores runs and stages in sqlite and reports staleness", async () => {
     capturedTokens: 900,
     systemChars: 3600,
     toolCount: 10,
+    requestBytes: 5000,
     deltaVsBaseline: 0,
+    finishedAt: "2026-12-23T11:00:00.000Z",
+    requests: 4,
+    workflowStatus: "done",
+    checksPassed: true,
+    evidence: { workflowStatus: "done", requests: 4, checksPassed: true, changes: ["hello.txt"], gitActions: [{ action: "push", accepted: true, repo: "project.git" }], pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }] },
+  });
+  historyModule.updateStage(project, "newer", "m2-skills", {
+    status: "completed",
+    capturedTokens: 800,
+    systemChars: 3200,
+    toolCount: 8,
+    requestBytes: 4200,
+    deltaVsBaseline: -100,
+    note: "shrunk skills",
+    requests: 4,
+    workflowStatus: "done",
+    checksPassed: true,
+    evidence: { workflowStatus: "done", requests: 4, checksPassed: true },
   });
   historyModule.finishRun(project, "newer", {
     status: "completed",
@@ -138,7 +163,27 @@ test("stores runs and stages in sqlite and reports staleness", async () => {
   assert.equal(baseline.systemChars, 3600);
   assert.equal(baseline.toolCount, 10);
   assert.equal(baseline.deltaVsBaseline, 0);
-  assert.equal(stages.find((row) => row.runId === "newer" && row.stage === "m2-skills")?.status, "running");
+  assert.equal(baseline.requestBytes, 5000);
+  assert.equal(baseline.finishedAt, "2026-12-23T11:00:00.000Z");
+  assert.equal(baseline.requests, 4);
+  assert.equal(baseline.workflowStatus, "done");
+  assert.equal(baseline.checksPassed, true);
+  assert.deepEqual(baseline.evidence, {
+    workflowStatus: "done",
+    requests: 4,
+    checksPassed: true,
+    changes: ["hello.txt"],
+    gitActions: [{ action: "push", accepted: true, repo: "project.git" }],
+    pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }],
+  });
+  const skills = stages.find((row) => row.runId === "newer" && row.stage === "m2-skills");
+  assert.equal(skills?.status, "completed");
+  assert.equal(skills?.deltaVsBaseline, -100);
+  assert.equal(skills?.requestBytes, 4200);
+  assert.equal(skills?.requests, 4);
+  assert.equal(skills?.workflowStatus, "done");
+  assert.equal(skills?.checksPassed, true);
+  assert.deepEqual(skills?.evidence, { workflowStatus: "done", requests: 4, checksPassed: true });
 
   const nullStatus = runs.find((row) => row.id === "null-status");
   assert.equal(nullStatus?.status, "unknown", "a null status reads back as unknown");
