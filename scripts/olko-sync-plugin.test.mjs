@@ -107,7 +107,7 @@ test("agents that run the state script use the plugin path", () => {
 test("manager keeps its gates and stays isolated", () => {
   const manager = readAgent("olko-claude-sync-manager");
 
-  assert.match(manager, /^model: sonnet$/m);
+  assert.match(manager, /^model: claude-haiku-5-5$/m);
   assert.deepEqual(tools(manager), ["Agent", "Read", "Write", "Edit", "Grep", "Glob", "Bash", "AskUserQuestion"]);
   assert.match(manager, /\| `target` \| .* \| never \|/);
   assert.match(manager, /Never push to `main`, never force-push, never skip hooks/);

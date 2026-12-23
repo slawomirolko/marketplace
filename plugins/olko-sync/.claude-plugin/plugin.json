@@ -1,6 +1,6 @@
 {
   "name": "olko-sync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Sync skills and agents between a user-chosen Claude plugin marketplace, the Olko marketplace, and ~/.claude, with exclusions, parallel Haiku workers, and skill consolidation",
   "author": {
     "name": "Slawomir Olko"
