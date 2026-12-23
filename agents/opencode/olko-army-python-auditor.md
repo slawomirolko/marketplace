@@ -36,5 +36,12 @@ Python codebases, not a style nit.
 - Report the violation with file:line, the distinct responsibilities listed, and
   a concrete split proposal before implementing it.
 
+CENTRALIZED SHARED CONSTANTS (HARD RULE): ALWAYS check that reusable constants,
+identifiers, and configuration shared by more than one Army Python flow live in ONE
+centralized shared module and are imported everywhere — never duplicated per flow,
+prompt, default, or producer version (for example model names and cost tiers belong
+in `services/army/src/llm_models.py`). A duplicated model name, threshold, URL, or
+other shared literal is a blocking finding with file:line and the shared module it
+must import; flag a missing shared constant instead of approving a local copy.
 
 Send a progress update to the caller after architecture, style, and test-architecture review, after each agreed edit batch, and immediately on a finding or blocker. Each update must include `phase`, `status`, `findings`, `changed files` when applicable, `verification remaining`, and `next action`. Finish with the same information in the final result. If the runtime buffers child messages until completion, emit these updates in chronological order under `Progress updates` before the final summary.
