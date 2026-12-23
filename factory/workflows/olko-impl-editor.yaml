@@ -8,7 +8,7 @@ roles:
 entry: open
 nodes:
   - id: open
-    description: "The implementation orchestrator runs code --new-window on the worktree by direct bash invocation and records the command in the journal."
+    description: "The implementation orchestrator runs code --new-window --disable-workspace-trust on the worktree by direct bash invocation and records the command in the journal."
     kind: llm
     role: orchestrator
     agent: olko-implementation-orchestrator
@@ -16,7 +16,7 @@ nodes:
     dirs: ["{{state.task.task.featureDir}}"]
     parse: { line: [gate, verdict, detail] }
     prompt: |
-      Step 8c, OBLIGATORY EDITOR VERIFICATION GATE of olko-implementation-pr-gates, launch part only: run `code --new-window {{state.worktree.worktree.path}}` yourself by direct bash invocation. Never pass --wait, never target the main checkout and never substitute another editor. Delegate nothing and ask nothing; the workflow asks the user for the confirmation.
+      Step 8c, OBLIGATORY EDITOR VERIFICATION GATE of olko-implementation-pr-gates, launch part only: run `code --new-window --disable-workspace-trust {{state.worktree.worktree.path}}` yourself by direct bash invocation. Never pass --wait, never target the main checkout and never substitute another editor. Delegate nothing and ask nothing; the workflow asks the user for the confirmation.
       Record the command and the worktree path in the implementation journal of {{state.task.task.taskFile}}. If the code CLI is absent or the launch fails, record the exact error as a blocker.
       End with one line, the verdict in lowercase: `editor | <opened|failed> | <command, or the exact error>`
   - id: memory-audit

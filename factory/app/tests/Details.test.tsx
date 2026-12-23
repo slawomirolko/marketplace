@@ -1,22 +1,24 @@
+import { http, HttpResponse } from "msw";
+import { App } from "../src/App.tsx";
 import { Details } from "../src/Details.tsx";
 import { buildLevel, findItem } from "../src/tree.ts";
 import type { Item, Workflow } from "../src/types.ts";
-import { mainWorkflow, renderWithViewer, report, run, screen, within } from "./test-utils/index.ts";
+import { API, mainWorkflow, projectList, render, renderWithViewer, report, run, screen, server, userEvent, waitFor, within } from "./test-utils/index.ts";
 
 const wrapperWorkflow: Workflow = { name: "wrap", version: "1.0.0", entry: "inner", nodes: [{ id: "inner", kind: "subgraph", workflow: "main" }], edges: [{ from: "inner", to: "END" }] };
 
-function item(key: string, workflows: Workflow[] = [mainWorkflow], root = "main"): Item {
+const item = (key: string, workflows: Workflow[] = [mainWorkflow], root = "main"): Item => {
   const found = findItem(buildLevel(workflows, root), key);
   if (!found) throw new Error(`no item ${key}`);
   return found;
-}
+};
 
-function row(label: string): HTMLElement {
+const row = (label: string): HTMLElement => {
   const cell = screen.getByText(label);
   const line = cell.parentElement;
   if (!line) throw new Error(`no row ${label}`);
   return line;
-}
+};
 
 describe("Details", () => {
   test("keeps the raw error text of a failed step next to its short form", () => {
@@ -88,5 +90,101 @@ describe("Details", () => {
 
     expect(screen.getByRole("heading", { name: "main" })).toBeInTheDocument();
     expect(screen.getByText("Configuration only: no run, no cost.")).toBeInTheDocument();
+  });
+});
+
+const AGENT_STEPS = [
+  { id: "m1-scope", step: "m1-scope", title: "audit scope", changes: "audit scope", tool: "opencode", agents: ["syncer"], test: "plan-files", status: "applied", state: "applied", verdict: "first", deltaTokens: null, delta: null, totalTokens: 11564 },
+  { id: "m5-optimizer", step: "m5-optimizer", title: "optimizer prompt", changes: "optimizer prompt", tool: "opencode", agents: [], test: "optimizer", status: "applied", state: "applied", verdict: "unchanged", deltaTokens: 0, delta: 0, totalTokens: 11564 },
+  { id: "m2-skills", step: "m2-skills", title: "deny + allow list", changes: "deny + allow list", tool: "opencode", agents: ["syncer"], test: "audit tests", status: "applied", state: "applied", verdict: "improved", deltaTokens: -1576, delta: -1576, totalTokens: 9988 },
+  { id: "m3-mcp", step: "m3-mcp", title: "MCP frozen", changes: "MCP frozen", tool: "opencode", agents: ["syncer"], test: "route test", status: "approved", state: "approved", verdict: null, deltaTokens: null, delta: null, totalTokens: null },
+  { id: "m4-memory", step: "m4-memory", title: "plugin 0.3.1", changes: "plugin 0.3.1", tool: "opencode", agents: ["syncer"], test: "audit tests", status: "suggested", state: "suggested", verdict: null, deltaTokens: null, delta: null, totalTokens: null },
+  { id: "codex-steps", step: "codex-steps", title: "codex backend", changes: "codex backend", tool: "codex", agents: [], test: null, status: "not-applicable", state: "not-applicable", verdict: null, deltaTokens: null, delta: null, totalTokens: null },
+];
+
+const detailsActionFor = (panel: HTMLElement, agent: string): HTMLElement => {
+  let node: HTMLElement | null = within(panel).getByText(agent);
+  while (node && node !== panel) {
+    const buttons = within(node)
+      .queryAllByRole("button")
+      .filter((candidate) => /details/i.test(`${candidate.textContent ?? ""} ${candidate.getAttribute("aria-label") ?? ""}`));
+    if (buttons.length === 1) {
+      return buttons[0]!;
+    }
+    node = node.parentElement;
+  }
+  throw new Error(`no details action for the agent ${agent}`);
+};
+
+describe("Details agent steps", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/?mode=workflows&workflow=main");
+    server.use(
+      http.get(API.projects, () => HttpResponse.json(projectList)),
+      http.get(API.agentSteps, () => HttpResponse.json({ steps: AGENT_STEPS })),
+    );
+  });
+
+  const openAgentSteps = async (agent = "syncer"): Promise<HTMLElement> => {
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await screen.findByRole("tabpanel");
+    await within(panel).findByRole("heading", { name: /agents and skills/i });
+    await user.click(detailsActionFor(panel, agent));
+    return screen.findByRole("dialog");
+  };
+
+  test("every agent name in the details panel opens the measurement steps for that agent", async () => {
+    const urls: string[] = [];
+    server.use(
+      http.get(API.agentSteps, ({ request }) => {
+        urls.push(request.url);
+        return HttpResponse.json({ steps: AGENT_STEPS });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await screen.findByRole("tabpanel");
+    await within(panel).findByRole("heading", { name: /agents and skills/i });
+
+    const forReviewer = detailsActionFor(panel, "reviewer");
+    const forSyncer = detailsActionFor(panel, "syncer");
+
+    expect(forReviewer).toBeInTheDocument();
+    await user.click(forSyncer);
+    const dialog = await screen.findByRole("dialog");
+
+    expect(dialog).toHaveTextContent(/syncer/);
+    await waitFor(() => expect(urls).toHaveLength(1));
+    const params = new URL(urls[0]!).searchParams;
+    expect(params.get("projectId")).toBe("sample-app");
+    expect(params.get("workflow")).toBe("main");
+    expect(params.get("tool")).toBe("opencode");
+  });
+
+  test("the agent steps list each step with its state, gain and covering test", async () => {
+    const dialog = await openAgentSteps();
+
+    expect(within(dialog).getByRole("row", { name: /m1-scope/ })).toHaveTextContent(/applied/);
+    expect(within(dialog).getByRole("row", { name: /m1-scope/ })).toHaveTextContent(/first/);
+    expect(within(dialog).getByRole("row", { name: /m5-optimizer/ })).toHaveTextContent(/no change/);
+    expect(within(dialog).getByRole("row", { name: /m2-skills/ })).toHaveTextContent(/1[ ,]?576/);
+    expect(within(dialog).getByRole("row", { name: /m2-skills/ })).toHaveTextContent(/audit tests/);
+    expect(within(dialog).getByRole("row", { name: /m3-mcp/ })).toHaveTextContent(/approved/);
+    expect(within(dialog).getByRole("row", { name: /m3-mcp/ })).toHaveTextContent(/route test/);
+    expect(within(dialog).getByRole("row", { name: /m4-memory/ })).toHaveTextContent(/suggested/);
+    expect(within(within(dialog).getByRole("row", { name: /m4-memory/ })).getByLabelText("suggested, waiting")).toBeInTheDocument();
+    expect(within(dialog).getByRole("row", { name: /codex-steps/ })).toHaveTextContent(/not.applicable/i);
+  });
+
+  test("an applied or an approved step is not selectable in the agent steps", async () => {
+    const dialog = await openAgentSteps();
+
+    for (const step of ["m1-scope", "m3-mcp"]) {
+      const row = within(dialog).getByRole("row", { name: new RegExp(step) });
+      for (const box of within(row).queryAllByRole("checkbox")) {
+        expect(box, `${step} must not be selectable`).toBeDisabled();
+      }
+    }
   });
 });

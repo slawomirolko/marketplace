@@ -27,4 +27,11 @@ export const handlers = [
   }),
   http.post(API.diagnoseSession, () => HttpResponse.json({ runId: RUN_ID, status: "running", reused: false })),
   http.get(API.runStream(RUN_ID), () => HttpResponse.json({ error: "stream unavailable" }, { status: 503 })),
+  http.get(API.agentSteps, () => HttpResponse.json({ steps: [] })),
+  http.post(API.approveAgentSteps, () => HttpResponse.json({ steps: [] })),
+  http.get(API.analysisConsent, () => HttpResponse.json({ fingerprint: "9f3c2a1b", consented: true, commands: { mcpServer: "", plugin: "" } })),
+  http.get(API.analysisRun, () => HttpResponse.json({ runId: null, status: "idle", stages: [] })),
+  http.get(API.analysisHistory, () => HttpResponse.json({ runs: [], lastRun: null })),
+  http.post(API.analysisStart, () => HttpResponse.json({ runId: "an-default", status: "running" })),
+  http.post(API.analysisStop, () => HttpResponse.json({ runId: "an-default", status: "stopped" })),
 ];

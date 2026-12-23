@@ -2,8 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { expandWorkflowDir } from "./workflow-yaml.ts";
+import { defaultApprovalsFile, defaultLedgerFile, recordApproval, recordAuditStep } from "./opencode-ledger.ts";
 
 export type AuditOwner = "marketplace" | "project-local";
+
+export type AuditLayer = "project-rules" | "skill-catalogue" | "agent-prompt" | "memory";
 
 export interface AuditBlock {
   id: string;
@@ -11,6 +15,9 @@ export interface AuditBlock {
   chars: number;
   tokens: number;
   owner: AuditOwner;
+  layer: AuditLayer;
+  agents: string[];
+  onDemandChars: number;
 }
 
 export interface AuditFinding {
@@ -25,6 +32,9 @@ export interface Audit {
   blocks: AuditBlock[];
   findings: AuditFinding[];
   total: number;
+  fixedTokens: number;
+  memoryTokens: number;
+  onDemandTokens: number;
   unmeasured: string[];
 }
 
@@ -39,17 +49,38 @@ export interface Comparison {
 /** The repository's token estimate: one token per four characters, rounded up. */
 export const charToTokens = (chars: number): number => Math.ceil(chars / 4);
 
-const MEMORY_SIZE_LIMIT = 2000;
+const MEMORY_PLUGIN = "opencode-agent-memory";
+const UNFROZEN_PLUGIN_VERSION = "0.2.0";
+const MEMORY_SECTION_LIMIT = 2000;
+const MEMORY_BODY_LIMIT = 5000;
+const AGENTS_DIR = path.join(".opencode", "agents");
+const SKILLS_DIR = path.join(".agents", "skills");
+const MEMORY_DIR = path.join(".opencode", "memory");
+const FRONTMATTER = /^---\n[\s\S]*?\n---\n?/;
 const DEFAULT_WORKFLOWS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workflows");
 
-interface WorkflowAgent {
-  agent: string;
-  skill: boolean;
+/** What the selected workflow reaches: its agent names, the skill bodies a step promotes and its dynamic steps. */
+interface WorkflowScope {
+  workflow: string;
+  file: string;
+  agents: string[];
+  promoted: string[];
+  dynamic: string[];
 }
 
-function fileText(file: string): string {
-  return fs.readFileSync(file, "utf8");
+interface InstalledArtifact {
+  name: string;
+  file: string;
 }
+
+interface OpencodeConfig {
+  memoryPlugin: string | null;
+  mcpServers: string[];
+}
+
+const fileText = (file: string): string => fs.readFileSync(file, "utf8");
+
+const isFile = (file: string): boolean => fs.existsSync(file) && fs.statSync(file).isFile();
 
 function relativeTo(projectDir: string, file: string): string {
   return path.relative(projectDir, file).split(path.sep).join("/");
@@ -60,30 +91,31 @@ function ownerOf(relative: string): AuditOwner {
   return relative.startsWith(".agents/skills/olko-") || relative.startsWith(".opencode/agents/olko-") ? "marketplace" : "project-local";
 }
 
+function topLevelMarkdown(directory: string, name: string): string[] {
+  const root = path.join(directory, name);
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => path.join(root, entry.name))
+    .sort();
+}
+
+function installedSkills(projectDir: string): InstalledArtifact[] {
+  const root = path.join(projectDir, SKILLS_DIR);
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const file = path.join(root, entry.name, "SKILL.md");
+      return isFile(file) ? [{ name: entry.name, file }] : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function memoryFiles(projectDir: string): string[] {
-  const root = path.join(projectDir, ".opencode", "memory");
-  if (!fs.existsSync(root)) return [];
-  const visit = (directory: string): string[] =>
-    fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-      const file = path.join(directory, entry.name);
-      return entry.isDirectory() ? visit(file) : [file];
-    });
-  return visit(root);
-}
-
-function agentFiles(projectDir: string): string[] {
-  const root = path.join(projectDir, ".opencode", "agents");
-  if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root).filter((name) => name.endsWith(".md")).map((name) => path.join(root, name));
-}
-
-function skillFiles(projectDir: string): string[] {
-  const root = path.join(projectDir, ".agents", "skills");
-  if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root).flatMap((name) => {
-    const file = path.join(root, name, "SKILL.md");
-    return fs.existsSync(file) ? [file] : [];
-  });
+  return topLevelMarkdown(projectDir, MEMORY_DIR);
 }
 
 const headerOf = (file: string): string | undefined => fileText(file).replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/)?.[1];
@@ -113,28 +145,150 @@ function frontmatter(file: string): Record<string, unknown> {
   }
 }
 
+/** The loaded text of a markdown artifact: its frontmatter is metadata and never part of a prompt. */
+function bodyOf(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(FRONTMATTER, "");
+}
+
 function skillDescription(file: string): string {
   const description = frontmatter(file).description;
   return typeof description === "string" ? description.trim() : "";
 }
 
-/** The workflow agents an installed project loads for the selected workflow. */
-function workflowAgents(workflowsDir: string, workflow: string): { file: string; agents: WorkflowAgent[] } {
-  const candidates = [path.join(workflowsDir, `${workflow}.yaml`), path.join(workflowsDir, `${workflow}.yml`)];
-  const file = candidates.find((candidate) => fs.existsSync(candidate));
-  if (!file) throw new Error(`workflow ${workflow} is not in ${workflowsDir}`);
-  const spec = parseYaml(fileText(file)) as { nodes?: { kind?: string; agent?: unknown; skill?: unknown; agents?: { agent?: unknown }[] }[] };
-  const agents: WorkflowAgent[] = [];
-  for (const node of spec.nodes ?? []) {
+function auditBlock(id: string, file: string, chars: number, layer: AuditLayer, agents: string[], onDemandChars: number, projectDir: string): AuditBlock {
+  return { id, file, chars, tokens: charToTokens(chars), owner: ownerOf(relativeTo(projectDir, file)), layer, agents, onDemandChars };
+}
+
+const agentFile = (projectDir: string, agent: string): string => path.join(projectDir, AGENTS_DIR, `${agent}.md`);
+
+function pushUnique(list: string[], value: string): void {
+  if (!list.includes(value)) list.push(value);
+}
+
+function workflowFile(workflowsDir: string, workflow: string): string {
+  const candidates = [`${workflow}.yaml`, `${workflow}.yml`].map((name) => path.join(workflowsDir, name));
+  return candidates.find(isFile) ?? candidates[0]!;
+}
+
+/** The scope of the selected workflow, so a `group`, `subgraph` or `call` step contributes its llm nodes. */
+function workflowScope(workflowsDir: string, workflow: string): WorkflowScope {
+  const expanded = expandWorkflowDir(workflowsDir).get(workflow);
+  if (!expanded) throw new Error(`workflow ${workflow} is not in ${workflowsDir}`);
+  const scope: WorkflowScope = { workflow, file: workflowFile(workflowsDir, workflow), agents: [], promoted: [], dynamic: [] };
+  for (const node of expanded.nodes) {
+    if (node.agentsFrom) scope.dynamic.push(node.id);
     if (node.kind !== "llm") continue;
-    if (typeof node.skill === "string") {
-      agents.push({ agent: node.skill, skill: true });
-      continue;
+    for (const name of [node.skill, node.agent, ...(node.agents ?? []).map((named) => named.agent)]) {
+      if (typeof name === "string") pushUnique(scope.agents, name);
     }
-    if (typeof node.agent === "string") agents.push({ agent: node.agent, skill: false });
-    for (const named of node.agents ?? []) if (typeof named.agent === "string") agents.push({ agent: named.agent, skill: false });
+    if (node.skill) pushUnique(scope.promoted, node.skill);
   }
-  return { file, agents };
+  return scope;
+}
+
+/** The skills one installed agent loads: its whole catalogue unless `"*": deny` makes it load the allow list only. */
+function skillLoad(file: string): { unlocked: boolean; allowed: string[] } {
+  const permission = frontmatter(file).permission as { skill?: unknown } | undefined;
+  const skill = permission?.skill;
+  if (skill === "deny") return { unlocked: false, allowed: [] };
+  if (skill !== null && typeof skill === "object" && !Array.isArray(skill)) {
+    const entries = skill as Record<string, unknown>;
+    if (entries["*"] === "deny") return { unlocked: false, allowed: Object.keys(entries).filter((name) => name !== "*" && entries[name] !== "deny") };
+  }
+  return { unlocked: true, allowed: [] };
+}
+
+function projectRulesBlocks(projectDir: string): AuditBlock[] {
+  const file = path.join(projectDir, "AGENTS.md");
+  return isFile(file) ? [auditBlock("agents-md", file, fileText(file).length, "project-rules", [], 0, projectDir)] : [];
+}
+
+/** One catalogue block per skill the workflow agents load, with the agents that grant it and its body on demand. */
+function catalogueBlocks(projectDir: string, scope: WorkflowScope): AuditBlock[] {
+  const skills = installedSkills(projectDir);
+  const loaders = new Map<string, string[]>();
+  for (const agent of scope.agents) {
+    const file = agentFile(projectDir, agent);
+    if (!isFile(file)) continue;
+    const load = skillLoad(file);
+    for (const skill of skills) {
+      if (scope.promoted.includes(skill.name)) continue;
+      if (!load.unlocked && !load.allowed.includes(skill.name)) continue;
+      const names = loaders.get(skill.name) ?? [];
+      pushUnique(names, agent);
+      loaders.set(skill.name, names);
+    }
+  }
+  return [...loaders.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .flatMap(([name, agents]) => {
+      const skill = skills.find((candidate) => candidate.name === name);
+      if (!skill) return [];
+      return [auditBlock(`skill:${name}`, skill.file, skillDescription(skill.file).length, "skill-catalogue", agents.sort(), bodyOf(fileText(skill.file)).length, projectDir)];
+    });
+}
+
+/** The prompt blocks: one per installed workflow agent and one per skill body a `skill:` step promotes. */
+function agentPromptBlocks(projectDir: string, scope: WorkflowScope): AuditBlock[] {
+  const blocks: AuditBlock[] = [];
+  for (const agent of scope.agents) {
+    if (scope.promoted.includes(agent)) continue;
+    const file = agentFile(projectDir, agent);
+    if (isFile(file)) blocks.push(auditBlock(`agent:${agent}`, file, bodyOf(fileText(file)).length, "agent-prompt", [agent], 0, projectDir));
+  }
+  for (const name of scope.promoted) {
+    const file = path.join(projectDir, SKILLS_DIR, name, "SKILL.md");
+    if (isFile(file)) blocks.push(auditBlock(`skill:${name}`, file, bodyOf(fileText(file)).length, "agent-prompt", [name], 0, projectDir));
+  }
+  return blocks.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function memoryOwner(file: string): string {
+  const label = frontmatter(file).label;
+  return typeof label === "string" && label.trim() ? label.trim() : path.basename(file, ".md");
+}
+
+function memoryBlocks(projectDir: string): AuditBlock[] {
+  return memoryFiles(projectDir)
+    .map((file) => auditBlock(`memory:${memoryOwner(file)}`, file, fs.statSync(file).size, "memory", [], 0, projectDir))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function pluginName(entry: unknown): string | null {
+  if (typeof entry === "string") return entry;
+  const name = entry && typeof entry === "object" ? (entry as { package?: unknown }).package : undefined;
+  return typeof name === "string" ? name : null;
+}
+
+function pluginVersion(name: string): { package: string; version: string | null } {
+  const at = name.lastIndexOf("@");
+  return at > 0 ? { package: name.slice(0, at), version: name.slice(at + 1) } : { package: name, version: null };
+}
+
+/** `plugin` and `plugins` both hold a list of package names or `{ package, options }` entries. */
+function memoryPluginOf(config: Record<string, unknown>): string | null {
+  const entries = [config.plugin, config.plugins]
+    .flatMap((value) => (Array.isArray(value) ? value : value === undefined ? [] : [value]))
+    .map(pluginName)
+    .filter((name): name is string => name !== null);
+  return entries.find((name) => pluginVersion(name).package === MEMORY_PLUGIN) ?? null;
+}
+
+function mcpServerNames(config: Record<string, unknown>): string[] {
+  const mcp = config.mcp;
+  if (!mcp || typeof mcp !== "object") return [];
+  const nested = (mcp as Record<string, unknown>).servers;
+  return Object.keys(nested && typeof nested === "object" ? nested : mcp);
+}
+
+function readOpencodeConfig(file: string): { config: OpencodeConfig | null; error: string | null } {
+  if (!isFile(file)) return { config: null, error: null };
+  try {
+    const raw = JSON.parse(fileText(file)) as Record<string, unknown>;
+    return { config: { memoryPlugin: memoryPluginOf(raw), mcpServers: mcpServerNames(raw) }, error: null };
+  } catch (error) {
+    return { config: null, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /** The memory section of the root AGENTS.md: its length and whether another level-2 section follows it. */
@@ -153,107 +307,49 @@ function memorySection(text: string): { chars: number; last: boolean } | null {
   return { chars, last: end === lines.length };
 }
 
-function blocksOf(projectDir: string): AuditBlock[] {
-  const roots: { id: string; file: string }[] = [
-    { id: "agents-md", file: path.join(projectDir, "AGENTS.md") },
-    { id: "opencode-json", file: path.join(projectDir, "opencode.json") },
-    ...memoryFiles(projectDir).map((file) => ({ id: `memory:${relativeTo(projectDir, file)}`, file })),
-    ...agentFiles(projectDir).map((file) => ({ id: `agent:${path.basename(file, ".md")}`, file })),
-    ...skillFiles(projectDir).map((file) => ({ id: `skill:${path.basename(path.dirname(file))}`, file })),
-  ];
-  return roots
-    .filter(({ file }) => fs.existsSync(file) && fs.statSync(file).isFile())
-    .map(({ id, file }) => {
-      const chars = fileText(file).length;
-      return { id, file, chars, tokens: charToTokens(chars), owner: ownerOf(relativeTo(projectDir, file)) };
-    })
-    .sort((a, b) => a.file.localeCompare(b.file));
-}
-
-function catalogueTokens(skills: string[]): number {
-  return charToTokens(skills.map((file) => skillDescription(file).length).reduce((sum, length) => sum + length, 0));
-}
-
-function findingsOf(projectDir: string, workflowFile: string, agents: WorkflowAgent[]): AuditFinding[] {
-  const findings: AuditFinding[] = [];
-  const skills = skillFiles(projectDir);
-  const catalogue = catalogueTokens(skills);
-
-  const agentsMd = path.join(projectDir, "AGENTS.md");
-  if (fs.existsSync(agentsMd)) {
-    const text = fileText(agentsMd);
-    findings.push({
+function agentsMdFindings(projectDir: string): AuditFinding[] {
+  const file = path.join(projectDir, "AGENTS.md");
+  if (!isFile(file)) return [];
+  const text = fileText(file);
+  const findings: AuditFinding[] = [
+    {
       rule: "root-agents-md",
-      file: agentsMd,
+      file,
       detail: "The root AGENTS.md is loaded on every request: keep it stable, small and free of data that changes between runs.",
       severity: "info",
       estTokens: charToTokens(text.length),
+    },
+  ];
+  const memory = memorySection(text);
+  if (memory && !memory.last) {
+    findings.push({
+      rule: "memory-not-last",
+      file,
+      detail: `The memory block is not the last section; every section after it is invalidated on a memory write (${memory.chars} characters).`,
+      severity: "warn",
+      estTokens: charToTokens(memory.chars),
     });
-    const memory = memorySection(text);
-    if (memory && !memory.last) {
-      findings.push({
-        rule: "memory-not-last",
-        file: agentsMd,
-        detail: `The memory block is not the last section; every section after it is invalidated on a memory write (${memory.chars} characters).`,
-        severity: "warn",
-        estTokens: charToTokens(memory.chars),
-      });
-    }
-    if (memory && memory.chars > MEMORY_SIZE_LIMIT) {
-      findings.push({
-        rule: "memory-too-large",
-        file: agentsMd,
-        detail: `The memory block holds ${memory.chars} characters; keep the early prefix small and move history out of it.`,
-        severity: "warn",
-        estTokens: charToTokens(memory.chars),
-      });
-    }
   }
-
-  for (const file of memoryFiles(projectDir)) {
-    const chars = fileText(file).length;
-    if (chars <= MEMORY_SIZE_LIMIT) continue;
+  if (memory && memory.chars > MEMORY_SECTION_LIMIT) {
     findings.push({
       rule: "memory-too-large",
       file,
-      detail: `The memory file holds ${chars} characters; a large mutable memory block invalidates the cache on every write.`,
+      detail: `The memory block holds ${memory.chars} characters; keep the early prefix small and move history out of it.`,
       severity: "warn",
-      estTokens: charToTokens(chars),
+      estTokens: charToTokens(memory.chars),
     });
   }
+  return findings;
+}
 
-  const opencode = path.join(projectDir, "opencode.json");
-  if (fs.existsSync(opencode)) {
-    try {
-      const config = JSON.parse(fileText(opencode)) as { mcp?: Record<string, unknown> };
-      for (const name of Object.keys(config.mcp ?? {})) {
-        findings.push({
-          rule: "mcp-server-frozen",
-          file: opencode,
-          detail: `MCP server "${name}" is declared: its tool schemas load before the first turn, so freeze the set and start it once.`,
-          severity: "warn",
-          estTokens: 0,
-        });
-      }
-    } catch (error) {
-      findings.push({
-        rule: "opencode-config-unreadable",
-        file: opencode,
-        detail: `opencode.json cannot be parsed: ${error instanceof Error ? error.message : String(error)}`,
-        severity: "warn",
-        estTokens: 0,
-      });
-    }
-  }
-
-  const promoted = new Set(agents.filter((entry) => entry.skill).map((entry) => entry.agent));
-  for (const file of agentFiles(projectDir)) {
-    const name = path.basename(file, ".md");
-    if (promoted.has(name)) continue;
-    const permission = frontmatter(file).permission as { skill?: unknown } | undefined;
-    const skill = permission?.skill;
-    const denied = skill === "deny" || (skill !== null && typeof skill === "object" && (skill as Record<string, unknown>)["*"] === "deny");
-    if (denied) continue;
+/** One finding per workflow agent whose permission loads the whole catalogue, counting the descriptions it loads. */
+function catalogueFindings(projectDir: string, scope: WorkflowScope): AuditFinding[] {
+  const skills = installedSkills(projectDir).filter((skill) => !scope.promoted.includes(skill.name));
+  const catalogue = charToTokens(skills.reduce((sum, skill) => sum + skillDescription(skill.file).length, 0));
+  const findings: AuditFinding[] = [];
+  for (const agent of scope.agents) {
+    const file = agentFile(projectDir, agent);
+    if (!isFile(file) || !skillLoad(file).unlocked) continue;
     findings.push({
       rule: "skill-catalogue-unlocked",
       file,
@@ -262,38 +358,132 @@ function findingsOf(projectDir: string, workflowFile: string, agents: WorkflowAg
       estTokens: catalogue,
     });
   }
+  return findings;
+}
 
-  for (const entry of agents) {
-    if (entry.skill) continue;
-    const installed = path.join(projectDir, ".opencode", "agents", `${entry.agent}.md`);
-    if (fs.existsSync(installed)) continue;
+function agentFindings(projectDir: string, scope: WorkflowScope): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const agent of scope.agents) {
+    if (scope.promoted.includes(agent)) continue;
+    const file = agentFile(projectDir, agent);
+    if (isFile(file)) continue;
     findings.push({
       rule: "agent-not-installed",
-      file: workflowFile,
-      detail: `The workflow names agent ${entry.agent}, but ${relativeTo(projectDir, installed)} does not exist in the project.`,
+      file: scope.file,
+      detail: `The workflow names agent ${agent}, but ${relativeTo(projectDir, file)} does not exist in the project.`,
       severity: "warn",
       estTokens: 0,
     });
   }
-
   return findings;
 }
 
+function memoryLimit(file: string): number {
+  const limit = frontmatter(file).limit;
+  const value = typeof limit === "number" ? limit : typeof limit === "string" ? Number(limit) : Number.NaN;
+  return Number.isFinite(value) && value > 0 ? value : MEMORY_BODY_LIMIT;
+}
+
+/** Memory findings follow the plugin: without it no memory file is injected, so none is reported. */
+function memoryFindings(blocks: AuditBlock[], scope: WorkflowScope): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const block of blocks) {
+    const body = bodyOf(fileText(block.file)).length;
+    const limit = memoryLimit(block.file);
+    if (body > limit) {
+      findings.push({
+        rule: "memory-too-large",
+        file: block.file,
+        detail: `The memory file holds ${body} characters after its frontmatter, above the ${limit} the plugin loads; a large mutable block invalidates the cache on every write.`,
+        severity: "warn",
+        estTokens: charToTokens(body),
+      });
+    }
+    const owner = block.id.slice("memory:".length);
+    if (!scope.agents.includes(owner)) {
+      findings.push({
+        rule: "memory-outside-workflow",
+        file: block.file,
+        detail: `The memory block of ${owner} is injected on every request, but no step of ${scope.workflow} reaches that agent.`,
+        severity: "warn",
+        estTokens: block.tokens,
+      });
+    }
+  }
+  return findings;
+}
+
+function configFindings(file: string, config: OpencodeConfig | null, error: string | null): AuditFinding[] {
+  if (error !== null) {
+    return [{ rule: "opencode-config-unreadable", file, detail: `opencode.json cannot be parsed: ${error}`, severity: "warn", estTokens: 0 }];
+  }
+  if (!config) return [];
+  const findings = config.mcpServers.map((name) => ({
+    rule: "mcp-server-frozen",
+    file,
+    detail: `MCP server "${name}" is declared: its tool schemas load before the first turn, so freeze the set and start it once.`,
+    severity: "warn",
+    estTokens: 0,
+  }));
+  if (config.memoryPlugin !== null) {
+    const version = pluginVersion(config.memoryPlugin).version;
+    if (version === null || version === UNFROZEN_PLUGIN_VERSION) {
+      findings.push({
+        rule: "memory-plugin-not-frozen",
+        file,
+        detail: `${config.memoryPlugin} renders the current date and last-modified time into the memory chunk, so that chunk and everything after it is never cached; pin ${MEMORY_PLUGIN}@0.3.1.`,
+        severity: "warn",
+        estTokens: 0,
+      });
+    }
+  }
+  return findings;
+}
+
+function unmeasuredFor(scope: WorkflowScope, memoryDeclared: boolean): string[] {
+  return [
+    "The base system prompt of the model",
+    "The tool schemas of the enabled tools",
+    "The tool schemas of every enabled MCP server",
+    "Where the provider breaks its prompt cache",
+    ...(memoryDeclared
+      ? [
+          "The memory plugin preamble, its per-block wrapper, the line-number prefixes, the metadata and the global memory blocks in ~/.config/opencode/memory",
+          "The memory plugin injection at system index 1, before the agent prompt",
+        ]
+      : []),
+    ...scope.dynamic.map((id) => `The agents of the dynamic step ${id} (agentsFrom) are not measured`),
+  ];
+}
+
+function layerTokens(blocks: AuditBlock[], layers: AuditLayer[]): number {
+  return blocks.filter((block) => layers.includes(block.layer)).reduce((sum, block) => sum + block.tokens, 0);
+}
+
 /**
- * Measures what OpenCode loads on every request of one project for one workflow: the root files, the agent files,
- * the installed skill descriptions and the memory block. `owner` follows the path, so an `olko-` artifact stays a
- * marketplace file and every other file is project-local.
+ * Measures what one request of the selected workflow loads: the project rules, the skills the workflow agents'
+ * permissions grant, the agent prompts and the bodies a `skill:` step promotes, and the memory blocks the declared
+ * plugin injects. A dynamic `agentsFrom` step is named in `unmeasured` instead of guessed.
  */
 export function auditOpenCode({ projectDir, workflow, workflowsDir }: { projectDir: string; workflow: string; workflowsDir: string }): Audit {
   const resolved = path.resolve(projectDir);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new Error(`project folder ${resolved} does not exist`);
-  const { file, agents } = workflowAgents(workflowsDir, workflow);
-  const blocks = blocksOf(resolved);
+  const scope = workflowScope(workflowsDir, workflow);
+  const configFile = path.join(resolved, "opencode.json");
+  const { config, error } = readOpencodeConfig(configFile);
+  const memoryDeclared = config?.memoryPlugin !== null && config !== null;
+  const memory = memoryDeclared ? memoryBlocks(resolved) : [];
+  const blocks = [...projectRulesBlocks(resolved), ...catalogueBlocks(resolved, scope), ...agentPromptBlocks(resolved, scope), ...memory];
+  const fixedTokens = layerTokens(blocks, ["project-rules", "skill-catalogue", "agent-prompt"]);
+  const memoryTokens = layerTokens(blocks, ["memory"]);
   return {
     blocks,
-    findings: findingsOf(resolved, file, agents),
-    total: blocks.reduce((sum, block) => sum + block.tokens, 0),
-    unmeasured: ["The base system prompt of the model", "The tool schemas of the enabled tools"],
+    findings: [...agentsMdFindings(resolved), ...catalogueFindings(resolved, scope), ...agentFindings(resolved, scope), ...configFindings(configFile, config, error), ...(memoryDeclared ? memoryFindings(memory, scope) : [])],
+    total: fixedTokens + memoryTokens,
+    fixedTokens,
+    memoryTokens,
+    onDemandTokens: charToTokens(blocks.reduce((sum, block) => sum + block.onDemandChars, 0)),
+    unmeasured: unmeasuredFor(scope, memoryDeclared),
   };
 }
 
@@ -309,6 +499,16 @@ function flag(args: string[], name: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+function recordStep(args: string[], projectDir: string, workflow: string, audit: Audit): void {
+  const step = flag(args, "step");
+  if (step === undefined) return;
+  if (!args.includes("--approved")) throw new Error(`the step ${step} needs --approved: a recorded step is a change the user has seen and accepted`);
+  const ledger = path.resolve(flag(args, "ledger") ?? defaultLedgerFile(projectDir));
+  const note = flag(args, "note");
+  recordAuditStep({ ledger, workflow, step, audit, ...(note === undefined ? {} : { note }) });
+  recordApproval({ approvals: defaultApprovalsFile(projectDir), workflow, step });
+}
+
 function main(args: string[]): void {
   const compareIndex = args.indexOf("--compare");
   if (compareIndex >= 0) {
@@ -322,9 +522,12 @@ function main(args: string[]): void {
   }
   const project = flag(args, "project");
   const workflow = flag(args, "workflow");
-  if (!project || !workflow) throw new Error("usage: opencode-audit.ts --project <dir> --workflow <name> [--workflows-dir <dir>]");
-  const audit = auditOpenCode({ projectDir: project, workflow, workflowsDir: path.resolve(flag(args, "workflows-dir") ?? DEFAULT_WORKFLOWS_DIR) });
+  if (!project || !workflow) throw new Error("usage: opencode-audit.ts --project <dir> --workflow <name> [--workflows-dir <dir>] [--step <label> --approved [--ledger <file>] [--note <text>]]");
+  if (flag(args, "step") !== undefined && !args.includes("--approved")) throw new Error(`the step ${flag(args, "step")} needs --approved: a recorded step is a change the user has seen and accepted`);
+  const projectDir = path.resolve(project);
+  const audit = auditOpenCode({ projectDir, workflow, workflowsDir: path.resolve(flag(args, "workflows-dir") ?? DEFAULT_WORKFLOWS_DIR) });
   console.log(JSON.stringify(audit));
+  recordStep(args, projectDir, workflow, audit);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

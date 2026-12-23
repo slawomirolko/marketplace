@@ -6,6 +6,7 @@ import { costOf, failureOf, itemPasses, ledgerOf, rawFailureOf, runFailure, tier
 import { switchedOffResult } from "./switches.ts";
 import { allNodes } from "./tree.ts";
 import type { Item, LedgerRecord, TeamItem, WorkflowAgent, WorkflowItem } from "./types.ts";
+import { AgentStepsButton } from "./viewer/AgentSteps.tsx";
 
 /** Output previews are cut by the backend to this many characters. */
 const PREVIEW_CHARS = 200;
@@ -162,17 +163,21 @@ const group = <T,>(entries: [string, T][], format: (value: T, key: string) => Re
 
 export interface AgentSectionProps {
   names: string[];
+  projects: string[];
+  workflow: string;
 }
 
-const AgentSection = ({ names }: AgentSectionProps) => {
+const AgentSection = ({ names, projects, workflow }: AgentSectionProps) => {
   const { agents } = useViewer();
   const known = names.map((name) => agents[name]).filter((agent): agent is NonNullable<typeof agent> => Boolean(agent));
+  const project = projects[0] ?? "";
   if (!known.length) return null;
   return (
     <>
       {known.map((agent) => (
         <section key={agent.name}>
           <h3>{agent.kind === "skill" ? "Skill" : "Agent"}: {agent.name}</h3>
+          {project && workflow && <AgentStepsButton agent={agent.name} project={project} workflow={workflow} />}
           <p>{agent.description}</p>
           <Row label="Definition" value={agent.file} />
           {agent.kind !== "skill" && (
@@ -199,34 +204,42 @@ const AgentSection = ({ names }: AgentSectionProps) => {
   );
 };
 
-export interface WorkflowSummaryProps {}
+export interface WorkflowSummaryProps {
+  projects: string[];
+  workflow: string;
+}
 
-const WorkflowSummary = ({}: WorkflowSummaryProps) => {
-  const { workflow, config, workflows } = useViewer();
-  if (!workflow) return <p className="muted">No workflow selected.</p>;
-  const kinds = workflow.nodes.reduce<Record<string, number>>((counts, node) => ({ ...counts, [node.kind]: (counts[node.kind] ?? 0) + 1 }), {});
-  const nodes = allNodes(workflow, workflows);
+const WorkflowSummary = ({ projects, workflow }: WorkflowSummaryProps) => {
+  const { workflow: selected, config, workflows } = useViewer();
+  if (!selected) return <p className="muted">No workflow selected.</p>;
+  const kinds = selected.nodes.reduce<Record<string, number>>((counts, node) => ({ ...counts, [node.kind]: (counts[node.kind] ?? 0) + 1 }), {});
+  const nodes = allNodes(selected, workflows);
   const agents = [...new Set(nodes.flatMap((node) => [node.agent, node.skill ? `skill ${node.skill}` : undefined, ...(node.agents ?? []).map((agent) => agent.agent)]).filter((name): name is string => Boolean(name)))];
   const loops = nodes.filter((node) => node.maxVisits).map((node) => `${node.at} (max ${node.maxVisits})`);
   const switched = nodes.filter((node) => node.enabledWhen).map((node) => `${node.at}: ${node.enabledWhen}`);
   const writers = nodes.filter((node) => node.tools?.some((tool) => tool !== "read")).map((node) => `${node.at}: ${node.tools!.join(", ")}`);
   const steps = nodes.filter((node) => !["group", "subgraph", "call"].includes(node.kind)).length;
   const roles = [...new Set(nodes.flatMap((node) => [node.role, ...(node.agents ?? []).map((agent) => agent.role)]).filter((role): role is string => Boolean(role)))];
+  const project = projects[0] ?? "";
   return (
     <section>
-      <h2>{workflow.name}</h2>
-      {workflow.description && <p>{workflow.description}</p>}
+      <h2>{selected.name}</h2>
+      {selected.description && <p>{selected.description}</p>}
       <p className="muted">Configuration only: no run, no cost.</p>
-      <Row label="Version" value={workflow.version} />
-      {workflow.source && <Row label="Source" value={workflow.source} />}
-      <Row label="Entry" value={workflow.entry} />
+      <Row label="Version" value={selected.version} />
+      {selected.source && <Row label="Source" value={selected.source} />}
+      <Row label="Entry" value={selected.entry} />
       <Row label="Nodes on this level" value={Object.entries(kinds).map(([kind, count]) => `${count} ${kind}`).join(", ")} />
       <Row label="Steps in total (groups, subgraphs and calls expanded)" value={steps} />
-      <Row label="Edges" value={workflow.edges.length} />
+      <Row label="Edges" value={selected.edges.length} />
       <h3>Roles → tier</h3>
-      {roles.length ? roles.sort().map((role) => <Row key={role} label={role} value={config?.roles?.[role] ?? `${workflow.roles?.[role] ?? "?"} (workflow default)`} />) : <p className="muted">No LLM step.</p>}
+      {roles.length ? roles.sort().map((role) => <Row key={role} label={role} value={config?.roles?.[role] ?? `${selected.roles?.[role] ?? "?"} (workflow default)`} />) : <p className="muted">No LLM step.</p>}
       <h3>Agents and skills</h3>
-      {agents.length ? agents.map((name) => <Row key={name} label={name} value="" />) : <p className="muted">None.</p>}
+      {agents.length ? (
+        agents.map((name) => <Row key={name} label={name} value={project && workflow ? <AgentStepsButton agent={name} project={project} workflow={workflow} /> : ""} />)
+      ) : (
+        <p className="muted">None.</p>
+      )}
       <h3>Write access</h3>
       {writers.length ? writers.map((writer) => <Row key={writer} label={writer} value="" />) : <p className="muted">Every agent is read-only.</p>}
       <h3>Loops (maxVisits)</h3>
@@ -238,11 +251,14 @@ const WorkflowSummary = ({}: WorkflowSummaryProps) => {
   );
 };
 
-export interface RunSummaryProps {}
+export interface RunSummaryProps {
+  projects: string[];
+  workflow: string;
+}
 
-const RunSummary = ({}: RunSummaryProps) => {
+const RunSummary = ({ projects, workflow }: RunSummaryProps) => {
   const { run, report, config, mode } = useViewer();
-  if (mode === "workflows") return <WorkflowSummary />;
+  if (mode === "workflows") return <WorkflowSummary projects={projects} workflow={workflow} />;
   if (!report) {
     return (
       <section>
@@ -281,11 +297,13 @@ const RunSummary = ({}: RunSummaryProps) => {
 
 export interface DetailsProps {
   item: Item | null;
+  projects?: string[];
+  workflow?: string;
 }
 
-export const Details = ({ item }: DetailsProps) => {
+export const Details = ({ item, projects = [], workflow = "" }: DetailsProps) => {
   const { run, report, config, workflows } = useViewer();
-  if (!item || item.kind === "terminal") return <RunSummary />;
+  if (!item || item.kind === "terminal") return <RunSummary projects={projects} workflow={workflow} />;
   const cost = costOf(item, report);
   const tier = tierOf(item, config, report);
   const question = item.kind !== "agent" ? item.node.question : null;
@@ -340,7 +358,7 @@ export const Details = ({ item }: DetailsProps) => {
         </section>
       )}
       {item.kind === "team" && <AgentTable item={item} />}
-      <AgentSection names={[...new Set(agentNames)]} />
+      <AgentSection names={[...new Set(agentNames)]} projects={projects} workflow={workflow} />
       {run && (
         <section>
           <h3>Ledger records</h3>

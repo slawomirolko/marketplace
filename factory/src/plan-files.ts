@@ -9,10 +9,15 @@ export interface PlanFiles {
   arrows: number;
   zoomed: boolean;
   filtered: boolean;
+  hasArchitecture: boolean;
+  diagrams: number;
   ok: boolean;
 }
 
-/** The first `## Goal` and `## UI` bodies of the plan, ignoring a heading inside a fenced code block. */
+const MERMAID_FENCE = /^\s*```\s*mermaid\b/;
+const REQUIRED_DIAGRAMS = 2;
+
+/** The first `## Goal`, `## UI` and `## Architecture` bodies of the plan, ignoring a heading inside a fenced code block. */
 function sections(text: string): Map<string, { fenced: boolean; text: string }[]> {
   const found = new Map<string, { fenced: boolean; text: string }[]>();
   let name: string | null = null;
@@ -67,14 +72,20 @@ function arrowsBetweenSteps(html: string): { between: number[]; afterLast: numbe
   return { between, afterLast };
 }
 
+/** The fenced `mermaid` blocks a section opens, in document order. */
+function mermaidDiagrams(section: { fenced: boolean; text: string }[]): number {
+  return section.filter((line) => !line.fenced && MERMAID_FENCE.test(line.text)).length;
+}
+
 function ordered(steps: number[]): boolean {
   return steps.length >= 3 && steps.every((step, index) => step === index + 1);
 }
 
 /**
- * Reads the plan named by `planPath` and the click-path preview beside it. A UI section that declares a change
- * needs `ui/preview.html`, a preview link as the first `## Goal` item, three or more ordered screens with one
- * arrow between each pair, a zoom on the last screen and the step filter.
+ * Reads the plan named by `planPath`, the click-path preview beside it and the architecture it carries. A UI
+ * section that declares a change needs `ui/preview.html`, a preview link as the first `## Goal` item, three or
+ * more ordered screens with one arrow between each pair, a zoom on the last screen and the step filter; every
+ * plan needs `## Architecture` with at least two fenced `mermaid` diagrams.
  */
 export function planFiles(planPath: string): PlanFiles {
   const plan = fs.readFileSync(planPath, "utf8");
@@ -94,13 +105,29 @@ export function planFiles(planPath: string): PlanFiles {
   const filtered = /data-filter="step"/.test(html);
   const { between, afterLast } = arrowsBetweenSteps(html);
   const routed = between.length === numbers.length - 1 && between.every((count) => count === 1) && afterLast === 0;
-  const ok = !hasUi || (exists && hasLink && ordered(numbers) && arrows === numbers.length - 1 && routed && zoomed && filtered);
-  return { hasUi, htmlFile, hasLink, steps: numbers.length, arrows, zoomed, filtered, ok };
+  const hasArchitecture = found.has("Architecture");
+  const diagrams = mermaidDiagrams(found.get("Architecture") ?? []);
+  const previewReady = !hasUi || (exists && hasLink && ordered(numbers) && arrows === numbers.length - 1 && routed && zoomed && filtered);
+  const architectureReady = hasArchitecture && diagrams >= REQUIRED_DIAGRAMS;
+  return {
+    hasUi,
+    htmlFile,
+    hasLink,
+    steps: numbers.length,
+    arrows,
+    zoomed,
+    filtered,
+    hasArchitecture,
+    diagrams,
+    ok: previewReady && architectureReady,
+  };
 }
 
-/** The exact reason a plan is not ready for the approval question, naming the missing path, link, step, zoom or filter. */
+/** The exact reason a plan is not ready for the approval question, naming the missing architecture, path, link, step, zoom or filter. */
 export function planFilesProblem(planPath: string, files: PlanFiles): string {
   const preview = path.join(path.dirname(planPath), "ui", "preview.html");
+  if (!files.hasArchitecture) return `${planPath} has no ## Architecture section; add it with at least two fenced mermaid diagrams`;
+  if (files.diagrams < REQUIRED_DIAGRAMS) return `The ## Architecture section of ${planPath} carries ${files.diagrams} fenced mermaid diagrams; it needs at least two`;
   if (!files.hasLink) return `The first list item under ## Goal carries no Markdown link to ui/preview.html; add it to ${planPath}`;
   if (!fs.existsSync(preview)) return `The UI plan has no preview file at ${preview}; create ui/preview.html beside the plan`;
   if (files.steps < 3) return `The preview ${preview} has ${files.steps} data-step screens; it needs at least three`;

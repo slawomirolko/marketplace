@@ -160,6 +160,9 @@ plans/features/
 opencode.json
 opencode.json.bak-*
 
+# the step ledger, the approvals, the analysis history and its stage mirrors stay local
+/.factory/
+
 # installed skills, except project-local planning notes kept in the repository
 .agents/skills/*
 !.agents/skills/olko-plan-editor/

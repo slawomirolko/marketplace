@@ -50,6 +50,21 @@ flowchart LR
   A[<module>] --> B[<module this feature adds>]
 ```
 
+## Architecture
+<how the change works in two diagrams: the data flow through the new mechanism, and the module and route dependencies it touches; keep them plain `flowchart` or `stateDiagram-v2`>
+
+```mermaid
+flowchart LR
+  I[<input the mechanism reads>] --> M[<the module this feature adds>]
+  M --> O[<output or store it writes>]
+```
+
+```mermaid
+flowchart TB
+  R[<route, CLI or workflow step>] --> M[<the module this feature adds>]
+  M --> D[<dependency it reuses>]
+```
+
 ## Affected paths
 - `<path>` — <change>
 

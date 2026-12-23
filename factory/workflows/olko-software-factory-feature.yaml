@@ -46,7 +46,7 @@ nodes:
     kind: group
     workflow: olko-software-factory-feature-deliver
   - id: merge
-    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
+    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window --disable-workspace-trust, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
     kind: group
     workflow: olko-software-factory-feature-merge
   - id: report

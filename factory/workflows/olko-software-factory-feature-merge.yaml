@@ -1,6 +1,6 @@
 name: olko-software-factory-feature-merge
 version: 0.1.0
-description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then asks exactly one question with merge, leave or stop. Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place unless the user explicitly asks for cleanup; then live sessions are relocated to the main checkout and the worktree lifecycle manager verifies the relocation attestation before removing the worktree, and otherwise nothing is removed."
+description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window --disable-workspace-trust <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then asks exactly one question with merge, leave or stop. Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place unless the user explicitly asks for cleanup; then live sessions are relocated to the main checkout and the worktree lifecycle manager verifies the relocation attestation before removing the worktree, and otherwise nothing is removed."
 source: "agents/opencode/olko-software-factory-feature.md (VS CODE AND MERGE GATE: leave the worktree in place unless the user explicitly asks for cleanup, any cleanup relocates live sessions before removal) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 10 and edge-cases Cleanup after merge: explicit cleanup request, relocate every live session, worktree lifecycle manager relocation attestation before removal)"
 entry: open-editor
 roles:
@@ -19,7 +19,7 @@ nodes:
     prompt: |
       Step 10: open the feature worktree in Visual Studio Code with a direct shell invocation. Never use `--wait`, never target the main checkout and never substitute another editor.
       Feature: `{{state.write-plan.write-plan.slug}}`.
-      Run `code --new-window {{state.worktree.worktree.path}}` directly. Never target the main checkout {{input.project}}.
+      Run `code --new-window --disable-workspace-trust {{state.worktree.worktree.path}}` directly. Never target the main checkout {{input.project}}.
       When `code` is absent or the command fails, record the exact error and still report it; the merge question is asked anyway and no inspection is claimed.
       End with one ```json block: {"opened": <true|false>, "worktreePath": "{{state.worktree.worktree.path}}", "detail": "<the code result, or the exact error>"}
   - id: ask-merge
