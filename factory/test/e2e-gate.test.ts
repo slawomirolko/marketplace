@@ -9,18 +9,49 @@ const WORKFLOWS_DIR = path.join(FACTORY_DIR, "workflows");
 
 const workflow = (name: string): string => fs.readFileSync(path.join(WORKFLOWS_DIR, `${name}.yaml`), "utf8");
 
-test("the verify matrix makes the browser E2E mandatory for viewer changes", () => {
+test("the verify matrix makes the browser E2E mandatory against the real viewer", () => {
   const verify = workflow("olko-software-factory-feature-verify");
   assert.match(verify, /test:e2e/, "the verify matrix names the browser E2E command");
   assert.match(verify, /factory\/app\/src/, "the verify matrix names the viewer source paths that trigger it");
-  assert.match(verify, /browser E2E/, "the workflow description says the browser E2E is mandatory");
+  assert.match(verify, /factory\/app\/dist/, "the verify matrix names the viewer dist paths that trigger it");
+  assert.match(verify, /factory\/app\/e2e/, "the verify matrix names the e2e runner paths that trigger it");
+  assert.match(verify, /factory\/app\/cypress/, "the verify matrix names the cypress spec paths that trigger it");
+  assert.match(verify, /browser E2E/i, "the workflow description says the browser E2E is mandatory");
+  assert.match(verify, /real (running )?viewer/i, "the verify matrix names the real viewer process");
+  assert.match(verify, /7340/, "the verify matrix names the real viewer port");
+  assert.match(verify, /FACTORY_DATA_DIR/, "the verify matrix names the real data dir override");
+  assert.match(verify, /\.skill-factory/, "the verify matrix names the real data dir default");
+  assert.match(verify, /not a skip|never a skip/i, "a missing real viewer is a failure, not a skip");
+  assert.doesNotMatch(verify, /starts the built viewer/, "the gate never spawns its own viewer");
+  assert.doesNotMatch(verify, /FACTORY_E2E_PROJECT/);
 });
 
-test("delivery publishes the browser E2E screenshots to the pull request", () => {
+test("the browser E2E runner targets the real viewer and never seeds a synthetic project", () => {
+  const runner = fs.readFileSync(path.join(APP_DIR, "e2e", "run.mjs"), "utf8");
+  assert.match(runner, /7340/);
+  assert.match(runner, /FACTORY_VIEWER_PORT/);
+  assert.match(runner, /FACTORY_DATA_DIR/);
+  assert.match(runner, /skill-factory-viewer/);
+  assert.doesNotMatch(runner, /FACTORY_E2E_PROJECT/);
+  assert.doesNotMatch(runner, /e2e-project/);
+  assert.doesNotMatch(runner, /mkdtempSync/);
+  assert.doesNotMatch(runner, /status:\s*"skipped"/);
+  const config = fs.readFileSync(path.join(APP_DIR, "cypress.config.js"), "utf8");
+  assert.match(config, /7340/);
+  assert.doesNotMatch(config, /7395/);
+});
+
+test("delivery publishes the fresh real-process browser E2E screenshots to the pull request", () => {
   const deliver = workflow("olko-software-factory-feature-deliver");
   assert.match(deliver, /e2e:publish/, "delivery names the publish command");
   assert.match(deliver, /gh pr comment/, "delivery posts the screenshots as a pull request comment");
   assert.match(deliver, /screenshot comment/, "delivery treats the screenshot comment as part of the delivery");
+  assert.match(deliver, /cd factory && pnpm --dir app test:e2e/, "delivery runs the real-process browser E2E");
+  assert.match(deliver, /7340/, "delivery names the real viewer port");
+  assert.match(deliver, /\.skill-factory|FACTORY_DATA_DIR/, "delivery names the real data dir");
+  assert.match(deliver, /real (running )?viewer/i, "delivery names the real viewer process");
+  assert.doesNotMatch(deliver, /FACTORY_E2E_PROJECT/);
+  assert.doesNotMatch(deliver, /id:\s*["']?e2e-project|seedProject/);
 });
 
 test("the browser E2E gate is a Cypress config and spec", () => {

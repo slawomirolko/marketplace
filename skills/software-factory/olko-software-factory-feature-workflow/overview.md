@@ -32,6 +32,7 @@ Run from the worktree. Resolve overrides from the project adapter first; use rep
 | `factory/app/**` | `cd factory && pnpm test:viewer` |
 | `factory/workflows/**` or workflow schema | `cd factory && pnpm workflows:validate` |
 | `factory/src/**` or `factory/app/**` | `cd factory && pnpm build` (rebuilds committed `factory/dist` and `factory/app/dist`) |
+| `factory/app/src/**`, `factory/app/dist/**`, `factory/app/e2e/**` or `factory/app/cypress/**` | `cd factory && pnpm --dir app test:e2e` against the real running viewer-server on `127.0.0.1:7340` (FACTORY_VIEWER_PORT) with the real data dir (`FACTORY_DATA_DIR` or `~/.skill-factory`) and real registered projects; never a temporary viewer, a seeded `e2e-project` or a skipped spec |
 | `scripts/**`, registry, marketplace skills or agents | `node --test scripts/*.test.mjs` from repository root |
 | integration boundary | `cd factory && pnpm test:integration` |
 | real-model contract or smoke | only with explicit user consent: `cd factory && pnpm test:contract` or `pnpm test:smoke` |
@@ -41,6 +42,5 @@ Never report a command as passed unless it ran in the worktree against the final
 ## Non-goals
 - No YouTrack issues, IDs, tracker context, or backlog writer.
 - No Obsidian note, editor 8c record, memory 8D/8E gate, or marketplace promotion 9.1.
-- No E2E acceptance manifest or browser matrix.
 - No Docker Compose stack or worktree merge skill.
 - No factory YAML workflow; this workflow is OpenCode-native.

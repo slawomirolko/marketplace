@@ -34,7 +34,7 @@ nodes:
     kind: group
     workflow: olko-software-factory-feature-implement
   - id: verify
-    description: "Step 7: one question first asks whether the paid real-model tests run, then the verification matrix runs in the worktree against the final diff, always the factory typecheck and tests; failures go to the owning implementer and verification repeats, and the run stops after three failed repair rounds."
+    description: "Step 7: one question first asks whether the paid real-model tests run, then the verification matrix runs in the worktree against the final diff, always the factory typecheck and tests; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the mandatory Cypress browser E2E runs against the real running viewer-server on 127.0.0.1:7340 with the real data dir and real registered projects, never a temporary viewer or a seeded project; failures go to the owning implementer and verification repeats, and the run stops after three failed repair rounds."
     kind: group
     workflow: olko-software-factory-feature-verify
   - id: review
