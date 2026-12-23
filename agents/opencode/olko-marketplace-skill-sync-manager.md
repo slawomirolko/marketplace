@@ -185,6 +185,7 @@ marketplace agent, run `node scripts/install-opencode-agents.mjs --project
 <local-project-path> --agent <name> --force`; the installer also installs the
 agent's declared delegates and skills. Report each install result and verify
 the installed skills and agent definitions match the published commit.
+An agent `--force` install is unscoped: it rewrites every declared skill, strips installed `SKILL.md` `version:`, injects duplicate `plugin` keys, touches unrelated paths, and replaces a narrowed permission allowlist with the marketplace default (`"*": deny` becomes `"*": allow`); reinstall a locally bound agent by copying the published body, restoring HEAD frontmatter, `git checkout --` other paths (only `.openskills.json` installedAt), proving `--force` in a temporary project first; roles are auditor|bootstrapper|comparator|implementer|investigator|orchestrator|test-runner|writer (`reviewer` invalid, use `auditor`), and new orchestrator delegates must be installed too; bodies come from the LOCAL checkout: a stale tree restores pre-merge content, so rebuild from `git show origin/main:<path>` and re-prove equality.
 
 Phase 6 — local project delivery. Every run that wrote local files ends with a
 second, independent delivery in the local project; marketplace publication never
