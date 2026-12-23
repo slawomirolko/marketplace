@@ -36,6 +36,7 @@ The directory `plans/features/` is listed in `.gitignore`; the plan is local wor
 - `cd factory && pnpm test` — PASS
 - `cd factory && pnpm test:viewer` — PASS
 - `cd factory && pnpm build` — PASS
+- `cd factory && pnpm --dir app test:e2e` — PASS (real viewer process on 127.0.0.1:7340, real data dir and projects)
 - `node --test scripts/*.test.mjs` — nie dotyczy (brak zmian w scripts)
 
 ## Review

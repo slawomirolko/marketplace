@@ -22,6 +22,7 @@ Read `.agents/skill-config.md` and, when present, `.agents/skills/olko-software-
 | `viewerTestCommand` | `pnpm test:viewer` | Viewer coverage test command in `factory`. |
 | `workflowValidateCommand` | `pnpm workflows:validate` | Workflow YAML validation command in `factory`. |
 | `buildCommand` | `pnpm build` | Viewer and bundle build in `factory`. |
+| `e2eCommand` | `pnpm --dir app test:e2e` | Browser E2E against the real running viewer-server on `127.0.0.1:7340` with the real data dir and projects; fails instead of spawning a temporary viewer, seeding `e2e-project` or skipping. |
 | `scriptsTestCommand` | `node --test scripts/*.test.mjs` | Marketplace script tests from repository root. |
 | `integrationTestCommand` | `pnpm test:integration` | Offline Node integration tests in `factory`. |
 | `paidTestCommand` | `pnpm test:contract`, `pnpm test:smoke` | Real-model tests, only with explicit user consent. |

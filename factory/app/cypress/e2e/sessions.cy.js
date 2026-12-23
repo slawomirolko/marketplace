@@ -1,7 +1,7 @@
 const POLISH_INTERFACE_WORDS = ["Sesje", "Dołącz", "Podłącz", "Uruchom", "Brak", "nieznany", "Pomiary", "Koszt", "Źródło", "Wejście", "Wyjście", "Czas"];
 const POLISH_DATE = /^\d{2}\.\d{2}\.\d{4}/;
 const TERMINAL_STATUSES = ["done", "stopped", "cancelled", "failed"];
-const MAX_ATTACH_ROWS = 5;
+const MAX_ATTACH_ROWS = 25;
 
 const audit = { lang: null, text: [], sessionDates: [], measurementDates: [] };
 const checks = [];
