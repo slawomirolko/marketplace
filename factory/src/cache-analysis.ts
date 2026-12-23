@@ -17,7 +17,7 @@ import {
 } from "./analysis-history.ts";
 import { capturedRequest, mcpStartFailure, mirrorProject, openCodeBinary, startCaptureStub, writeStubProvider } from "./capture.ts";
 import type { CapturedRequest, OpenCodeBinary } from "./capture.ts";
-import { MEASUREMENT_STEPS } from "./measurement-steps.ts";
+import { measurementStepsFor } from "./measurement-steps.ts";
 import { auditOpenCode, charToTokens } from "./opencode-audit.ts";
 import { defaultApprovalsFile, readApprovalSteps } from "./opencode-ledger.ts";
 import { expandWorkflowDir } from "./workflow-yaml.ts";
@@ -492,7 +492,7 @@ export function applyStep(stepId: string, mirrorDir: string, audit: StepAudit): 
 
 /** The steps the baseline is compared against: `baseline` first, then one stage per catalogued step of the workflow. */
 function stagePlan(workflow: string): { stage: string; kind: "baseline" | "prefix" }[] {
-  const steps = MEASUREMENT_STEPS.filter((step) => step.workflow === workflow && step.tool === "opencode");
+  const steps = measurementStepsFor(workflow).filter((step) => step.tool === "opencode");
   return [{ stage: "baseline", kind: "baseline" }, ...steps.map((step) => ({ stage: step.id, kind: "prefix" as const }))];
 }
 

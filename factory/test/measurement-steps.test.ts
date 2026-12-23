@@ -95,3 +95,16 @@ test("every catalogue entry carries the tool, the title, the change, the workflo
     assert.ok(coveringTestExists(step.test), `step ${step.id} names an existing test (${step.test})`);
   }
 });
+
+test("catalogues the measured steps of every installed workflow, including olko-software-factory-feature", async () => {
+  const { measurementStepsFor } = (await import(MODULE)) as { measurementStepsFor?: (workflow: string) => MeasurementStep[] };
+  assert.equal(typeof measurementStepsFor, "function", "measurement-steps.ts exports measurementStepsFor");
+
+  for (const workflow of ["olko-review", "olko-software-factory-feature"]) {
+    const steps = measurementStepsFor!(workflow);
+    assert.deepEqual(steps.map((step) => step.id), STEP_IDS, `${workflow} lists every measured step in fixed order`);
+    for (const step of steps) {
+      assert.equal(step.workflow, workflow, `${step.id} belongs to ${workflow}`);
+    }
+  }
+});

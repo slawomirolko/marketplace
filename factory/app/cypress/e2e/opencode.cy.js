@@ -79,8 +79,9 @@ describe("Workflows (config) view — OpenCode tab", () => {
   it("runs a real analysis and shows the measured deltas and verdicts", () => {
     cy.viewport(1200, 1000);
     cy.visit("/viewer/?mode=workflows");
-    cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).click();
-    cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
+    cy.get('[data-testid="workflow-select"]', { timeout: 20000 }).select("olko-software-factory-feature");
+    cy.get('[data-testid="optimize-opencode"]').click();
+    cy.contains("h2", /OpenCode prefix for olko-software-factory-feature/, { timeout: 20000 }).should("be.visible");
     cy.get('[data-testid="optimize-project"]').should("be.visible");
     cy.get(".optimize-total", { timeout: 20000 }).should("contain", "tokens");
 

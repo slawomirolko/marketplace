@@ -445,6 +445,21 @@ test("the agent-steps route lists every catalogued step with a suggested status 
   }
 });
 
+test("the agent-steps route lists every measured step of olko-software-factory-feature", async () => {
+  const projectId = "agent-steps-feature-project";
+  registeredProject(projectId, "factory-agent-steps-feature-");
+
+  const response = await call("GET", `/api/agent-steps?projectId=${projectId}&workflow=olko-software-factory-feature&tool=opencode`);
+
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const steps = stepsOf(response.body);
+  assert.deepEqual(steps.map((step) => step.id), STEP_IDS, "the feature workflow carries every measured step in fixed order");
+  for (const step of steps) {
+    assert.equal(step.workflow, "olko-software-factory-feature", `step ${String(step.id)} belongs to the feature workflow`);
+    assert.equal(step.status, "suggested", `step ${String(step.id)} starts suggested without an approval or a ledger row`);
+  }
+});
+
 test("an approval without a ledger row reads approved, and a ledger row with an approval reads applied with its gain", async () => {
   const projectId = "agent-steps-approved-project";
   const projectDir = registeredProject(projectId, "factory-agent-steps-approved-");
