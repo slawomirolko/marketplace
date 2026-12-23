@@ -10,7 +10,7 @@ limits:
   maxCycleIterations: 1
 nodes:
   - id: measure-before
-    description: "Measures the files OpenCode loads on every request for the selected workflow: the root AGENTS.md and opencode.json, the memory block, the agent files, the installed skill descriptions and the workflow agents, each as a block with its owner and token estimate."
+    description: "Measures what one request of the selected workflow loads: its agents' prompts, the skill descriptions their permissions grant, the skill bodies a step promotes, the project rules and the memory blocks the declared plugin injects, each as a block with its layer, agents and token estimate."
     kind: script
     op: builtin.opencodeAudit
     with: { project: "{{input.project}}", workflow: "{{input.workflow}}" }
@@ -24,12 +24,12 @@ nodes:
     parse: { json: [edits, summary] }
     prompt: |
       Step 2, optimize the OpenCode request prefix of the project {{input.project}} for the workflow `{{input.workflow}}`. Load `olko-opencode-cache-audit` and follow its cache rules. Ask nothing. Edit only files inside {{input.project}}; never touch the main checkout, never commit, push, open a pull request or change anything outside that folder.
-      Baseline (estimated tokens, measured before this step): {{state.measure-before.total}}. Blocks: {{#state.measure-before.blocks}}{{file}} {{tokens}} {{owner}}; {{/state.measure-before.blocks}}
+      Baseline (estimated tokens, measured before this step): {{state.measure-before.total}} = {{state.measure-before.fixedTokens}} fixed + {{state.measure-before.memoryTokens}} memory; {{state.measure-before.onDemandTokens}} on demand stays outside the total.
       Findings: {{#state.measure-before.findings}}{{rule}} {{file}}: {{detail}}; {{/state.measure-before.findings}}
       Apply the smallest edit set that removes a measured cost: move the memory block last, keep the early prefix free of values that change between runs, give every agent `permission.skill` a `"*": deny` entry followed by the skills it really loads, freeze the declared MCP servers and keep the root AGENTS.md stable. Do not rewrite a file that already follows a rule and never trade behavior for tokens.
       End with one ```json block: {"edits": ["<relative path of each changed file>"], "summary": "<three sentences: what changed, what stayed and why>"}
   - id: measure-after
-    description: "Measures exactly the same files again after the optimization, with the same rules, so the comparison reads two audits of one project."
+    description: "Measures what one request of the selected workflow loads again after the optimization, with the same rules, so the comparison reads two audits of one project."
     kind: script
     op: builtin.opencodeAudit
     with: { project: "{{input.project}}", workflow: "{{input.workflow}}" }
@@ -47,9 +47,9 @@ nodes:
     parse: { json: [summary, edits, revert, upstream] }
     prompt: |
       Step 5, report the optimization of {{input.project}} for the workflow `{{input.workflow}}`. Load `olko-opencode-cache-audit`. Read only, ask nothing, change no file and open no pull request.
-      Before: {{state.measure-before.total}} estimated tokens. After: {{state.measure-after.total}}. Saved: {{state.compare.savedTokens}} tokens ({{state.compare.savedPercent}}%). Applied edits: {{#state.optimize.optimize.edits}}{{.}} {{/state.optimize.optimize.edits}}
+      Before: {{state.measure-before.total}} estimated tokens ({{state.measure-before.fixedTokens}} fixed + {{state.measure-before.memoryTokens}} memory, {{state.measure-before.onDemandTokens}} on demand). After: {{state.measure-after.total}} ({{state.measure-after.fixedTokens}} fixed + {{state.measure-after.memoryTokens}} memory, {{state.measure-after.onDemandTokens}} on demand). Saved: {{state.compare.savedTokens}} tokens ({{state.compare.savedPercent}}%). Applied edits: {{#state.optimize.optimize.edits}}{{.}} {{/state.optimize.optimize.edits}}
       Findings left: {{#state.measure-after.findings}}{{rule}} {{file}}: {{detail}}; {{/state.measure-after.findings}}
-      The tokens are the repository's chars/4 estimate; name the unmeasured base system prompt and tool schemas as a lower bound.
+      The tokens are the repository's chars/4 estimate; name the unmeasured base system prompt, the tool and MCP schemas and the memory plugin rendering as a lower bound. A total that did not change still counts a placement, permission or MCP fix: say the token total did not change instead of calling it a saving.
       Map each changed path to its owner: a marketplace path (`.agents/skills/olko-*/**` or `.opencode/agents/olko-*.md`) produces one upstream suggestion naming `olko-marketplace-upstream` with both paths; a project-local path produces no suggestion. Nothing is committed or published.
       End with one ```json block: {"summary": "<before, after and the estimated saving, labelled estimated>", "edits": ["<relative path of each changed file>"], "revert": "git -C {{input.project}} checkout -- <paths>", "upstream": "<the upstream suggestion, or that no marketplace path changed>"}
 edges:

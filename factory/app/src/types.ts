@@ -637,9 +637,83 @@ export interface OpenCodeAudit {
   blocks: OpenCodeBlock[];
   findings: OpenCodeFinding[];
   total: number;
+  fixedTokens?: number;
+  memoryTokens?: number;
+  onDemandTokens?: number;
+  steps?: OpenCodeAuditStep[];
   /** What the audit cannot measure, so `total` is a lower bound. */
   unmeasured: string[];
   comparison: OpenCodeComparison | null;
   runId: string | null;
   upstream: string | null;
+}
+
+export interface OpenCodeAuditStep {
+  step?: string;
+  id?: string;
+  title?: string;
+  changes?: string;
+  workflow?: string;
+  tool?: string;
+  agents?: string[];
+  test?: string | null;
+  totalTokens?: number | null;
+  total?: number | null;
+  deltaTokens?: number | null;
+  delta?: number | null;
+  verdict?: string | null;
+  state?: string | null;
+  status?: string | null;
+}
+
+export interface AgentStepsResponse {
+  steps: OpenCodeAuditStep[];
+}
+
+export interface AnalysisStage {
+  runId?: string;
+  stage: string;
+  status: string;
+  capturedTokens?: number | null;
+  systemChars?: number | null;
+  toolCount?: number | null;
+  deltaVsBaseline?: number | null;
+  note?: string | null;
+}
+
+export interface AnalysisRun {
+  id?: string;
+  runId?: string;
+  projectId?: string;
+  workflow?: string;
+  tool?: string;
+  agent?: string;
+  status: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  baselineTokens?: number | null;
+  bestDeltaTokens?: number | null;
+  fingerprint?: string | null;
+  error?: string | null;
+  stages: AnalysisStage[];
+  stale?: boolean;
+  changedFiles?: string[];
+}
+
+export interface AnalysisHistory {
+  runs: AnalysisRun[];
+  lastRun: AnalysisRun | null;
+}
+
+export interface AnalysisCommands {
+  mcpServer?: string | null;
+  plugin?: string | null;
+  image?: string | null;
+}
+
+export interface AnalysisConsent {
+  fingerprint: string;
+  consented?: boolean;
+  recorded?: boolean;
+  commands: AnalysisCommands;
 }

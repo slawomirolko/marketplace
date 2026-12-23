@@ -14,9 +14,23 @@ export const OPERATION_CONTRACTS: Record<string, z.ZodType> = {
     summary: z.string(),
   }),
   "builtin.opencodeAudit": z.object({
-    blocks: z.array(z.object({ id: z.string(), file: z.string(), chars: z.number(), tokens: z.number(), owner: z.enum(["marketplace", "project-local"]) })),
+    blocks: z.array(
+      z.object({
+        id: z.string(),
+        file: z.string(),
+        chars: z.number(),
+        tokens: z.number(),
+        owner: z.enum(["marketplace", "project-local"]),
+        layer: z.enum(["project-rules", "skill-catalogue", "agent-prompt", "memory"]),
+        agents: z.array(z.string()),
+        onDemandChars: z.number(),
+      }),
+    ),
     findings: z.array(z.object({ rule: z.string(), file: z.string(), detail: z.string(), severity: z.string(), estTokens: z.number() })),
     total: z.number(),
+    fixedTokens: z.number(),
+    memoryTokens: z.number(),
+    onDemandTokens: z.number(),
     unmeasured: z.array(z.string()),
   }),
   "builtin.opencodeCompare": z.object({ beforeTokens: z.number(), afterTokens: z.number(), savedTokens: z.number(), savedPercent: z.number(), improved: z.boolean() }),
@@ -24,6 +38,8 @@ export const OPERATION_CONTRACTS: Record<string, z.ZodType> = {
     hasUi: z.boolean(),
     htmlFile: z.string(),
     hasLink: z.boolean(),
+    hasArchitecture: z.boolean(),
+    diagrams: z.number(),
     steps: z.number(),
     arrows: z.number(),
     zoomed: z.boolean(),
@@ -53,8 +69,14 @@ export function missingField(schema: z.ZodType, segments: string[]): string | nu
       current = unwrap(next);
     } else if (current instanceof z.ZodArray) {
       if (segment === "length") return null;
-      if (!/^\d+$/.test(segment)) return segments.slice(0, index + 1).join(".");
-      current = unwrap(current.element as z.ZodType);
+      const element = unwrap(current.element as z.ZodType);
+      if (!/^\d+$/.test(segment)) {
+        const field = element instanceof z.ZodObject ? (element.shape as Record<string, z.ZodType>)[segment] : undefined;
+        if (!field) return segments.slice(0, index + 1).join(".");
+        current = unwrap(field);
+        continue;
+      }
+      current = element;
     } else if (current instanceof z.ZodString) {
       return segment === "length" ? null : segments.slice(0, index + 1).join(".");
     } else if (current instanceof z.ZodBoolean || current instanceof z.ZodNumber) {

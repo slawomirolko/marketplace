@@ -31,4 +31,11 @@ export const API = {
   sessionMeasurements: "/api/sessions/measurements",
   attachSession: "/api/sessions/attach",
   diagnoseSession: "/api/sessions/diagnose",
+  agentSteps: "/api/agent-steps",
+  approveAgentSteps: "/api/agent-steps/approve",
+  analysisConsent: "/api/analysis/consent",
+  analysisStart: "/api/analysis/start",
+  analysisStop: "/api/analysis/stop",
+  analysisRun: "/api/analysis/run",
+  analysisHistory: "/api/analysis/history",
 };

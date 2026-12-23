@@ -32,6 +32,14 @@ import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
 import { auditOpenCode } from "./opencode-audit.ts";
 import type { Audit, Comparison } from "./opencode-audit.ts";
+import { MEASUREMENT_STEPS } from "./measurement-steps.ts";
+import type { MeasurementStep } from "./measurement-steps.ts";
+import { defaultApprovalsFile, defaultLedgerFile, readApprovalSteps, readAuditLedger, recordApproval } from "./opencode-ledger.ts";
+import type { AuditLedgerStep } from "./opencode-ledger.ts";
+import { defaultAnalysisRunner, liveAnalysisRun, liveRunFor, readConsent, recoverAnalysis, startAnalysis, stopAnalysis } from "./cache-analysis.ts";
+import type { AnalysisRunner } from "./cache-analysis.ts";
+import { ANALYSIS_IMAGE, environmentFingerprint, finishRun, history, historyFile, lastRun as lastStoredRun } from "./analysis-history.ts";
+import type { RunRow, StageRow } from "./analysis-history.ts";
 
 const RUN_ID = /^r-[a-f0-9]{8}$/;
 
@@ -79,6 +87,8 @@ export interface DataApiOptions {
   listModels?: (cli: string) => Promise<string[] | null>;
   /** The harness readers; the tests inject stubs and the viewer server passes the readers of this machine. */
   sessionAdapters?: Partial<Record<SessionTool, SessionAdapter>>;
+  /** The Docker runner of the OpenCode analysis; the tests pass a stub instead of running containers. */
+  analysisRunner?: AnalysisRunner;
 }
 
 /** The sessions of one harness as the page lists them: the detected rows, the attachment and why the list is empty. */
@@ -196,6 +206,69 @@ export interface OpenCodeAuditView extends Audit {
   comparison: Comparison | null;
   runId: string | null;
   upstream: string | null;
+  /** The catalogued steps of the audited workflow with their state, verdict and recorded totals. */
+  steps: Array<AgentStepView & { step: string }>;
+}
+
+export type MeasurementTool = MeasurementStep["tool"];
+
+export type AgentStepStatus = "not-applicable" | "applied" | "approved" | "suggested";
+
+/** One catalogued measurement step of a workflow with the one state its approval and ledger rows give it. */
+export interface AgentStepView extends MeasurementStep {
+  status: AgentStepStatus;
+  verdict?: string;
+  deltaTokens?: number;
+  totalTokens?: number;
+}
+
+/** The environment a start consents to: the fingerprint, whether it was recorded, and the command lines and image it names. */
+export interface AnalysisConsentView {
+  fingerprint: string;
+  recorded: boolean;
+  commands: { image: string; mcpServer: string | null; plugin: string | null };
+}
+
+/** The live stage list of one analysis run, or the stored one after it ended. */
+export interface AnalysisRunView {
+  runId: string | null;
+  status: string;
+  stages: StageRow[];
+}
+
+export interface AnalysisHistoryRun extends RunRow {
+  stages: StageRow[];
+  /** The smallest measured saving of the completed non-baseline stages, or null when none completed. */
+  bestDeltaTokens: number | null;
+}
+
+/** The stored runs of one project with the newest run of the workflow and what moved since. */
+export interface AnalysisHistoryView {
+  runs: AnalysisHistoryRun[];
+  lastRun: (AnalysisHistoryRun & { stale: boolean; changedFiles: string[] }) | null;
+}
+
+export interface AnalysisStartView {
+  runId: string;
+  status: string;
+}
+
+export interface AnalysisStopView {
+  runId: string;
+  status: string;
+}
+
+export interface AnalysisStartRequest {
+  projectId: string;
+  workflow: string;
+  tool: MeasurementTool;
+  consentFingerprint: string;
+}
+
+export interface AgentStepApprovalRequest {
+  projectId: string;
+  workflow: string;
+  step: string;
 }
 
 export interface DataApi {
@@ -228,6 +301,20 @@ export interface DataApi {
   diagnoseSession(tool: SessionTool, sessionId: string): Promise<StartedRun>;
   /** The live OpenCode audit of one project for one workflow, with the newest finished optimizer run of that project. */
   opencodeAudit(projectId: string, workflow: string): OpenCodeAuditView;
+  /** The catalogued measurement steps of one workflow with the state each approval and ledger row gives it. */
+  agentSteps(projectId: string, workflow: string, tool: MeasurementTool): AgentStepView[];
+  /** Records one approved step and returns the refreshed list of the same workflow and tool. */
+  approveAgentStep(request: AgentStepApprovalRequest, tool: MeasurementTool): AgentStepView[];
+  /** The current environment fingerprint, whether it was consented to and the commands a start would run. */
+  analysisConsent(projectId: string): Promise<AnalysisConsentView>;
+  /** Starts one analysis run behind the consent check and returns its id. */
+  analysisStart(request: AnalysisStartRequest): Promise<AnalysisStartView>;
+  /** Stops one live or leftover run; null when no project holds that run id. */
+  analysisStop(runId: string): Promise<AnalysisStopView | null>;
+  /** The live stage list of one run, or the stored one, or an idle answer when nothing holds the id. */
+  analysisRun(runId: string): Promise<AnalysisRunView>;
+  /** The stored runs of one project and the newest run of one workflow with `stale` and `changedFiles`. */
+  analysisHistory(projectId: string, workflow: string): Promise<AnalysisHistoryView>;
   /** The events of one run for the live stream, or null when the id names no run this viewer can read. */
   runEvents(runId: string): RunEventSnapshot | null;
 }
@@ -454,6 +541,126 @@ function answerable(factory: Factory | undefined): Run[] {
   return [...factory.runs.values()].filter((run) => run.status === "waiting_for_user" && run.ownerPid === process.pid && Boolean(run.pendingQuestion));
 }
 
+const MEASUREMENT_TOOLS = new Set<string>(["opencode", "codex"]);
+const STEP_ID = /^[a-z0-9][a-z0-9-]*$/;
+
+function isMeasurementTool(value: unknown): value is MeasurementTool {
+  return typeof value === "string" && MEASUREMENT_TOOLS.has(value);
+}
+
+/** The registered project of an id, or the refusal naming it. */
+function registeredProject(projectId: string): Project {
+  const project = readRegistry().projects.find((candidate) => candidate.id === projectId);
+  if (!project) throw new Error(`no registered project ${projectId}`);
+  return project;
+}
+
+const commandLine = (value: unknown): string | null => (Array.isArray(value) && value.every((part) => typeof part === "string") ? value.join(" ") : null);
+
+function pluginPackage(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const name = pluginPackage(entry);
+      if (name) return name;
+    }
+    return null;
+  }
+  const name = (value as { package?: unknown } | null)?.package;
+  return typeof name === "string" && name.trim() ? name : null;
+}
+
+/** The image and the two command lines the consent dialog names, read from the project's `opencode.json`. */
+function analysisCommands(projectDir: string): AnalysisConsentView["commands"] {
+  const base: AnalysisConsentView["commands"] = { image: ANALYSIS_IMAGE, mcpServer: null, plugin: null };
+  const file = path.join(projectDir, "opencode.json");
+  if (!fs.existsSync(file)) return base;
+  let config: Record<string, unknown>;
+  try {
+    config = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch {
+    return base;
+  }
+  const mcp = config.mcp && typeof config.mcp === "object" && !Array.isArray(config.mcp) ? (config.mcp as Record<string, unknown>) : {};
+  const servers = mcp.servers && typeof mcp.servers === "object" && !Array.isArray(mcp.servers) ? (mcp.servers as Record<string, unknown>) : {};
+  const mcpServer = [...Object.values(mcp), ...Object.values(servers)].map((entry) => commandLine((entry as { command?: unknown } | null)?.command)).find((line) => line !== null) ?? null;
+  return { ...base, mcpServer, plugin: pluginPackage(config.plugins) ?? pluginPackage(config.plugin) };
+}
+
+function ledgerSteps(projectDir: string, workflow: string): AuditLedgerStep[] {
+  const ledger = defaultLedgerFile(projectDir);
+  return fs.existsSync(ledger) ? readAuditLedger({ ledger, workflow }) : [];
+}
+
+function approvedSteps(projectDir: string, workflow: string): string[] {
+  const approvals = defaultApprovalsFile(projectDir);
+  return fs.existsSync(approvals) ? readApprovalSteps({ approvals, workflow }) : [];
+}
+
+/** Every catalogued step of one workflow with one status, in the documented precedence. */
+function stepsWithStatus(projectDir: string, workflow: string, tool: MeasurementTool): AgentStepView[] {
+  const measured = new Map(ledgerSteps(projectDir, workflow).map((entry) => [entry.step, entry]));
+  const approved = new Set(approvedSteps(projectDir, workflow));
+  return MEASUREMENT_STEPS.filter((step) => step.workflow === workflow).map((step) => {
+    if (step.tool !== tool) return { ...step, status: "not-applicable" as const };
+    const entry = measured.get(step.id);
+    const ledger = entry ? { verdict: entry.verdict, deltaTokens: entry.deltaTokens, totalTokens: entry.totalTokens } : {};
+    if (approved.has(step.id)) return { ...step, status: entry ? ("applied" as const) : ("approved" as const), ...ledger };
+    return { ...step, status: "suggested" as const, ...ledger };
+  });
+}
+
+/** `{ projectId, workflow, step }` of an approval: only the known fields, all required. */
+export function parseAgentStepApproval(body: unknown): AgentStepApprovalRequest {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+  const fields = body as Record<string, unknown>;
+  if (typeof fields.projectId !== "string" || !PROJECT_ID.test(fields.projectId)) throw new Error("projectId must be a lowercase kebab-case name");
+  if (typeof fields.workflow !== "string" || !WORKFLOW_NAME.test(fields.workflow)) throw new Error("workflow must be a lowercase kebab-case name");
+  if (typeof fields.step !== "string" || !STEP_ID.test(fields.step)) throw new Error("step must be a lowercase kebab-case step id");
+  return { projectId: fields.projectId, workflow: fields.workflow, step: fields.step };
+}
+
+/** The start request: the project, the workflow, the tool and the fingerprint the operator consented to. */
+export function parseAnalysisStart(body: unknown): AnalysisStartRequest {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+  const fields = body as Record<string, unknown>;
+  if (typeof fields.projectId !== "string" || !PROJECT_ID.test(fields.projectId)) throw new Error("projectId must be a lowercase kebab-case name");
+  if (typeof fields.workflow !== "string" || !WORKFLOW_NAME.test(fields.workflow)) throw new Error("workflow must be a lowercase kebab-case name");
+  if (!isMeasurementTool(fields.tool)) throw new Error("tool must be opencode or codex");
+  const fingerprint = fields.consentFingerprint;
+  if (fingerprint !== undefined && typeof fingerprint !== "string") throw new Error("consentFingerprint must be a string");
+  return { projectId: fields.projectId, workflow: fields.workflow, tool: fields.tool, consentFingerprint: fingerprint ?? "" };
+}
+
+/** `{ runId }` of a stop request. */
+export function parseAnalysisStop(body: unknown): { runId: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("the request body must be a JSON object");
+  const runId = (body as { runId?: unknown }).runId;
+  if (typeof runId !== "string" || !STEP_ID.test(runId)) throw new Error("runId must be an analysis run id");
+  return { runId };
+}
+
+/** The registered project that holds a stored analysis run, or null when no history names it. */
+function storedRunDir(runId: string): string | null {
+  for (const project of readRegistry().projects) {
+    if (!fs.existsSync(historyFile(project.path))) continue;
+    try {
+      if (history(project.path).runs.some((run) => run.id === runId)) return project.path;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/** The smallest delta of a run's completed non-baseline stages, or null when none of them measured one. */
+function bestDeltaOf(stages: readonly StageRow[]): number | null {
+  const measured = stages
+    .filter((stage) => stage.stage !== "baseline" && stage.status === "completed" && typeof stage.deltaVsBaseline === "number")
+    .map((stage) => stage.deltaVsBaseline as number);
+  return measured.length > 0 ? Math.min(...measured) : null;
+}
+
 export function createDataApi(options: DataApiOptions): DataApi {
   const { factoryDir, dataDir, configFile, demo, factory } = options;
   const readConfig = (): FactoryConfigFile => {
@@ -463,6 +670,22 @@ export function createDataApi(options: DataApiOptions): DataApi {
   const runsDir = path.join(dataDir, "runs");
   const listModels = options.listModels ?? availableModels;
   let fallbackAdapters: Record<SessionTool, SessionAdapter> | null = null;
+  const recovery = new Map<string, Promise<{ removed: string[] }>>();
+
+  /** The Docker runner of the analysis: the injected one of the tests, else the module's default runner. */
+  function analysisRunner(): AnalysisRunner {
+    return options.analysisRunner ?? defaultAnalysisRunner();
+  }
+
+  /** Runs the runner's recovery once per project, so a crash never leaves a container or a running row behind. */
+  function recovered(project: Project): Promise<{ removed: string[] }> {
+    let pending = recovery.get(project.path);
+    if (!pending) {
+      pending = recoverAnalysis({ projectDir: project.path, projectId: project.id }, analysisRunner());
+      recovery.set(project.path, pending);
+    }
+    return pending;
+  }
 
   /** The injected readers of the tests and the viewer server, else the readers of this machine, built on first use. */
   function sessionAdapters(): Partial<Record<SessionTool, SessionAdapter>> {
@@ -654,8 +877,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
     },
 
     opencodeAudit(projectId, workflow) {
-      const project = readRegistry().projects.find((candidate) => candidate.id === projectId);
-      if (!project) throw new Error(`no registered project ${projectId}`);
+      const project = registeredProject(projectId);
       if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
       const audit = auditOpenCode({ projectDir: project.path, workflow, workflowsDir: workflowsDir() });
       const latest = latestStatus(projectRuns().filter((candidate) => candidate.run.input?.projectId === projectId && candidate.run.input?.workflow === workflow), OPTIMIZER_WORKFLOW);
@@ -666,6 +888,85 @@ export function createDataApi(options: DataApiOptions): DataApi {
         comparison: (state.compare as Comparison | undefined) ?? null,
         runId: latest?.run.runId ?? null,
         upstream: typeof report?.upstream === "string" ? report.upstream : null,
+        steps: stepsWithStatus(project.path, workflow, "opencode").map((step) => ({ ...step, step: step.id })),
+      };
+    },
+
+    agentSteps(projectId, workflow, tool) {
+      const project = registeredProject(projectId);
+      if (!loadedWorkflows().has(workflow)) throw new Error(`workflow ${workflow} is not installed`);
+      return stepsWithStatus(project.path, workflow, tool);
+    },
+
+    approveAgentStep(request, tool) {
+      const project = registeredProject(request.projectId);
+      if (!loadedWorkflows().has(request.workflow)) throw new Error(`workflow ${request.workflow} is not installed`);
+      if (!MEASUREMENT_STEPS.some((step) => step.workflow === request.workflow && step.id === request.step)) throw new Error(`workflow ${request.workflow} has no measurement step ${request.step}`);
+      recordApproval({ approvals: defaultApprovalsFile(project.path), workflow: request.workflow, step: request.step });
+      return stepsWithStatus(project.path, request.workflow, tool);
+    },
+
+    async analysisConsent(projectId) {
+      const project = registeredProject(projectId);
+      await recovered(project);
+      const runner = analysisRunner();
+      const fingerprint = runner.fingerprint ? await runner.fingerprint(project.path) : await environmentFingerprint(project.path);
+      return { fingerprint, recorded: readConsent(project.path).includes(fingerprint), commands: analysisCommands(project.path) };
+    },
+
+    async analysisStart(request) {
+      const project = registeredProject(request.projectId);
+      if (!loadedWorkflows().has(request.workflow)) throw new Error(`workflow ${request.workflow} is not installed`);
+      const live = liveRunFor(request.projectId, request.workflow);
+      if (live) throw new Error(`analysis ${live.runId} is still running for ${request.workflow} of ${request.projectId}; stop it first.`);
+      await recovered(project);
+      const runId = await startAnalysis(
+        { projectDir: project.path, projectId: request.projectId, workflow: request.workflow, tool: request.tool, consent: request.consentFingerprint },
+        analysisRunner(),
+      );
+      return { runId, status: "running" };
+    },
+
+    async analysisStop(runId) {
+      if (liveAnalysisRun(runId)) {
+        await stopAnalysis(runId);
+        return { runId, status: "stopped" };
+      }
+      for (const project of readRegistry().projects) {
+        if (!fs.existsSync(historyFile(project.path))) continue;
+        const run = history(project.path).runs.find((candidate) => candidate.id === runId);
+        if (!run) continue;
+        if (run.status !== "running") return { runId, status: run.status };
+        finishRun(project.path, runId, { status: "stopped", finishedAt: new Date().toISOString() });
+        return { runId, status: "stopped" };
+      }
+      return null;
+    },
+
+    async analysisRun(runId) {
+      const live = liveAnalysisRun(runId);
+      const projectDir = live?.projectDir ?? storedRunDir(runId);
+      if (!projectDir) return { runId: null, status: "idle", stages: [] };
+      const { runs, stages } = history(projectDir);
+      const run = runs.find((candidate) => candidate.id === runId);
+      return { runId, status: run?.status ?? live?.status ?? "unknown", stages: stages.filter((stage) => stage.runId === runId) };
+    },
+
+    async analysisHistory(projectId, workflow) {
+      const project = registeredProject(projectId);
+      await recovered(project);
+      const { runs, stages } = history(project.path);
+      const rows = runs.filter((run) => run.projectId === projectId).map((run) => {
+        const own = stages.filter((stage) => stage.runId === run.id);
+        return { ...run, stages: own, bestDeltaTokens: bestDeltaOf(own) };
+      });
+      const runner = analysisRunner();
+      const currentFingerprint = runner.fingerprint ? await runner.fingerprint(project.path) : await environmentFingerprint(project.path);
+      const last = await lastStoredRun({ projectDir: project.path, projectId, workflow, currentFingerprint });
+      const lastStages = last ? stages.filter((stage) => stage.runId === last.run.id) : [];
+      return {
+        runs: rows,
+        lastRun: last ? { ...last.run, stages: lastStages, bestDeltaTokens: bestDeltaOf(lastStages), stale: last.stale, changedFiles: last.changedFiles } : null,
       };
     },
 
@@ -1085,6 +1386,52 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
         return send(409, { error: errorMessage(error) });
       }
     }
+    if (req.method === "POST" && url.pathname === "/api/agent-steps/approve") {
+      if (!isViewerAction(req, "agent-steps", allowedHosts)) return send(403, { error: "approving a step needs the viewer's own request" });
+      let request: AgentStepApprovalRequest;
+      try {
+        request = parseAgentStepApproval(await readBody(req));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+      try {
+        return send(200, { steps: api.approveAgentStep(request, "opencode") });
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/api/analysis/start") {
+      if (!isViewerAction(req, "analysis-start", allowedHosts)) return send(403, { error: "starting an analysis needs the viewer's own request" });
+      let request: AnalysisStartRequest;
+      try {
+        request = parseAnalysisStart(await readBody(req));
+        registeredProject(request.projectId);
+        if (!loadedWorkflows().has(request.workflow)) throw new Error(`workflow ${request.workflow} is not installed`);
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+      try {
+        return send(200, await api.analysisStart(request));
+      } catch (error) {
+        const message = errorMessage(error);
+        return send(/docker/i.test(message) ? 503 : 409, { error: message });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/api/analysis/stop") {
+      if (!isViewerAction(req, "analysis-stop", allowedHosts)) return send(403, { error: "stopping an analysis needs the viewer's own request" });
+      let request: { runId: string };
+      try {
+        request = parseAnalysisStop(await readBody(req));
+      } catch (error) {
+        return send(400, { error: errorMessage(error) });
+      }
+      try {
+        const stopped = await api.analysisStop(request.runId);
+        return stopped ? send(200, stopped) : send(404, { error: `no analysis run ${request.runId}` });
+      } catch (error) {
+        return send(409, { error: errorMessage(error) });
+      }
+    }
     if (req.method !== "GET") return next();
     try {
       const streamMatch = url.pathname.match(/^\/api\/runs\/([^/]+)\/stream$/);
@@ -1107,6 +1454,30 @@ export function apiMiddleware(api: DataApi, allowedHosts: ReadonlySet<string>) {
         if (!allowedHosts.has(host)) return send(403, { error: "the OpenCode audit is only for the viewer's own host" });
         try {
           return send(200, api.opencodeAudit(url.searchParams.get("projectId") ?? "", url.searchParams.get("workflow") ?? ""));
+        } catch (error) {
+          return send(400, { error: errorMessage(error) });
+        }
+      }
+      if (url.pathname === "/api/agent-steps") {
+        const tool = url.searchParams.get("tool") ?? "opencode";
+        if (!isMeasurementTool(tool)) return send(400, { error: "tool must be opencode or codex" });
+        try {
+          return send(200, { steps: api.agentSteps(url.searchParams.get("projectId") ?? "", url.searchParams.get("workflow") ?? "", tool) });
+        } catch (error) {
+          return send(400, { error: errorMessage(error) });
+        }
+      }
+      if (url.pathname === "/api/analysis/consent") {
+        try {
+          return send(200, await api.analysisConsent(url.searchParams.get("projectId") ?? ""));
+        } catch (error) {
+          return send(400, { error: errorMessage(error) });
+        }
+      }
+      if (url.pathname === "/api/analysis/run") return send(200, await api.analysisRun(url.searchParams.get("id") ?? ""));
+      if (url.pathname === "/api/analysis/history") {
+        try {
+          return send(200, await api.analysisHistory(url.searchParams.get("projectId") ?? "", url.searchParams.get("workflow") ?? ""));
         } catch (error) {
           return send(400, { error: errorMessage(error) });
         }

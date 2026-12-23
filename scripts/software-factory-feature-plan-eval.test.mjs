@@ -1,15 +1,30 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { agentBody, normalizeText } from "../skills/software-factory/olko-factory-project/scripts/installed-artifacts.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN_WORKFLOW = path.join(root, "factory", "workflows", "olko-software-factory-feature-plan.yaml");
 const DELIVER_WORKFLOW = path.join(root, "factory", "workflows", "olko-software-factory-feature-deliver.yaml");
+const MERGE_WORKFLOW = path.join(root, "factory", "workflows", "olko-software-factory-feature-merge.yaml");
+const IMPL_EDITOR_WORKFLOW = path.join(root, "factory", "workflows", "olko-impl-editor.yaml");
+const FEATURE_WORKFLOW = path.join(root, "factory", "workflows", "olko-software-factory-feature.yaml");
 const PLAN_TEMPLATE = path.join(root, "skills", "software-factory", "olko-software-factory-feature-workflow", "plan-template.md");
 const SKILL_WORKFLOW = path.join(root, "skills", "software-factory", "olko-software-factory-feature-workflow", "workflow.md");
+const FEATURE_SKILL = path.join(root, "skills", "software-factory", "olko-software-factory-feature-workflow");
+const PR_GATES = path.join(root, "skills", "workflow", "olko-implementation-pr-gates", "SKILL.md");
+const TASK_WORKFLOW = path.join(root, "skills", "workflow", "olko-task-implementation-workflow", "workflow.md");
 const FEATURE_AGENT = path.join(root, "agents", "opencode", "olko-software-factory-feature.md");
+const ORCHESTRATOR_AGENT = path.join(root, "agents", "opencode", "olko-implementation-orchestrator.md");
+const LOCK = path.join(root, "factory", "workflows.lock.json");
+const TRUST_FLAG = "--disable-workspace-trust";
+const INSTALL_COMMAND = "node scripts/install-opencode-agents.mjs --project <root> --agent olko-software-factory-feature --agent olko-implementation-orchestrator --force";
+const LOCK_SOURCES = ["agents/opencode/olko-software-factory-feature.md", "agents/opencode/olko-implementation-orchestrator.md", "skills/workflow/olko-implementation-pr-gates/SKILL.md"];
+const LOCKED_WORKFLOW = /^olko-(impl-|software-factory-feature|implementation$)/;
 
 const read = (file) => fs.readFileSync(file, "utf8");
 
@@ -63,6 +78,34 @@ function pathsTo(edges, entry, target) {
 
 function expects(text, patterns, label) {
   for (const pattern of patterns) assert.match(text, pattern, `${label} carries ${pattern}`);
+}
+
+function textFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return textFiles(full);
+    return /\.(md|ya?ml)$/.test(entry.name) ? [full] : [];
+  });
+}
+
+function nodeDescription(text, id) {
+  const description = nodeBlock(text, id).match(/^\s+description: "(.*)"$/m)?.[1] ?? null;
+  assert.ok(description, `the node ${id} carries a description`);
+  return description;
+}
+
+function workflowDescription(text) {
+  const description = text.match(/^description: "(.*)"$/m)?.[1] ?? null;
+  assert.ok(description, "the workflow carries a description");
+  return description;
+}
+
+function paragraphWith(text, pattern) {
+  return text.split(/\n\s*\n/).find((block) => pattern.test(block)) ?? null;
+}
+
+function hashOf(file) {
+  return crypto.createHash("sha256").update(read(file).replace(/\r\n/g, "\n")).digest("hex").slice(0, 16);
 }
 
 const PR_BODY_SURFACES = [
@@ -227,4 +270,130 @@ test("the delivery runs the browser E2E before it publishes the proof", () => {
     assert.match(text, /FACTORY_E2E_PROJECT/, `${file} seeds the browser E2E with FACTORY_E2E_PROJECT`);
     assert.match(text, /fresh/i, `${file} takes the proof from a run made now, never from an earlier e2e/out`);
   }
+});
+
+const INSTALLED_SKILLS = [
+  { label: "the feature workflow skill", source: FEATURE_SKILL, installed: path.join(root, ".agents", "skills", "olko-software-factory-feature-workflow"), files: null },
+  { label: "olko-implementation-pr-gates", source: path.join(root, "skills", "workflow", "olko-implementation-pr-gates"), installed: path.join(root, ".agents", "skills", "olko-implementation-pr-gates"), files: ["SKILL.md"] },
+  { label: "olko-task-implementation-workflow", source: path.join(root, "skills", "workflow", "olko-task-implementation-workflow"), installed: path.join(root, ".agents", "skills", "olko-task-implementation-workflow"), files: ["workflow.md"] },
+];
+
+const INSTALLED_AGENTS = [
+  { label: "the feature agent", source: FEATURE_AGENT, installed: path.join(root, ".opencode", "agents", "olko-software-factory-feature.md") },
+  { label: "the implementation orchestrator", source: ORCHESTRATOR_AGENT, installed: path.join(root, ".opencode", "agents", "olko-implementation-orchestrator.md") },
+];
+
+for (const pair of INSTALLED_SKILLS) {
+  test(`the installed copy of ${pair.label} matches its marketplace source`, (t) => {
+    if (!fs.existsSync(pair.installed)) {
+      t.skip(`the installed ${pair.label} folder is absent; install it with \`${INSTALL_COMMAND}\``);
+      return;
+    }
+    const names = pair.files ?? fs.readdirSync(pair.source).filter((name) => name.endsWith(".md")).sort();
+    for (const name of names) {
+      const sourceFile = path.join(pair.source, name);
+      const installedFile = path.join(pair.installed, name);
+      assert.ok(fs.existsSync(installedFile), `${path.relative(root, installedFile)} is missing; ${path.relative(root, sourceFile)} has no installed copy there; refresh it with \`${INSTALL_COMMAND}\``);
+      assert.equal(normalizeText(read(installedFile)), normalizeText(read(sourceFile)), `${path.relative(root, installedFile)} is stale against ${path.relative(root, sourceFile)}; refresh it with \`${INSTALL_COMMAND}\``);
+    }
+  });
+}
+
+for (const pair of INSTALLED_AGENTS) {
+  test(`the installed copy of ${pair.label} matches its marketplace source`, (t) => {
+    if (!fs.existsSync(pair.installed)) {
+      t.skip(`the installed ${pair.label} file is absent; install it with \`${INSTALL_COMMAND}\``);
+      return;
+    }
+    assert.equal(agentBody(read(pair.installed)), agentBody(read(pair.source)), `${path.relative(root, pair.installed)} is stale against ${path.relative(root, pair.source)}; refresh it with \`${INSTALL_COMMAND}\``);
+  });
+}
+
+test("the three editor nodes open Visual Studio Code without the workspace-trust prompt", () => {
+  for (const { file, id } of [
+    { file: PLAN_WORKFLOW, id: "open-plan-editor" },
+    { file: MERGE_WORKFLOW, id: "open-editor" },
+    { file: IMPL_EDITOR_WORKFLOW, id: "open" },
+  ]) {
+    assert.match(nodeBlock(read(file), id), new RegExp(`code --new-window ${TRUST_FLAG}`), `${path.relative(root, file)} node ${id} runs the flagged command`);
+  }
+});
+
+test("no code --new-window under factory/workflows, skills or agents omits the workspace-trust flag", () => {
+  const offenders = [];
+  let found = 0;
+  for (const file of ["factory/workflows", "skills", "agents"].flatMap((dir) => textFiles(path.join(root, dir)))) {
+    const text = read(file);
+    for (const match of text.matchAll(/code --new-window/g)) {
+      found += 1;
+      const rest = text.slice(match.index + match[0].length);
+      if (!new RegExp(`^\\s+${TRUST_FLAG}`).test(rest)) offenders.push(`${path.relative(root, file)}: ${text.slice(match.index, match.index + 160).split("\n")[0]}`);
+    }
+  }
+  assert.ok(found > 0, "the three trees hold at least one code --new-window invocation");
+  assert.deepEqual(offenders, [], `these invocations open Visual Studio Code without ${TRUST_FLAG}:\n${offenders.join("\n")}`);
+});
+
+test("the editor-gate instructions name the workspace-trust flag and the lock pins their sources", () => {
+  for (const [label, section, step] of [
+    ["workflow.md step 4", sectionAt(read(SKILL_WORKFLOW), /^#{1,6}\s*(?:Step\s*)?4\b/im), null],
+    ["workflow.md step 10", sectionAt(read(SKILL_WORKFLOW), /^#{1,6}\s*(?:Step\s*)?10\b/im), null],
+    ["the feature agent PLAN-FIRST GATE", read(FEATURE_AGENT).match(/^.*PLAN-FIRST GATE.*$/m)?.[0], null],
+    ["the feature agent VS CODE AND MERGE GATE", read(FEATURE_AGENT).match(/^.*VS CODE AND MERGE GATE.*$/m)?.[0], null],
+    ["olko-implementation-orchestrator step 8c", paragraphWith(read(ORCHESTRATOR_AGENT), /code --new-window/), "8c"],
+    ["olko-implementation-pr-gates step 8c", paragraphWith(read(PR_GATES), /code --new-window/), "8c"],
+    ["olko-task-implementation-workflow step 12", read(TASK_WORKFLOW).match(/^12\..*$/m)?.[0], null],
+  ]) {
+    assert.ok(section, `${label} is present`);
+    assert.match(section, new RegExp(`code --new-window ${TRUST_FLAG}`), `${label} names the flagged command`);
+    if (step !== null) assert.match(section, new RegExp(`\\b${step}\\b`), `${label} stays the ${step} gate`);
+  }
+  for (const [label, description] of [
+    ["factory/workflows/olko-software-factory-feature-plan.yaml node open-plan-editor", nodeDescription(read(PLAN_WORKFLOW), "open-plan-editor")],
+    ["factory/workflows/olko-software-factory-feature-merge.yaml description", workflowDescription(read(MERGE_WORKFLOW))],
+    ["factory/workflows/olko-impl-editor.yaml node open", nodeDescription(read(IMPL_EDITOR_WORKFLOW), "open")],
+    ["factory/workflows/olko-software-factory-feature.yaml node merge", nodeDescription(read(FEATURE_WORKFLOW), "merge")],
+  ]) {
+    assert.match(description, new RegExp(`code --new-window ${TRUST_FLAG}`), `${label} quotes the flagged command`);
+  }
+
+  const lock = JSON.parse(read(LOCK));
+  let named = 0;
+  for (const [workflow, entry] of Object.entries(lock)) {
+    if (!LOCKED_WORKFLOW.test(workflow)) continue;
+    for (const source of LOCK_SOURCES) {
+      const pinned = entry.files[source];
+      if (pinned === undefined) continue;
+      named += 1;
+      assert.equal(pinned, hashOf(path.join(root, source)), `${workflow} pins ${source} at ${pinned}; refresh the lock with \`cd factory && node src/sources-lock.ts lock --commit "$(git rev-parse HEAD)" --sources ${LOCK_SOURCES.join(",")}\``);
+    }
+  }
+  assert.ok(named > 0, "a workflow lock entry names the editor-gate sources");
+});
+
+test("the plan template carries the Architecture section with two example Mermaid diagrams", () => {
+  const architecture = sectionAt(read(PLAN_TEMPLATE), /^## Architecture\s*$/m);
+
+  assert.ok(architecture, "plan-template.md has an exact level-2 Architecture section");
+  assert.equal([...architecture.matchAll(/```mermaid/g)].length, 2, "the Architecture section shows two example Mermaid diagrams");
+});
+
+test("the skill workflow and the feature agent require the Architecture section with two diagrams", () => {
+  for (const file of [SKILL_WORKFLOW, FEATURE_AGENT]) {
+    expects(read(file), [/## Architecture/, /mermaid/i, /(at least two|two (fenced )?(mermaid|diagram))/i], path.relative(root, file));
+  }
+});
+
+test("the plan gate rejects a plan whose Architecture section carries no diagram", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plan-eval-architecture-"));
+  fs.mkdirSync(path.join(dir, "ui"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "ui", "preview.html"), '<section data-step="1"></section><i data-arrow="next"></i><section data-step="2"></section><i data-arrow="next"></i><section data-step="3" data-zoom="last"></section><script data-filter="step"></script>');
+  fs.writeFileSync(path.join(dir, "plan.md"), "# Plan\n\n## Goal\n\n- Preview: [the preview](ui/preview.html)\n\n## UI\n\nNo UI change\n\n## Architecture\n\nProse only.\n");
+
+  const { planFiles, planFilesProblem } = await import("../factory/src/plan-files.ts");
+  const planPath = path.join(dir, "plan.md");
+  const result = planFiles(planPath);
+
+  assert.equal(result.ok, false, "a plan whose Architecture section carries no diagram is not ready for approval");
+  assert.match(planFilesProblem(planPath, result), /## Architecture/);
 });

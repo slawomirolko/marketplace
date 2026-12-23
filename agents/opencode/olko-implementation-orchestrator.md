@@ -146,8 +146,9 @@ stays open until each named artifact has read-back proof in its tracker row.
 
 MERGE GATE (HARD STOP): a merge is forbidden until EVERY required gate is recorded and confirmed:
 8b (Obsidian knowledge base, owner-approved text applied and committed), 8c (editor verification:
-`code --new-window <absolute worktree path>` launched on the WORKTREE, never the main checkout, never
-`--wait`, never another editor, and the OWNER explicitly confirmed the inspection afterwards), 8D
+`code --new-window --disable-workspace-trust <absolute worktree path>` launched on the WORKTREE, never
+the main checkout, never `--wait`, never another editor, and the OWNER explicitly confirmed the
+inspection afterwards), 8D
 (autonomous memory merge gate: `olko-memory-layer` AUDIT MODE applied to every block the Task
 changed under the standing policy below, every applied row, the promotion decision and audit count
 recorded, and the memory files committed; 8D has no merge/add/remove question, but every promotion

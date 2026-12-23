@@ -41,7 +41,7 @@ export interface TabContentProps {
 const TabContent = ({ tab, selected, teamNodes, onSelectKey, workflow, projects, liveRefreshMs }: TabContentProps) => {
   switch (tab) {
     case "node":
-      return <Details item={selected} />;
+      return <Details item={selected} projects={projects} workflow={workflow} />;
     case "calls":
       return <CallsList selectedKey={selected?.key ?? null} teamNodes={teamNodes} onSelect={onSelectKey} />;
     case "questions":

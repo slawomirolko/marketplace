@@ -13,20 +13,29 @@ interface PlanFiles {
   arrows: number;
   zoomed: boolean;
   filtered: boolean;
+  hasArchitecture: boolean;
+  diagrams: number;
   ok: boolean;
 }
 
 async function planFiles(plan: string): Promise<PlanFiles> {
-  const loaded = (await import("../src/plan-files.ts")) as { planFiles?: (plan: string) => PlanFiles };
+  const loaded = (await import("../src/plan-files.ts")) as { planFiles?: (plan: string) => Partial<PlanFiles> };
   assert.equal(typeof loaded.planFiles, "function", "plan-files.ts exports planFiles");
-  return loaded.planFiles!(plan);
+  return loaded.planFiles!(plan) as PlanFiles;
+}
+
+async function planFilesProblem(plan: string, files: PlanFiles): Promise<string> {
+  const loaded = (await import("../src/plan-files.ts")) as { planFilesProblem?: (plan: string, files: PlanFiles) => string };
+  assert.equal(typeof loaded.planFilesProblem, "function", "plan-files.ts exports planFilesProblem");
+  return loaded.planFilesProblem!(plan, files);
 }
 
 const GOAL = "## Goal\n\n- Preview of the UI change: [the preview](ui/preview.html)\n- Ship the smallest change\n\n";
 const UI = "## UI\n\nView: **Workflows** — component `DetailsPanel`.\n\n```text\n+-----------+\n| [Optimize]|\n+-----------+\n```\n\nScreenshots: the toolbar button and the new tab.\n\n";
 const NO_UI = "## UI\n\nNo UI change\n\n";
 const DEPENDENCIES = "## Dependencies\n\n```mermaid\ngraph TD\n  A --> B\n```\n";
-const PLAN = `# Plan\n\n${GOAL}${UI}${DEPENDENCIES}`;
+const ARCHITECTURE = "## Architecture\n\n```mermaid\ngraph TD\n  Plan --> Gate\n```\n\n```mermaid\ngraph LR\n  Gate --> Preview\n```\n\n";
+const PLAN = `# Plan\n\n${GOAL}${UI}${DEPENDENCIES}${ARCHITECTURE}`;
 
 const step = (number: number, extra = "") => `<section class="step" data-step="${number}"${extra}></section>`;
 const arrow = '<div class="arrow" data-arrow="next"></div>';
@@ -55,6 +64,8 @@ test("a complete UI plan with a three-step walkthrough is ok", async () => {
     arrows: 2,
     zoomed: true,
     filtered: true,
+    hasArchitecture: true,
+    diagrams: 2,
     ok: true,
   });
 });
@@ -69,7 +80,7 @@ test("a UI plan without its preview file is not ok", async () => {
 });
 
 test("a UI plan without the preview link is not ok", async () => {
-  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n- Ship it\n\n${UI}${DEPENDENCIES}`;
+  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n- Ship it\n\n${UI}${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, VALID_PREVIEW));
 
   assert.equal(result.hasUi, true);
@@ -78,7 +89,7 @@ test("a UI plan without the preview link is not ok", async () => {
 });
 
 test("a preview link that is not the first goal item is not ok", async () => {
-  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n- Preview: [the preview](ui/preview.html)\n\n${UI}${DEPENDENCIES}`;
+  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n- Preview: [the preview](ui/preview.html)\n\n${UI}${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, VALID_PREVIEW));
 
   assert.equal(result.hasLink, false);
@@ -86,7 +97,7 @@ test("a preview link that is not the first goal item is not ok", async () => {
 });
 
 test("a link in the UI section instead of the first goal item does not count", async () => {
-  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n\n## UI\n\nPreview: [the preview](ui/preview.html)\n\n${DEPENDENCIES}`;
+  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n\n## UI\n\nPreview: [the preview](ui/preview.html)\n\n${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, VALID_PREVIEW));
 
   assert.equal(result.hasUi, true);
@@ -95,7 +106,7 @@ test("a link in the UI section instead of the first goal item does not count", a
 });
 
 test("a link to another file does not count", async () => {
-  const plan = `# Plan\n\n## Goal\n\n- Preview: [the preview](ui/other.html)\n\n${UI}${DEPENDENCIES}`;
+  const plan = `# Plan\n\n## Goal\n\n- Preview: [the preview](ui/other.html)\n\n${UI}${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, VALID_PREVIEW));
 
   assert.equal(result.hasLink, false);
@@ -148,7 +159,7 @@ test("a preview without the step filter is not ok", async () => {
 });
 
 test("a plan that states no UI change needs no preview file", async () => {
-  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n\n${NO_UI}${DEPENDENCIES}`;
+  const plan = `# Plan\n\n## Goal\n\n- A plain goal\n\n${NO_UI}${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, null));
 
   assert.equal(result.hasUi, false);
@@ -156,10 +167,56 @@ test("a plan that states no UI change needs no preview file", async () => {
 });
 
 test("a fenced wireframe is not read as the UI declaration", async () => {
-  const plan = `# Plan\n\n${GOAL}## UI\n\n\`\`\`text\nNo UI change\n\`\`\`\n\n${DEPENDENCIES}`;
+  const plan = `# Plan\n\n${GOAL}## UI\n\n\`\`\`text\nNo UI change\n\`\`\`\n\n${DEPENDENCIES}${ARCHITECTURE}`;
   const result = await planFiles(writePlan(plan, VALID_PREVIEW));
 
   assert.equal(result.hasUi, true);
+  assert.equal(result.ok, true);
+});
+
+test("a plan without the Architecture section is not ok and the problem names the section", async () => {
+  const plan = `# Plan\n\n${GOAL}${UI}${DEPENDENCIES}`;
+  const planPath = writePlan(plan, VALID_PREVIEW);
+  const result = await planFiles(planPath);
+
+  assert.equal(result.hasArchitecture, false);
+  assert.equal(result.diagrams, 0);
+  assert.equal(result.ok, false);
+  assert.match(await planFilesProblem(planPath, result), /## Architecture/);
+});
+
+test("an empty Architecture section is not ok and the problem names the diagram count", async () => {
+  const plan = `# Plan\n\n${GOAL}${UI}${DEPENDENCIES}## Architecture\n\nDescribe the change in prose only.\n\n`;
+  const planPath = writePlan(plan, VALID_PREVIEW);
+  const result = await planFiles(planPath);
+
+  assert.equal(result.hasArchitecture, true);
+  assert.equal(result.diagrams, 0);
+  assert.equal(result.ok, false);
+  assert.match(await planFilesProblem(planPath, result), /## Architecture/);
+  assert.match(await planFilesProblem(planPath, result), /(two|2)/i);
+  assert.match(await planFilesProblem(planPath, result), /(\b0\b|\bno\b|\bnone\b)/i);
+});
+
+test("an Architecture section with one diagram is not ok and the problem names the count", async () => {
+  const one = "## Architecture\n\n```mermaid\ngraph TD\n  Plan --> Gate\n```\n\n";
+  const plan = `# Plan\n\n${GOAL}${UI}${DEPENDENCIES}${one}`;
+  const planPath = writePlan(plan, VALID_PREVIEW);
+  const result = await planFiles(planPath);
+
+  assert.equal(result.hasArchitecture, true);
+  assert.equal(result.diagrams, 1);
+  assert.equal(result.ok, false);
+  assert.match(await planFilesProblem(planPath, result), /## Architecture/);
+  assert.match(await planFilesProblem(planPath, result), /(two|2)/i);
+  assert.match(await planFilesProblem(planPath, result), /(\b1\b|\bone\b)/i);
+});
+
+test("an Architecture section with two diagrams is ok", async () => {
+  const result = await planFiles(writePlan(PLAN, VALID_PREVIEW));
+
+  assert.equal(result.hasArchitecture, true);
+  assert.equal(result.diagrams, 2);
   assert.equal(result.ok, true);
 });
 
