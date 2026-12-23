@@ -37,12 +37,15 @@ const approvePrefixSteps = () => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-const openOptimizer = (height) => {
+const openOptimizer = (height, workflow) => {
   cy.viewport(1200, height);
   cy.visit("/viewer/?mode=workflows");
   cy.get("html").should("have.attr", "lang", "en");
+  if (workflow) {
+    cy.get('[data-testid="workflow-select"]', { timeout: 20000 }).select(workflow);
+  }
   cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).should("be.visible").click();
-  cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
+  cy.contains("h2", workflow ? new RegExp(`OpenCode prefix for ${escapeRegExp(workflow)}`) : /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
   cy.get('[data-testid="optimize-project"]').should("be.visible");
 };
 
@@ -80,7 +83,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
   });
 
   it("runs a real analysis and shows the measured deltas and verdicts", () => {
-    openOptimizer(1000);
+    openOptimizer(1000, "olko-software-factory-feature");
     cy.get(".optimize-total", { timeout: 20000 }).should("contain", "tokens");
 
     approvePrefixSteps();
