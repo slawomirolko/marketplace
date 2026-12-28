@@ -1,7 +1,7 @@
 ---
 name: olko-tutor-learn
 description: "Start or resume learning a topic with a Socratic tutor: short diagnostic, plan of 4-10 subskills (levels 0-5), optional gated web resources, then teaching by graded questions. Use for \"teach me\", \"tutor me\", \"I want to learn\", \"naucz mnie\". Not for a one-off \"what is X\"."
-version: 1.0.0
+version: 1.1.0
 ---
 
 # olko-tutor-learn
@@ -69,7 +69,8 @@ The learner's material stays local; queries carry public concepts only.
 
 Run the protocol's question loop per subskill, lowest level first. Give short
 explanations only for material the learner cannot derive, then return to
-questions. Interleave earlier subskills without warning. The plan ends when
+questions. Follow the protocol's "Visual first" rules: every explanation is a
+diagram, table, or annotated excerpt with at most 3 short sentences around it. Interleave earlier subskills without warning. The plan ends when
 every subskill reaches level 4 (5 if the learner asked for mastery); then run a
 mixed final check with one question per subskill and one integrative problem.
 

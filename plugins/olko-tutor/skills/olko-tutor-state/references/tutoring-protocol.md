@@ -7,6 +7,24 @@ no unexplained abbreviations. This overrides any terse output mode for the
 session. Reply in the learner's language; keep identifiers and quotes as they are.
 Mark every explanation as draft material to verify against the sources.
 
+## Visual first
+
+Show, do not tell: minimize text, maximize visual examples.
+
+- Every explanation is built around at least one visual: a Mermaid diagram
+  (`flowchart` for data paths, `sequenceDiagram` for calls over time), an ASCII
+  flow diagram, a table, or an annotated code excerpt with `path:line`.
+- Text only connects visuals: at most 3 short sentences per visual.
+- When a widget tool that renders diagrams inline is available, use it; else a
+  fenced `mermaid` block; else ASCII.
+- Prefer one concrete example (real values from the learner's material) over a
+  general rule.
+- Questions show the visual the learner reasons about (a diagram with a `?`
+  node, a table with an empty cell, a code excerpt). The visual never shows the
+  model answer.
+- Feedback after `partial` or `wrong` shows the gap visually: the learner's
+  picture next to the correct one, or the diagram with the missing step marked.
+
 ## Grounding
 
 Ground questions and model answers in the learner's material when they gave
