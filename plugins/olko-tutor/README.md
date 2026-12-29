@@ -34,6 +34,7 @@ Plans and progress are JSON files under `~/.agents/learning/` (override with
 index.json                topics
 plans/<slug>.json         goal, material, subskills
 progress/<slug>.json      levels, graded checks, SM-2 schedule
+queues/<slug>.json        questions prepared ahead, with hidden key points and model answers
 web-gate-memory.md        rejection patterns learned by the gate
 ```
 

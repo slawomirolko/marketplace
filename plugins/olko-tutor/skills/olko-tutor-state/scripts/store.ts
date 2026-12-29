@@ -59,6 +59,20 @@ export interface SubskillView {
   progress: SubskillProgress;
 }
 
+/** A question prepared ahead: asked as stored, graded against its hidden key points and model answer. */
+export interface QueuedQuestion {
+  subskill: string;
+  kind: string;
+  /** Question text; any visual it needs is inline text, such as a fenced mermaid block. */
+  question: string;
+  keyPoints: string[];
+  modelAnswer: string;
+}
+
+export interface QuestionQueue {
+  questions: QueuedQuestion[];
+}
+
 export interface DueItem {
   slug: string;
   title: string;
@@ -83,6 +97,11 @@ export const SECOND_INTERVAL_DAYS = 6;
 /** Highest subskill level (5 = can teach it) and the longest gate-memory lesson line. */
 export const MAX_LEVEL = 5;
 export const MAX_MEMORY_LINE_LENGTH = 300;
+
+/** Questions kept prepared ahead per topic, and the key-point range each one needs. */
+export const QUEUE_TARGET = 3;
+export const MIN_KEY_POINTS = 2;
+export const MAX_KEY_POINTS = 4;
 
 /** SM-2 answer quality per verdict: partial is the lowest pass; wrong and skip reset the schedule. */
 const verdictQuality: Record<Verdict, number> = { ok: MAX_QUALITY, partial: PASS_QUALITY, wrong: WRONG_QUALITY, skip: SKIP_QUALITY };
@@ -162,6 +181,10 @@ export function progressPath(root: string, slug: string): string {
 
 export function planPath(root: string, slug: string): string {
   return path.join(root, "plans", `${slug}.json`);
+}
+
+export function queuePath(root: string, slug: string): string {
+  return path.join(root, "queues", `${slug}.json`);
 }
 
 export function gateMemoryPath(root: string): string {
@@ -280,4 +303,64 @@ export function addGateLesson(root: string, lesson: string): "added" | "duplicat
   const date = today();
   fs.appendFileSync(memoryFile, `${existing === "" ? "# Web gate memory\n\n" : ""}${lessonPrefix(line)}${date}, verified: ${date})\n`, "utf8");
   return "added";
+}
+
+function isNonEmptyText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function parseQueuedQuestion(value: unknown, subskills: Record<string, SubskillProgress>): QueuedQuestion {
+  const item = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const { subskill, kind, question, keyPoints, modelAnswer } = item;
+  if (typeof subskill !== "string" || !idPattern.test(subskill) || !Object.hasOwn(subskills, subskill)) {
+    throw new Error(`Each question needs a subskill of the topic that matches ${idPattern.source}.`);
+  }
+  if (typeof kind !== "string" || !idPattern.test(kind)) {
+    throw new Error(`Kind must match ${idPattern.source}.`);
+  }
+  if (!isNonEmptyText(question) || !isNonEmptyText(modelAnswer)) {
+    throw new Error("Each question needs non-empty question and modelAnswer text.");
+  }
+  if (!Array.isArray(keyPoints) || keyPoints.length < MIN_KEY_POINTS || keyPoints.length > MAX_KEY_POINTS || !keyPoints.every(isNonEmptyText)) {
+    throw new Error(`Each question needs ${MIN_KEY_POINTS}-${MAX_KEY_POINTS} non-empty keyPoints.`);
+  }
+  return { subskill, kind, question, keyPoints, modelAnswer };
+}
+
+function topicSubskills(root: string, slug: string): Record<string, SubskillProgress> {
+  const progress = readProgress(root, slug);
+  if (progress === null) {
+    throw new Error(`No progress file for topic '${slug}'. Create the plan first.`);
+  }
+  return progress.subskills;
+}
+
+export function readQueue(root: string, slug: string): QueuedQuestion[] {
+  return readJson<QuestionQueue>(queuePath(root, slug), { questions: [] }).questions;
+}
+
+export function addQueuedQuestions(root: string, slug: string, input: unknown): { added: number; queued: number } {
+  const subskills = topicSubskills(root, slug);
+  const items = Array.isArray(input) ? input : [input];
+  if (items.length === 0) {
+    throw new Error("Give at least one question.");
+  }
+  const added = items.map((item) => parseQueuedQuestion(item, subskills));
+  const questions = [...readQueue(root, slug), ...added];
+  writeJson(queuePath(root, slug), { questions });
+  return { added: added.length, queued: questions.length };
+}
+
+export function takeNextQuestion(root: string, slug: string): { question: QueuedQuestion | null; remaining: number; refill: boolean } {
+  const subskills = topicSubskills(root, slug);
+  const current = readQueue(root, slug).filter((item) => Object.hasOwn(subskills, item.subskill));
+  const [question = null, ...rest] = current;
+  writeJson(queuePath(root, slug), { questions: rest });
+  return { question, remaining: rest.length, refill: rest.length < QUEUE_TARGET };
+}
+
+export function clearQueue(root: string, slug: string): { cleared: number } {
+  const cleared = readQueue(root, slug).length;
+  writeJson(queuePath(root, slug), { questions: [] });
+  return { cleared };
 }
