@@ -172,9 +172,65 @@ test("readability rules sit before the blocking graph rules, which stay intact",
   assert.match(section, /strict at levels 0-2/);
 });
 
-test("olko-tutor plugin and state skill are at version 1.4.0", () => {
+test("a tutor session never opens an external editor and shows all code inline", () => {
+  const section = visualSection();
+  assert.match(section, /No external editor during learning \(blocking\)/);
+  assert.match(section, /never open files in an\s+external editor or IDE \(for example `code -g path:line`\) during a tutor\s+session/);
+  assert.match(section, /All code the learner needs is shown inline in the conversation/);
+});
+
+test("code a question relies on sits under the graph and above the question", () => {
+  const section = visualSection();
+  assert.match(section, /Code placement \(blocking\)/);
+  assert.match(section, /the code excerpt\s+sits UNDER the graph and ABOVE the question line/);
+  assert.match(section, /in this order: graph -> key\s+code -> question/);
+  assert.match(section, /Nothing else between them except at most one short caption/);
+  const order = section.match(/graph -> key\s+code -> question/)[0].split("->").map((part) => part.trim().replace(/\s+/g, " "));
+  assert.deepEqual(order, ["graph", "key code", "question"]);
+  const loop = protocolSection("## Question loop");
+  assert.match(loop, /directly above the question line, under the graph/);
+  assert.doesNotMatch(loop, /under the question when it helps/);
+});
+
+test("only the key lines of code are shown, cut with an ellipsis and captioned with path:line", () => {
+  const section = visualSection();
+  assert.match(section, /Key code only \(blocking\)/);
+  assert.match(section, /show only the few lines that matter for the\s+question \(typically 1-5\)/);
+  assert.match(section, /cut the rest with `…`/);
+  assert.match(section, /keep `path:line` as a\s+small caption/);
+});
+
+test("decisive code tokens are bold and coloured, with colours matching the graph", () => {
+  const section = visualSection();
+  assert.match(section, /Highlighting \(blocking\)/);
+  assert.match(section, /emphasized\s+with bold AND colour/);
+  assert.match(section, /same widget as the graph\s+with coloured, bold spans, or in a widget of its own directly under it/);
+  assert.match(section, /the same colour marks the same concept in the\s+graph and in the code/);
+  assert.match(section, /A plain fenced code block with no emphasis is not\s+enough when a widget tool is available/);
+  assert.match(section, /use bold plus\s+a marker such as `◀` on the key line/);
+});
+
+test("code rules sit after the blocking graph rules in the visual-first section", () => {
+  const section = visualSection();
+  const graphAbove = section.indexOf("Graph directly above the question (blocking)");
+  const rules = [
+    "No external editor during learning (blocking)",
+    "Code placement (blocking)",
+    "Key code only (blocking)",
+    "Highlighting (blocking)",
+  ].map((rule) => section.indexOf(rule));
+  assert.ok(rules.every((at) => at > graphAbove), "code rules must follow the graph rules");
+  assert.deepEqual([...rules].sort((a, b) => a - b), rules, "code rules keep their order");
+});
+
+test("a repeated frozen question shows the graph and the key code again, in that order", () => {
+  const section = protocolSection("### Frozen question (blocking)");
+  assert.match(section, /render the graph and the key code\s+again in that order directly above it \(see "Code placement"\)/);
+});
+
+test("olko-tutor plugin and state skill are at version 1.5.0", () => {
   const plugin = JSON.parse(fs.readFileSync(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8"));
-  assert.equal(plugin.version, "1.4.0");
+  assert.equal(plugin.version, "1.5.0");
   const skill = fs.readFileSync(path.join(pluginRoot, "skills", "olko-tutor-state", "SKILL.md"), "utf8");
-  assert.match(skill, /^version: 1\.4\.0$/m);
+  assert.match(skill, /^version: 1\.5\.0$/m);
 });

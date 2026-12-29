@@ -70,6 +70,22 @@ Show, do not tell: minimize text, maximize visual examples.
   repeated, render the graph again directly above it. When the graph is
   rendered through a widget tool, the question line follows that widget
   immediately.
+- No external editor during learning (blocking): never open files in an
+  external editor or IDE (for example `code -g path:line`) during a tutor
+  session. All code the learner needs is shown inline in the conversation.
+- Code placement (blocking): when a question relies on code, the code excerpt
+  sits UNDER the graph and ABOVE the question line, in this order: graph -> key
+  code -> question. Nothing else between them except at most one short caption.
+- Key code only (blocking): show only the few lines that matter for the
+  question (typically 1-5), cut the rest with `…`, and keep `path:line` as a
+  small caption.
+- Highlighting (blocking): the decisive tokens in that excerpt are emphasized
+  with bold AND colour, for example rendered in the same widget as the graph
+  with coloured, bold spans, or in a widget of its own directly under it.
+  Colours are used consistently: the same colour marks the same concept in the
+  graph and in the code. A plain fenced code block with no emphasis is not
+  enough when a widget tool is available; when none is available, use bold plus
+  a marker such as `◀` on the key line.
 
 ## Grounding
 
@@ -87,7 +103,8 @@ knowledge, verify"). Never invent a fact to complete an answer; say it is unknow
   to a new case.
 - Never reveal the model answer before the learner answers.
 - Format: `❓ **<subskill>** (<kind>): <question>`; put a code or text excerpt
-  with its `path:line` under the question when it helps.
+  with its `path:line` directly above the question line, under the graph, when
+  it helps (see "Code placement").
 
 ### Frozen question (blocking)
 
@@ -98,6 +115,8 @@ answers it or explicitly asks to change it.
   the visual or the clarification, then repeat the SAME question verbatim.
 - When the repeated question refers to a graph, render the graph again
   directly above it (see "Graph directly above the question").
+- When the repeated question relies on code, render the graph and the key code
+  again in that order directly above it (see "Code placement").
 - Never reword, narrow or replace the open question by your own choice.
 - A request for help is not an answer: do not grade it and do not start the
   narrower-question step of the grading rule.
