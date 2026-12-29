@@ -97,3 +97,22 @@ test("the narrower-question step of grading runs only after a real answer", () =
   const grading = protocolSection("## Grading");
   assert.match(grading, /ask one narrower question\s+that exposes the gap\. This step applies only once the learner has actually\s+answered; until then the question stays frozen \(see "Frozen question"\)/);
 });
+
+test("a question about a graph shows that graph directly above it, in the same message", () => {
+  const section = visualSection();
+  assert.match(section, /Graph directly above the question \(blocking\)/);
+  assert.match(section, /render that graph in the SAME message, directly above the\s+question line/);
+  assert.match(section, /nothing else between them except at most one short\s+sentence/);
+  assert.match(section, /A graph shown in an earlier message, or earlier in the same message\s+with other content in between, does not count/);
+  assert.match(section, /When the open question is\s+repeated, render the graph again directly above it/);
+  assert.match(section, /widget tool, the question line follows that widget\s+immediately/);
+  assert.ok(
+    section.indexOf("Graph directly above the question") > section.indexOf("Graph for flow questions"),
+    "the rule must sit next to the graph-for-flow-questions rule",
+  );
+});
+
+test("a repeated frozen question shows its graph again directly above it", () => {
+  const section = protocolSection("### Frozen question (blocking)");
+  assert.match(section, /render the graph again\s+directly above it \(see "Graph directly above the question"\)/);
+});
