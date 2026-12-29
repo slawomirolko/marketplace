@@ -1,7 +1,7 @@
 ---
 name: olko-tutor-state
 description: "Read and write olko-tutor learning data (plans, progress, SM-2 schedule, web-gate memory) through one validated script; holds the tutoring protocol and web-research references. Used only by the olko-tutor skills, gate agent and SessionStart hook. Triggers: 'tutor state', 'learning data'."
-version: 1.3.0
+version: 1.4.0
 ---
 
 # olko-tutor-state

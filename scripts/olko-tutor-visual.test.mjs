@@ -116,3 +116,65 @@ test("a repeated frozen question shows its graph again directly above it", () =>
   const section = protocolSection("### Frozen question (blocking)");
   assert.match(section, /render the graph again\s+directly above it \(see "Graph directly above the question"\)/);
 });
+
+test("each visual shows one idea and a pipeline is split into one visual per stage", () => {
+  const section = visualSection();
+  assert.match(section, /One idea per visual: each visual shows one stage, one change or one\s+connection/);
+  assert.match(section, /one visual per stage instead of one big\s+table of all stages/);
+});
+
+test("a transformation is shown before -> after with only the changed part highlighted", () => {
+  const section = visualSection();
+  assert.match(section, /Before -> after for every transformation/);
+  assert.match(section, /highlight only the changed part/);
+  assert.match(section, /The unchanged part stays plain/);
+  assert.match(section, /Show a filter as a row of items with the\s+dropped ones crossed out/);
+});
+
+test("long JSON is shortened to the fields that matter and tables stay narrow", () => {
+  const section = visualSection();
+  assert.match(section, /Short values: never paste a long JSON or log line/);
+  assert.match(section, /Cut it to the 1-3 fields\s+that matter for this step and write `…` for the rest/);
+  assert.match(section, /No table cell holds more than one short value/);
+  assert.match(section, /Never a wide table of long strings: a markdown table has at most 3 columns/);
+});
+
+test("plain-language labels come before code identifiers", () => {
+  const section = visualSection();
+  assert.match(section, /Plain-language label first, code identifier second/);
+  assert.match(section, /never the identifier alone/);
+});
+
+test("explanations are one-sentence captions, never prose paragraphs", () => {
+  const section = visualSection();
+  assert.match(section, /No prose paragraphs: an explanation is a caption of at most one short\s+sentence per visual element/);
+  assert.match(section, /placed next to that element/);
+  assert.match(section, /does not narrate the visual/);
+  const style = protocolSection("## Writing style");
+  assert.match(style, /never a\s+prose paragraph \(see "Visual first"\)/);
+});
+
+test("pipelines are taught in small steps with a visual glossary before new terms", () => {
+  const section = visualSection();
+  assert.match(section, /Segmenting: teach a pipeline or architecture one step per message/);
+  assert.match(section, /step 2\/5: input -> stage -> output/);
+  assert.match(section, /Pre-training for new terms: before a new term is first used, show a one-line\s+visual glossary/);
+  assert.match(section, /At most 3 new\s+terms per step/);
+  assert.match(section, /Worked example, then fade/);
+});
+
+test("readability rules sit before the blocking graph rules, which stay intact", () => {
+  const section = visualSection();
+  const readabilityAt = section.indexOf("One idea per visual");
+  assert.ok(readabilityAt !== -1 && readabilityAt < section.indexOf("Graph for flow questions (blocking)"));
+  assert.ok(section.indexOf("Graph for flow questions (blocking)") < section.indexOf("Graph directly above the question (blocking)"));
+  assert.match(readProtocol(), /### Frozen question \(blocking\)/);
+  assert.match(section, /strict at levels 0-2/);
+});
+
+test("olko-tutor plugin and state skill are at version 1.4.0", () => {
+  const plugin = JSON.parse(fs.readFileSync(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8"));
+  assert.equal(plugin.version, "1.4.0");
+  const skill = fs.readFileSync(path.join(pluginRoot, "skills", "olko-tutor-state", "SKILL.md"), "utf8");
+  assert.match(skill, /^version: 1\.4\.0$/m);
+});
