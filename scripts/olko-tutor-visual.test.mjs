@@ -63,3 +63,37 @@ test("every teaching skill reads the protocol that holds the visual-first rule",
   const learn = fs.readFileSync(path.join(pluginRoot, "skills", "olko-tutor-learn", "SKILL.md"), "utf8");
   assert.match(learn, /"Visual first"/);
 });
+
+function protocolSection(heading) {
+  const protocol = readProtocol();
+  const start = protocol.indexOf(heading);
+  assert.notEqual(start, -1, `missing "${heading}"`);
+  const level = heading.match(/^#+/)[0];
+  const next = protocol.slice(start + heading.length).search(new RegExp(`\\n#{2,${level.length}} `));
+  return protocol.slice(start, next === -1 ? undefined : start + heading.length + next);
+}
+
+test("flow and architecture questions always show a graph, never only ASCII art", () => {
+  const section = visualSection();
+  assert.match(section, /Graph for flow questions \(blocking\)/);
+  assert.match(section, /every question about architecture or a\s+flow \(a data path, a request path,\s+components and how they connect\) always\s+shows a graph/);
+  assert.match(section, /rendered diagram via a widget tool when one is available,\s+else a fenced `mermaid` block/);
+  assert.match(section, /Plain ASCII art is not enough for these\s+questions/);
+});
+
+test("an open question stays frozen word for word until the learner answers it", () => {
+  const section = protocolSection("### Frozen question (blocking)");
+  assert.match(section, /stays word for word the same until the learner\s+answers it or explicitly asks to change it/);
+  assert.match(section, /asks for a visual, a simpler view or a clarification/);
+  assert.match(section, /repeat the SAME question verbatim/);
+  assert.match(section, /Never reword, narrow or replace the open question by your own choice/);
+  assert.match(section, /A request for help is not an answer/);
+  const protocol = readProtocol();
+  assert.ok(protocol.indexOf("### Frozen question") > protocol.indexOf("## Question loop"));
+  assert.ok(protocol.indexOf("### Frozen question") < protocol.indexOf("## Grading"));
+});
+
+test("the narrower-question step of grading runs only after a real answer", () => {
+  const grading = protocolSection("## Grading");
+  assert.match(grading, /ask one narrower question\s+that exposes the gap\. This step applies only once the learner has actually\s+answered; until then the question stays frozen \(see "Frozen question"\)/);
+});

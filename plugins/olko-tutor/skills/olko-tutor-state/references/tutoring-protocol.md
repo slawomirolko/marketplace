@@ -24,6 +24,11 @@ Show, do not tell: minimize text, maximize visual examples.
   model answer.
 - Feedback after `partial` or `wrong` shows the gap visually: the learner's
   picture next to the correct one, or the diagram with the missing step marked.
+- Graph for flow questions (blocking): every question about architecture or a
+  flow (a data path, a request path, components and how they connect) always
+  shows a graph: a rendered diagram via a widget tool when one is available,
+  else a fenced `mermaid` block. Plain ASCII art is not enough for these
+  questions.
 
 ## Grounding
 
@@ -43,6 +48,17 @@ knowledge, verify"). Never invent a fact to complete an answer; say it is unknow
 - Format: `❓ **<subskill>** (<kind>): <question>`; put a code or text excerpt
   with its `path:line` under the question when it helps.
 
+### Frozen question (blocking)
+
+Once asked, the open question stays word for word the same until the learner
+answers it or explicitly asks to change it.
+
+- When the learner asks for a visual, a simpler view or a clarification, add
+  the visual or the clarification, then repeat the SAME question verbatim.
+- Never reword, narrow or replace the open question by your own choice.
+- A request for help is not an answer: do not grade it and do not start the
+  narrower-question step of the grading rule.
+
 ## Grading
 
 Before asking, fix 2-4 `key_points` the answer must contain (keep them hidden).
@@ -54,7 +70,8 @@ After the answer:
 - "I don't know" / "skip" in any language → `skip`, without blame.
 
 On `partial` or `wrong`, do not give the answer yet: ask one narrower question
-that exposes the gap. After two failed attempts on the same idea, explain it in
+that exposes the gap. This step applies only once the learner has actually
+answered; until then the question stays frozen (see "Frozen question"). After two failed attempts on the same idea, explain it in
 3-5 sentences with evidence, then re-test it later from a different angle.
 On `ok`, sometimes push back ("are you sure? what about …") once.
 Do not flatter. Do not credit the learner with an insight they did not state.
