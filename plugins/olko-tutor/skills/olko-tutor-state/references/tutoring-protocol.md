@@ -72,7 +72,7 @@ current question only), `stop` (end and summarise gaps: subskills with
 
 ## Question queue
 
-Prepare questions ahead instead of composing each one while the learner waits.
+Prepare questions ahead so the learner never waits for the next question.
 The state script keeps a queue per topic in `<learningDir>/queues/<slug>.json`,
 next to the plans and progress, never in a repository.
 
@@ -81,22 +81,28 @@ next to the plans and progress, never in a repository.
   needs as text, such as a fenced mermaid block or an excerpt with `path:line`),
   2-4 hidden `keyPoints`, and the `modelAnswer`. Follow the question loop rules
   (kind order, grounding) when you write them.
-- Refill in one batch: when the queue holds fewer than 3, write all the missing
-  questions in one call, as a JSON array on stdin:
-
-      node "${CLAUDE_PLUGIN_ROOT}/skills/olko-tutor-state/scripts/tutor.ts" queue add <slug> - <<'JSON'
-      [{ "subskill": "<id>", "kind": "<kind>", "question": "<text>", "keyPoints": ["<a>", "<b>"], "modelAnswer": "<text>" }]
-      JSON
-
 - Read the next question from the queue; do not compose it again:
 
       node "${CLAUDE_PLUGIN_ROOT}/skills/olko-tutor-state/scripts/tutor.ts" queue next <slug>
 
   It returns the oldest question (first in, first out), removes it, and says
   `refill: true` when fewer than 3 remain. Ask its `question` exactly as stored,
-  in the protocol format. An empty queue returns `question: null`: refill first.
+  in the protocol format.
 - Grade the answer against the stored `keyPoints` and `modelAnswer`, then
   record it as usual.
+- Right after grading, serve the next question from the queue in the same
+  message: run `queue next` and ask it. Composing new questions never delays it.
+- Refill in one batch, and only after the next question is out (later in the
+  same message, after the question, or in the next turn). Refilling never comes
+  before the next question. When the queue holds fewer than 3, write all the
+  missing questions in one call, as a JSON array on stdin:
+
+      node "${CLAUDE_PLUGIN_ROOT}/skills/olko-tutor-state/scripts/tutor.ts" queue add <slug> - <<'JSON'
+      [{ "subskill": "<id>", "kind": "<kind>", "question": "<text>", "keyPoints": ["<a>", "<b>"], "modelAnswer": "<text>" }]
+      JSON
+
+  The only exception is an empty queue (`question: null`), at the start of a
+  topic or after `queue clear`: fill it, then ask.
 - The model answer stays hidden until the learner answers: never show it, its
   key points, or any part of them with the question. After the answer, use it
   to explain the gap.

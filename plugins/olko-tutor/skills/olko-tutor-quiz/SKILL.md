@@ -32,8 +32,8 @@ question and follow it for questions, grading, recording, and levels.
    whose last check was `partial`/`wrong`.
 4. Ask `quizLength` questions, one per message, mixing kinds; at least one
    question re-tests an older subskill. Prepare them ahead and read each one
-   from the queue (protocol section "Question queue"): refill to 3 in one
-   batch, then `queue next` before every question. Every answer is graded and recorded with
+   from the queue (protocol section "Question queue"): `queue next` right
+   after each grading, then refill to 3 in one batch after the question is out. Every answer is graded and recorded with
    `--recall` (nothing was taught right before it).
 5. Finish with: score (ok / partial / wrong / skip), the updated skill map,
    gaps with one line each on what to study, and the next review date.

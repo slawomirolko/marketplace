@@ -63,7 +63,8 @@ test("protocol keeps 3 questions ahead in the learning dir and refills them in o
   assert.match(queueSection, /Keep 3 prepared questions ahead/);
   assert.match(queueSection, /<learningDir>\/queues\/<slug>\.json/);
   assert.match(queueSection, /never in a repository/);
-  assert.match(queueSection, /Refill in one batch: when the queue holds fewer than 3/);
+  assert.match(queueSection, /Refill in one batch/);
+  assert.match(queueSection, /When the queue holds fewer than 3, write all the\s+missing questions in one call/);
   assert.match(queueSection, /tutor\.ts" queue add <slug> -/);
 });
 
@@ -72,6 +73,17 @@ test("protocol reads the next question from the queue, asks it as stored and gra
   assert.match(queueSection, /tutor\.ts" queue next <slug>/);
   assert.match(queueSection, /Ask its `question` exactly as stored/);
   assert.match(queueSection, /Grade the answer against the stored `keyPoints` and `modelAnswer`/);
+});
+
+test("protocol serves the next question from the queue right after grading and never refills before it", () => {
+  assert.match(queueSection, /Right after grading, serve the next question from the queue in the same\s+message: run `queue next` and ask it/);
+  assert.match(queueSection, /Composing new questions never delays it/);
+  assert.match(queueSection, /only after the next question is out/);
+  assert.match(queueSection, /Refilling never comes\s+before the next question/);
+  const serve = queueSection.indexOf("Right after grading");
+  const refill = queueSection.indexOf("Refill in one batch");
+  assert.ok(serve > 0 && refill > serve, "the serve step comes before the refill step");
+  assert.doesNotMatch(queueSection, /refill first/i);
 });
 
 test("protocol keeps the model answer hidden until the learner answers", () => {
