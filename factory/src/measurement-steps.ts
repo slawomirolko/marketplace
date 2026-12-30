@@ -8,60 +8,53 @@ export interface MeasurementStep {
   test: string;
 }
 
-const REVIEW_AGENTS = [
-  "olko-project-context",
-  "olko-project-rules-check",
-  "olko-review-feedback-handler",
-  "olko-review-orchestrator",
-  "olko-review-requirements-lens",
-  "olko-review-verifier",
-];
+const REVIEW_WORKFLOW = "olko-review";
 
-/** The measured optimization steps of one workflow, in the fixed order the ledger records them. */
-export const MEASUREMENT_STEPS: MeasurementStep[] = [
+const REVIEW_AGENTS = ["olko-project-context", "olko-project-rules-check", "olko-review-feedback-handler", "olko-review-orchestrator", "olko-review-requirements-lens", "olko-review-verifier"];
+
+const STEP_TEMPLATES: Omit<MeasurementStep, "workflow" | "agents">[] = [
   {
     id: "m1-scope",
     tool: "opencode",
-    title: "Workflow-scoped audit",
-    changes: "The audit measures only the blocks the selected workflow loads: its agents, the skill descriptions their permissions grant, the bodies a step promotes and the declared memory blocks, each with a prompt layer and the agents that load it.",
-    workflow: "olko-review",
-    agents: [],
+    title: "Workflow-scoped tools",
+    changes: "The workflow agents deny the built-in OpenCode session, worktree, model and MCP-resource tools the workflow never calls, so their tool schemas leave the request.",
     test: "factory/test/opencode-audit.test.ts",
   },
   {
     id: "m2-skills",
     tool: "opencode",
     title: "Skill catalogue allow list",
-    changes: "Every agent of the workflow grants its skills with a \"*\": deny entry followed by an explicit allow list, so the whole installed catalogue no longer loads.",
-    workflow: "olko-review",
-    agents: REVIEW_AGENTS,
+    changes: 'Every agent of the workflow grants its skills with a "*": deny entry followed by an explicit allow list, and the granted skill descriptions are shortened to their first sentence.',
     test: "factory/test/opencode-audit.test.ts",
   },
   {
     id: "m3-mcp",
     tool: "opencode",
-    title: "Frozen MCP servers",
-    changes: "The declared MCP server set is frozen and started once, so its tool schemas do not move between runs.",
-    workflow: "olko-review",
-    agents: [],
+    title: "MCP server scope",
+    changes: "The declared MCP server set is removed from the stage mirror, so its tool schemas do not load before the first turn.",
     test: "factory/test/opencode-audit.test.ts",
   },
   {
     id: "m4-memory",
     tool: "opencode",
-    title: "Pinned memory plugin",
-    changes: "opencode-agent-memory is pinned to 0.3.1, so the memory chunk is frozen per session instead of rendering the date and the last-modified time on every request.",
-    workflow: "olko-review",
-    agents: [],
+    title: "Scoped frozen memory",
+    changes: "opencode-agent-memory is pinned to 0.3.1, and memory blocks whose owners no workflow step reaches are removed, so only the project, global and workflow memory loads.",
     test: "factory/test/opencode-ledger.test.ts",
   },
   {
     id: "m5-optimizer",
     tool: "opencode",
-    title: "Optimizer reads totals",
-    changes: "The optimizer request reads the fixed, memory and on-demand totals and the findings instead of the full block list, so the prompt stays small as the project grows.",
-    workflow: "olko-review",
-    agents: [],
+    title: "MCP tool allow list",
+    changes: "Each workflow agent denies MCP tools no workflow prompt references, so unused MCP tool schemas leave the request while the server declaration stays.",
     test: "factory/test/opencode-audit-ops.test.ts",
   },
 ];
+
+export const measurementStepsFor = (workflow: string): MeasurementStep[] =>
+  STEP_TEMPLATES.map((step) => ({
+    ...step,
+    workflow,
+    agents: step.id === "m2-skills" && workflow === REVIEW_WORKFLOW ? REVIEW_AGENTS : [],
+  }));
+
+export const MEASUREMENT_STEPS: MeasurementStep[] = measurementStepsFor(REVIEW_WORKFLOW);
