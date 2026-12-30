@@ -7,6 +7,7 @@ import { execFileSync, spawn } from "node:child_process";
 import crypto, { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import http from "node:http";
+import net from "node:net";
 // src/home-env.ts
 /**
 * Device settings from the factory home's .env. Every entry module imports this module first:
@@ -4353,8 +4354,8 @@ var MEASUREMENT_STEPS = [
 	{
 		id: "m1-scope",
 		tool: "opencode",
-		title: "Workflow-scoped audit",
-		changes: "The audit measures only the blocks the selected workflow loads: its agents, the skill descriptions their permissions grant, the bodies a step promotes and the declared memory blocks, each with a prompt layer and the agents that load it.",
+		title: "Workflow-scoped tools",
+		changes: "The workflow agents deny the built-in OpenCode session, worktree, model and MCP-resource tools the workflow never calls, so their tool schemas leave the request.",
 		workflow: "olko-review",
 		agents: [],
 		test: "factory/test/opencode-audit.test.ts"
@@ -4363,7 +4364,7 @@ var MEASUREMENT_STEPS = [
 		id: "m2-skills",
 		tool: "opencode",
 		title: "Skill catalogue allow list",
-		changes: "Every agent of the workflow grants its skills with a \"*\": deny entry followed by an explicit allow list, so the whole installed catalogue no longer loads.",
+		changes: "Every agent of the workflow grants its skills with a \"*\": deny entry followed by an explicit allow list, and the granted skill descriptions are shortened to their first sentence.",
 		workflow: "olko-review",
 		agents: [
 			"olko-project-context",
@@ -4378,8 +4379,8 @@ var MEASUREMENT_STEPS = [
 	{
 		id: "m3-mcp",
 		tool: "opencode",
-		title: "Frozen MCP servers",
-		changes: "The declared MCP server set is frozen and started once, so its tool schemas do not move between runs.",
+		title: "MCP server scope",
+		changes: "The declared MCP server set is removed from the stage mirror, so its tool schemas do not load before the first turn.",
 		workflow: "olko-review",
 		agents: [],
 		test: "factory/test/opencode-audit.test.ts"
@@ -4387,8 +4388,8 @@ var MEASUREMENT_STEPS = [
 	{
 		id: "m4-memory",
 		tool: "opencode",
-		title: "Pinned memory plugin",
-		changes: "opencode-agent-memory is pinned to 0.3.1, so the memory chunk is frozen per session instead of rendering the date and the last-modified time on every request.",
+		title: "Scoped frozen memory",
+		changes: "opencode-agent-memory is pinned to 0.3.1, and memory blocks whose owners no workflow step reaches are removed, so only the project, global and workflow memory loads.",
 		workflow: "olko-review",
 		agents: [],
 		test: "factory/test/opencode-ledger.test.ts"
@@ -4396,8 +4397,8 @@ var MEASUREMENT_STEPS = [
 	{
 		id: "m5-optimizer",
 		tool: "opencode",
-		title: "Optimizer reads totals",
-		changes: "The optimizer request reads the fixed, memory and on-demand totals and the findings instead of the full block list, so the prompt stays small as the project grows.",
+		title: "MCP tool allow list",
+		changes: "Each workflow agent denies MCP tools no workflow prompt references, so unused MCP tool schemas leave the request while the server declaration stays.",
 		workflow: "olko-review",
 		agents: [],
 		test: "factory/test/opencode-audit-ops.test.ts"
@@ -4862,102 +4863,10 @@ async function lastRun(input) {
 		changedFiles: changedFiles(before, mirrorHashes(input.projectDir))
 	};
 }
-// src/cache-analysis.ts
-var STUB_MODEL = "stub/probe";
-var STAGE_TIMEOUT_MS = 6e5;
+// src/analysis-mirror.ts
 var MEMORY_PACKAGE = "opencode-agent-memory";
 var MEMORY_PIN = "0.3.1";
-var PREFIX_STEPS = /* @__PURE__ */ new Set([
-	"m2-skills",
-	"m3-mcp",
-	"m4-memory"
-]);
-var liveRuns = /* @__PURE__ */ new Map();
-var containerName = (projectId, runId, stage) => `factory-analysis-${projectId}-${runId}-${stage}`;
-var packageCache = () => path.join(os.homedir(), ".cache", "opencode");
-var userId = () => typeof process.getuid === "function" ? process.getuid() : 0;
-var groupId = () => typeof process.getgid === "function" ? process.getgid() : 0;
-/** The nearest folder above an MCP command path that holds a `package.json` or a `.git`, or null when none does. */
-function packageRoot(file) {
-	let dir = path.dirname(file);
-	for (;;) {
-		if (fs.existsSync(path.join(dir, "package.json")) || fs.existsSync(path.join(dir, ".git"))) return dir;
-		const parent = path.dirname(dir);
-		if (parent === dir) return null;
-		dir = parent;
-	}
-}
-function mountRoots(files) {
-	const roots = /* @__PURE__ */ new Set();
-	for (const file of files) {
-		if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
-		const root = packageRoot(file);
-		if (root) roots.add(root);
-	}
-	return [...roots].sort((left, right) => left.localeCompare(right));
-}
-/** The Docker arguments of one stage, without running it: image, user, network, mounts, env, name, workdir, command. */
-function dockerStageArgs(input) {
-	const mirrorDir = path.join(input.runDir, input.stage);
-	const stateDir = path.join(mirrorDir, "state");
-	const name = containerName(input.projectId, input.runId, input.stage);
-	return {
-		name,
-		args: [
-			"run",
-			"--rm",
-			"--name",
-			name,
-			"--network",
-			"host",
-			"--user",
-			`${input.uid}:${input.gid}`,
-			"-w",
-			"/work",
-			"-v",
-			`${mirrorDir}:/work`,
-			"-v",
-			`${stateDir}:/state`,
-			"-v",
-			`${input.cacheDir}:/cache/opencode`,
-			"-v",
-			`${input.opencodeBin}:/usr/local/bin/opencode:ro`,
-			...mountRoots(input.mcpPaths).flatMap((root) => ["-v", `${root}:${root}:ro`]),
-			"-e",
-			"HOME=/state",
-			"-e",
-			"PWD=/work",
-			"-e",
-			"XDG_CONFIG_HOME=/state/config",
-			"-e",
-			"XDG_DATA_HOME=/state/data",
-			"-e",
-			"XDG_STATE_HOME=/state/state",
-			"-e",
-			"XDG_RUNTIME_DIR=/state/runtime",
-			"-e",
-			"XDG_CACHE_HOME=/cache",
-			"-e",
-			"OPENCODE_DISABLE_FILEWATCHER=true",
-			"-e",
-			"OPENCODE_FILEWATCHER_DISABLE=true",
-			ANALYSIS_IMAGE,
-			"opencode",
-			"run",
-			"--standalone",
-			"--agent",
-			input.agent,
-			"--model",
-			input.model,
-			"ping"
-		],
-		logFile: path.join(mirrorDir, "container.log"),
-		mirrorDir,
-		stateDir
-	};
-}
-/** The MCP command paths a mirror declares, in both `mcp.<name>.command` and `mcp.servers.<name>.command` shapes. */
-function mcpCommands(mirrorDir) {
+var mcpEntries = (mirrorDir) => {
 	const file = path.join(mirrorDir, "opencode.json");
 	if (!fs.existsSync(file)) return [];
 	let config;
@@ -4970,23 +4879,149 @@ function mcpCommands(mirrorDir) {
 	if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return [];
 	const entries = new Map(Object.entries(mcp));
 	const servers = entries.get("servers");
+	entries.delete("servers");
 	if (servers && typeof servers === "object" && !Array.isArray(servers)) for (const entry of Object.entries(servers)) entries.set(entry[0], entry[1]);
-	const commands = [];
-	for (const entry of entries.values()) {
-		const command = entry?.command;
-		if (Array.isArray(command) && command.every((part) => typeof part === "string")) commands.push(command);
+	return [...entries.entries()];
+};
+var skillCatalogue = (audit) => {
+	const granted = /* @__PURE__ */ new Map();
+	for (const block of audit.blocks) {
+		if (block.layer !== "skill-catalogue") continue;
+		const skill = block.id.replace(/^skill:/, "");
+		for (const agent of block.agents ?? []) granted.set(agent, [...granted.get(agent) ?? [], skill]);
 	}
-	return commands;
-}
-function mcpPaths(mirrorDir) {
-	return mcpCommands(mirrorDir).flatMap((command) => command.filter((part) => path.isAbsolute(part)));
-}
-function memoryEntry(entry) {
+	return granted;
+};
+var workflowAgents = (audit) => {
+	const agents = /* @__PURE__ */ new Set();
+	for (const block of audit.blocks) {
+		if (block.layer === "memory") continue;
+		for (const agent of block.agents ?? []) agents.add(agent);
+	}
+	return [...agents].sort();
+};
+var splitHeader = (text) => {
+	const normalized = text.replace(/\r\n/g, "\n");
+	const header = normalized.match(/^---\n([\s\S]*?)\n---\n?/);
+	if (!header) return null;
+	try {
+		const parsed = (0, import_dist.parse)(header[1] ?? "");
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+		return {
+			fields: parsed,
+			body: normalized.slice(header[0].length)
+		};
+	} catch {
+		return null;
+	}
+};
+var writeHeader = (file, fields, body) => {
+	fs.writeFileSync(file, `---\n${(0, import_dist.stringify)(fields)}---\n${body}`);
+};
+var rewriteAgentPermissions = (mirrorDir, audit, rewrite) => {
+	const dir = path.join(mirrorDir, ".opencode", "agents");
+	if (!fs.existsSync(dir)) return {
+		changed: [],
+		note: "the mirror has no agent folder, so no agent permission is rewritten."
+	};
+	const changed = [];
+	for (const agent of workflowAgents(audit)) {
+		const file = path.join(dir, `${agent}.md`);
+		if (!fs.existsSync(file)) continue;
+		const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+		if (!parsed) continue;
+		const permission = parsed.fields.permission && typeof parsed.fields.permission === "object" && !Array.isArray(parsed.fields.permission) ? { ...parsed.fields.permission } : {};
+		if (!rewrite(permission, parsed.body)) continue;
+		parsed.fields.permission = permission;
+		writeHeader(file, parsed.fields, parsed.body);
+		changed.push(`${agent}.md`);
+	}
+	return {
+		changed,
+		note: ""
+	};
+};
+var rewriteAgentSkills = (file, skills) => {
+	const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+	if (!parsed) return;
+	const permission = parsed.fields.permission && typeof parsed.fields.permission === "object" && !Array.isArray(parsed.fields.permission) ? { ...parsed.fields.permission } : {};
+	permission.skill = Object.fromEntries([["*", "deny"], ...skills.map((skill) => [skill, "allow"])]);
+	parsed.fields.permission = permission;
+	writeHeader(file, parsed.fields, parsed.body);
+};
+var compactDescription = (description) => {
+	const normalized = description.replace(/\s+/g, " ").trim();
+	const first = normalized.match(/^(.+?[.!?])(?:\s|$)/)?.[1]?.trim() ?? normalized;
+	return first.length > 0 && first.length < normalized.length ? first : normalized;
+};
+var compactSkillDescriptions = (mirrorDir, audit) => {
+	const changed = [];
+	for (const block of audit.blocks) {
+		if (block.layer !== "skill-catalogue") continue;
+		const name = block.id.replace(/^skill:/, "");
+		const file = path.join(mirrorDir, ".agents", "skills", name, "SKILL.md");
+		if (!fs.existsSync(file)) continue;
+		const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+		if (!parsed || typeof parsed.fields.description !== "string") continue;
+		const compact = compactDescription(parsed.fields.description);
+		if (compact === parsed.fields.description || compact.length >= parsed.fields.description.length) continue;
+		parsed.fields.description = compact;
+		writeHeader(file, parsed.fields, parsed.body);
+		changed.push(name);
+	}
+	return {
+		changed,
+		note: ""
+	};
+};
+var denySkillCatalogue = (mirrorDir, audit) => {
+	const dir = path.join(mirrorDir, ".opencode", "agents");
+	if (!fs.existsSync(dir)) return { note: "the mirror has no agent folder, so no skill permission is rewritten." };
+	const granted = skillCatalogue(audit);
+	const rewritten = fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => {
+		rewriteAgentSkills(path.join(dir, name), granted.get(path.basename(name, ".md")) ?? []);
+		return name;
+	});
+	const compacted = compactSkillDescriptions(mirrorDir, audit);
+	const compactNote = compacted.changed.length > 0 ? ` Shortened the granted skill descriptions of ${compacted.changed.join(", ")}.` : "";
+	return { note: `rewrote permission.skill in ${rewritten.join(", ")} with "*": deny and the granted skills.${compactNote}` };
+};
+var usesBuiltinTools = (body) => /\b(?:session_rename|session_move|worktree_create|worktree_list|worktree_remove|list_mcp_resources|read_mcp_resource|opencode_models)\b/.test(body) || body.includes("tools.opencode.");
+var scopeBuiltinTools = (mirrorDir, audit) => {
+	const result = rewriteAgentPermissions(mirrorDir, audit, (permission, body) => {
+		if (usesBuiltinTools(body)) return false;
+		if (permission["opencode_*"] === "deny") return false;
+		permission["opencode_*"] = "deny";
+		return true;
+	});
+	if (result.changed.length === 0) return { note: "no workflow agent permission was rewritten for the built-in OpenCode tools." };
+	return { note: `denied the unused opencode_* built-in tools in ${result.changed.join(", ")}.` };
+};
+var scopeMcpTools = (mirrorDir, audit) => {
+	const servers = mcpEntries(mirrorDir).map(([name]) => name);
+	if (servers.length === 0) return { note: "the mirror declares no MCP server, so no MCP tool permission is rewritten." };
+	const touched = /* @__PURE__ */ new Set();
+	const result = rewriteAgentPermissions(mirrorDir, audit, (permission, body) => {
+		let changed = false;
+		for (const server of servers) {
+			if (body.includes(`${server}_`) || body.includes(`tools.${server}.`)) continue;
+			const key = `${server}_*`;
+			if (permission[key] === "deny") continue;
+			permission[key] = "deny";
+			touched.add(key);
+			changed = true;
+		}
+		return changed;
+	});
+	if (result.changed.length === 0) return { note: "no workflow agent permission was rewritten for the MCP tools." };
+	return { note: `denied the unreferenced MCP tools (${[...touched].sort().join(", ")}) in ${result.changed.join(", ")}.` };
+};
+var memoryEntry = (entry) => {
 	const name = typeof entry === "string" ? entry : entry?.package;
 	if (typeof name !== "string" || !name.startsWith(MEMORY_PACKAGE)) return entry;
 	return `${MEMORY_PACKAGE}@${MEMORY_PIN}`;
-}
-function pinMemoryPlugin(mirrorDir) {
+};
+var pinMemoryPlugin = (mirrorDir) => {
 	const file = path.join(mirrorDir, "opencode.json");
 	if (!fs.existsSync(file)) return { note: "the mirror has no opencode.json, so no memory plugin is pinned." };
 	const config = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -4997,405 +5032,48 @@ function pinMemoryPlugin(mirrorDir) {
 	else if (typeof plugin === "string") config.plugin = memoryEntry(plugin);
 	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 	return { note: `pinned ${MEMORY_PACKAGE} to ${MEMORY_PIN} in the mirror opencode.json.` };
-}
-function removeMcp(mirrorDir) {
+};
+var removeMcp = (mirrorDir) => {
 	const file = path.join(mirrorDir, "opencode.json");
 	if (!fs.existsSync(file)) return { note: "the mirror has no opencode.json, so no MCP server is declared." };
 	const config = JSON.parse(fs.readFileSync(file, "utf8"));
 	delete config.mcp;
 	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 	return { note: "removed mcp from the mirror opencode.json; its plugins and stub provider stay." };
-}
-function skillCatalogue(audit) {
-	const granted = /* @__PURE__ */ new Map();
-	for (const block of audit.blocks) {
-		if (block.layer !== "skill-catalogue") continue;
-		const skill = block.id.replace(/^skill:/, "");
-		for (const agent of block.agents ?? []) granted.set(agent, [...granted.get(agent) ?? [], skill]);
+};
+var scopeMemory = (mirrorDir, audit) => {
+	const pinned = pinMemoryPlugin(mirrorDir);
+	const agents = new Set(workflowAgents(audit));
+	const memoryDir = path.join(mirrorDir, ".opencode", "memory");
+	const removed = [];
+	if (fs.existsSync(memoryDir)) for (const name of fs.readdirSync(memoryDir).filter((entry) => entry.endsWith(".md")).sort()) {
+		const file = path.join(memoryDir, name);
+		const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+		const label = typeof parsed?.fields.label === "string" && parsed.fields.label.trim() ? parsed.fields.label.trim() : path.basename(name, ".md");
+		if (label === "project" || agents.has(label)) continue;
+		fs.rmSync(file);
+		removed.push(name);
 	}
-	return granted;
-}
-function rewriteAgentSkills(file, skills) {
-	const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-	const header = text.match(/^---\n([\s\S]*?)\n---\n?/);
-	const fields = header ? (0, import_dist.parse)(header[1] ?? "") ?? {} : {};
-	const body = header ? text.slice(header[0].length) : text;
-	const permission = fields.permission && typeof fields.permission === "object" && !Array.isArray(fields.permission) ? { ...fields.permission } : {};
-	permission.skill = Object.fromEntries([["*", "deny"], ...skills.map((skill) => [skill, "allow"])]);
-	fs.writeFileSync(file, `---\n${(0, import_dist.stringify)({
-		...fields,
-		permission
-	})}---\n${body}`);
-}
-function denySkillCatalogue(mirrorDir, audit) {
-	const dir = path.join(mirrorDir, ".opencode", "agents");
-	if (!fs.existsSync(dir)) return { note: "the mirror has no agent folder, so no skill permission is rewritten." };
-	const granted = skillCatalogue(audit);
-	return { note: `rewrote permission.skill in ${fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => {
-		rewriteAgentSkills(path.join(dir, name), granted.get(path.basename(name, ".md")) ?? []);
-		return name;
-	}).join(", ")} with "*": deny and the granted skills.` };
-}
-/** The one change of a prefix step, applied to a stage mirror only: `m2-skills`, `m3-mcp` and `m4-memory`. */
-function applyStep(stepId, mirrorDir, audit) {
+	return { note: `${pinned.note} Removed ${removed.length} memory blocks outside the workflow (${removed.join(", ") || "none"}).` };
+};
+var applyStep = (stepId, mirrorDir, audit) => {
 	switch (stepId) {
+		case "m1-scope": return scopeBuiltinTools(mirrorDir, audit);
 		case "m2-skills": return denySkillCatalogue(mirrorDir, audit);
 		case "m3-mcp": return removeMcp(mirrorDir);
-		case "m4-memory": return pinMemoryPlugin(mirrorDir);
-		default: return { note: `${stepId} is not a prefix change, so the mirror is unchanged.` };
+		case "m4-memory": return scopeMemory(mirrorDir, audit);
+		case "m5-optimizer": return scopeMcpTools(mirrorDir, audit);
+		default: return { note: `${stepId} has no mirror change.` };
 	}
-}
-/** The steps the baseline is compared against: `baseline` first, then one stage per catalogued step of the workflow. */
-function stagePlan(workflow) {
-	return [{
-		stage: "baseline",
-		kind: "baseline"
-	}, ...MEASUREMENT_STEPS.filter((step) => step.workflow === workflow && step.tool === "opencode").map((step) => ({
-		stage: step.id,
-		kind: PREFIX_STEPS.has(step.id) ? "prefix" : "skip"
-	}))];
-}
-function firstStaticAgent(spec) {
-	for (const node of spec.nodes) {
-		if (node.kind !== "llm") continue;
-		if (typeof node.agent === "string") return node.agent;
-		const named = node.agents?.find((entry) => typeof entry.agent === "string")?.agent;
-		if (typeof named === "string") return named;
-	}
-}
-function workflowAgent(workflow) {
-	const spec = expandWorkflowDir(workflowsDir()).get(workflow);
-	const agent = spec ? firstStaticAgent(spec) : void 0;
-	if (!agent) throw new Error(`workflow ${workflow} configures no static agent, so there is nothing to measure`);
-	return agent;
-}
-function consentFile(projectDir) {
-	return path.join(path.resolve(projectDir), ".factory", "analysis-consent.json");
-}
-/** The fingerprints the operator consented to, newest last. */
-function readConsent(projectDir) {
-	const file = consentFile(projectDir);
-	if (!fs.existsSync(file)) return [];
-	try {
-		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-		const list = Array.isArray(parsed) ? parsed : parsed?.fingerprints;
-		return Array.isArray(list) ? list.filter((entry) => typeof entry === "string") : [];
-	} catch {
-		return [];
-	}
-}
-/** Records the resolved fingerprint as consented; the consent file is only written here. */
-function recordConsent(projectDir, fingerprint) {
-	const fingerprints = [.../* @__PURE__ */ new Set([...readConsent(projectDir), fingerprint])].slice(-20);
-	writeFileAtomic(consentFile(projectDir), `${JSON.stringify({ fingerprints }, null, 2)}\n`);
-	return fingerprints;
-}
-function approvedSteps$1(projectDir, workflow) {
-	const approvals = defaultApprovalsFile(projectDir);
-	if (!fs.existsSync(approvals)) return /* @__PURE__ */ new Set();
-	return new Set(readApprovalSteps({
-		approvals,
-		workflow
-	}));
-}
-async function imageComponentOf(runner) {
-	if (runner.available && !await runner.available()) throw new Error("Docker is not available, so no analysis can run: install Docker or start its daemon.");
-	if (!runner.imageComponent) return "image: absent";
-	const image = await runner.imageComponent();
-	if (image === "docker: absent") throw new Error("Docker is not available, so no analysis can run: install Docker or start its daemon.");
-	return image;
-}
-async function currentFingerprintOf(runner, projectDir, image) {
-	return runner.fingerprint ? runner.fingerprint(projectDir) : environmentFingerprint(projectDir, () => image);
-}
-async function resolvedFingerprintOf(runner, projectDir, image) {
-	return runner.fingerprint ? runner.fingerprint(projectDir, image) : environmentFingerprint(projectDir, () => image);
-}
-async function ensureImageOf(runner, image) {
-	if (runner.ensureImage) {
-		const ensured = await runner.ensureImage();
-		return typeof ensured === "string" && ensured.length > 0 ? ensured : image;
-	}
-	if (image !== "image: absent") return image;
-	await runner.pull?.();
-	const pulled = runner.imageComponent ? await runner.imageComponent() : image;
-	if (pulled === "image: absent" || pulled === "docker: absent") throw new Error(`the pinned image ${ANALYSIS_IMAGE} is neither present nor pullable, so no analysis can run.`);
-	return pulled;
-}
-function stageSpec(state, stage, runDir, audit) {
-	const mirrorDir = path.join(runDir, stage);
-	fs.rmSync(mirrorDir, {
-		recursive: true,
-		force: true
-	});
-	fs.mkdirSync(path.join(mirrorDir, "state"), { recursive: true });
-	mirrorProject(state.projectDir, mirrorDir);
-	const applied = stage === "baseline" ? null : applyStep(stage, mirrorDir, audit);
-	return {
-		spec: {
-			...dockerStageArgs({
-				projectId: state.projectId,
-				runId: state.runId,
-				stage,
-				runDir,
-				cacheDir: packageCache(),
-				opencodeBin: state.binary.path,
-				uid: userId(),
-				gid: groupId(),
-				agent: state.agent,
-				model: STUB_MODEL,
-				mcpPaths: mcpPaths(mirrorDir)
-			}),
-			stage,
-			runId: state.runId,
-			projectId: state.projectId
-		},
-		note: applied?.note ?? null
-	};
-}
-function stageAudit(projectDir, workflow) {
-	return auditOpenCode({
-		projectDir,
-		workflow,
-		workflowsDir: workflowsDir()
-	});
-}
-function finishFailure(state, error) {
-	finishRun(state.projectDir, state.runId, {
-		status: "failed",
-		finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
-		error
-	});
-}
-function removeRunDir(state) {
-	if (process.env.FACTORY_ANALYSIS_KEEP === "1") return;
-	fs.rmSync(path.join(state.projectDir, ".factory", "analysis", state.runId), {
-		recursive: true,
-		force: true
-	});
-}
-async function runStages(state) {
-	const projectDir = state.projectDir;
-	const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
-	let baselineTokens = null;
-	let failure = null;
-	try {
-		const audit = stageAudit(projectDir, state.workflow);
-		const approved = approvedSteps$1(projectDir, state.workflow);
-		for (const planned of stagePlan(state.workflow)) {
-			if (state.cancelled) return;
-			if (failure) {
-				appendStage(projectDir, {
-					runId: state.runId,
-					stage: planned.stage,
-					status: "unapproved",
-					note: `not run: ${failure}`
-				});
-				continue;
-			}
-			if (planned.kind === "skip") {
-				appendStage(projectDir, {
-					runId: state.runId,
-					stage: planned.stage,
-					status: "skipped",
-					note: `${planned.stage} is not a prefix change; the analysis measures the baseline and the prefix steps.`
-				});
-				continue;
-			}
-			if (planned.kind === "prefix" && !approved.has(planned.stage)) {
-				appendStage(projectDir, {
-					runId: state.runId,
-					stage: planned.stage,
-					status: "unapproved",
-					note: `${planned.stage} has no recorded approval; apply the step first.`
-				});
-				continue;
-			}
-			appendStage(projectDir, {
-				runId: state.runId,
-				stage: planned.stage,
-				status: "running"
-			});
-			state.stage = planned.stage;
-			const logFile = path.join(runDir, planned.stage, "container.log");
-			try {
-				const { spec, note } = stageSpec(state, planned.stage, runDir, audit);
-				const measurement = await state.runner.runStage(spec);
-				if (state.cancelled) return;
-				const capturedTokens = charToTokens(measurement.systemChars);
-				const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
-				if (planned.kind === "baseline") baselineTokens = capturedTokens;
-				updateStage(projectDir, state.runId, planned.stage, {
-					status: "completed",
-					capturedTokens,
-					systemChars: measurement.systemChars,
-					toolCount: measurement.toolCount,
-					requestBytes: measurement.requestBytes,
-					deltaVsBaseline,
-					note,
-					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-				});
-			} catch (error) {
-				if (state.cancelled) return;
-				failure = errorMessage(error);
-				updateStage(projectDir, state.runId, planned.stage, {
-					status: "failed",
-					note: `${failure} (log ${logFile})`,
-					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-				});
-			} finally {
-				state.stage = null;
-			}
-		}
-		if (state.cancelled) return;
-		if (failure) finishFailure(state, failure);
-		else finishRun(projectDir, state.runId, {
-			status: "completed",
-			finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			...baselineTokens === null ? {} : { baselineTokens },
-			fingerprint: state.fingerprint
-		});
-	} catch (error) {
-		if (state.cancelled) return;
-		finishFailure(state, errorMessage(error));
-	} finally {
-		if (state.cancelled) return;
-		removeRunDir(state);
-		liveRuns.delete(state.runId);
-	}
-}
-/**
-* Starts one analysis run of a workflow: it verifies the consent fingerprint, ensures the pinned image, records the
-* resolved consent and launches the baseline and the approved prefix steps in the background. Returns the run id.
-*/
-async function startAnalysis(input, runner = defaultAnalysisRunner()) {
-	const projectDir = path.resolve(input.projectDir);
-	if (!fs.existsSync(projectDir) || !fs.statSync(projectDir).isDirectory()) throw new Error(`project folder ${projectDir} does not exist`);
-	if (input.tool !== "opencode") throw new Error(`the analysis measures OpenCode: there is no ${input.tool} capture runner yet`);
-	const agent = workflowAgent(input.workflow);
-	const image = await imageComponentOf(runner);
-	const binary = openCodeBinary();
-	if (!binary.executable) throw new Error(`the OpenCode binary ${binary.path} is missing or not executable: set OPENCODE_BIN or install OpenCode.`);
-	const current = await currentFingerprintOf(runner, projectDir, image);
-	if (input.consent !== current) throw new Error(`the consent fingerprint ${input.consent || "(none)"} does not match the current fingerprint ${current}: consent to the current environment first.`);
-	const resolved = await resolvedFingerprintOf(runner, projectDir, await ensureImageOf(runner, image));
-	recordConsent(projectDir, resolved);
-	const runId = `analysis-${crypto.randomBytes(4).toString("hex")}`;
-	const projectId = input.projectId?.trim() || path.basename(projectDir);
-	recordRun(projectDir, {
-		id: runId,
-		projectId,
-		workflow: input.workflow,
-		tool: input.tool,
-		agent,
-		status: "running",
-		startedAt: (/* @__PURE__ */ new Date()).toISOString(),
-		fingerprint: resolved
-	});
-	const state = {
-		runId,
-		projectId,
-		projectDir,
-		workflow: input.workflow,
-		tool: input.tool,
-		agent,
-		binary,
-		runner,
-		stage: null,
-		cancelled: false,
-		fingerprint: resolved
-	};
-	liveRuns.set(runId, state);
-	runStages(state).catch(() => void 0);
-	return runId;
-}
-/** Stops one run: removes its stage container, marks the run and its running stage `stopped` and drops the mirrors. */
-async function stopAnalysis(runId) {
-	const state = liveRuns.get(runId);
-	if (!state) return;
-	state.cancelled = true;
-	const running = state.stage;
-	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
-	if (running) {
-		const stages = [running];
-		if (state.runner.stopRun) await state.runner.stopRun({
-			projectId: state.projectId,
-			runId,
-			stages
-		});
-		else await state.runner.remove?.(containerName(state.projectId, runId, running));
-		updateStage(state.projectDir, runId, running, {
-			status: "stopped",
-			finishedAt,
-			note: "stopped from the viewer"
-		});
-	}
-	finishRun(state.projectDir, runId, {
-		status: "stopped",
-		finishedAt
-	});
-	fs.rmSync(path.join(state.projectDir, ".factory", "analysis", runId), {
-		recursive: true,
-		force: true
-	});
-	liveRuns.delete(runId);
-}
-function liveAnalysisRun(runId) {
-	const state = liveRuns.get(runId);
-	return state ? {
-		runId: state.runId,
-		projectId: state.projectId,
-		projectDir: state.projectDir,
-		workflow: state.workflow,
-		tool: state.tool,
-		status: "running"
-	} : void 0;
-}
-function liveRunFor(projectId, workflow) {
-	const state = [...liveRuns.values()].find((candidate) => candidate.projectId === projectId && candidate.workflow === workflow);
-	return state ? liveAnalysisRun(state.runId) : void 0;
-}
-function liveRunIds(projectDir) {
-	const root = path.resolve(projectDir);
-	return [...liveRuns.values()].filter((candidate) => candidate.projectDir === root).map((candidate) => candidate.runId);
-}
-function recoverWith(runner, projectId, live) {
-	const recover = runner.recover;
-	if (!recover) return [];
-	return recover.length >= 2 ? recover(projectId, [...live]) : recover({
-		projectId,
-		live
-	});
-}
-/** Marks every `running` row of another viewer process `stopped`, so a crash never leaves a live row behind. */
-function markLeftoverStopped(projectDir, projectId, live) {
-	const { runs, stages } = history(projectDir);
-	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
-	for (const run of runs) {
-		if (run.status !== "running" || live.includes(run.id)) continue;
-		if (run.projectId && run.projectId !== projectId) continue;
-		finishRun(projectDir, run.id, {
-			status: "stopped",
-			finishedAt
-		});
-		for (const stage of stages) {
-			if (stage.runId !== run.id || stage.status !== "running" && stage.status !== "unknown") continue;
-			updateStage(projectDir, run.id, stage.stage, {
-				status: "stopped",
-				finishedAt,
-				note: "viewer restarted"
-			});
-		}
-	}
-}
+};
+// src/analysis-recovery.ts
 var ownContainerRun = /^analysis-[0-9a-f]+-(?:baseline|m\d+-[a-z]+)$/;
-/** The run id of a container of this project, or null for another project's container of a longer project id. */
-function ownRunOf(name, prefix) {
+var ownRunOf = (name, prefix) => {
 	if (!name.startsWith(prefix)) return null;
 	const runId = name.slice(prefix.length);
 	return ownContainerRun.test(runId) ? runId : null;
-}
-function removeLeftoverContainers(projectId, liveRunIds) {
+};
+var removeLeftoverContainers = (projectId, liveRunIds) => {
 	const prefix = `factory-analysis-${projectId}-`;
 	let listing = "";
 	try {
@@ -5439,34 +5117,187 @@ function removeLeftoverContainers(projectId, liveRunIds) {
 		}
 	}
 	return removed;
-}
-/**
-* The recovery the viewer runs on startup or on first use: it removes every `factory-analysis-<projectId>-*`
-* container of a crashed run, skipping the ids still live in this process, then marks their rows stopped.
-*/
-async function recoverAnalysis(input, runner) {
-	const live = liveRunIds(input.projectDir);
-	const removed = runner ? await recoverWith(runner, input.projectId, live) : removeLeftoverContainers(input.projectId, live);
-	markLeftoverStopped(input.projectDir, input.projectId, live);
-	return { removed: [...removed] };
-}
-/** The Docker runner of this module: the pinned image, one container per stage and the capture stub of each stage. */
-function defaultAnalysisRunner() {
-	return {
-		imageComponent: () => dockerImageComponent(),
-		pull: () => {
-			execFileSync("docker", ["pull", ANALYSIS_IMAGE], {
-				stdio: "ignore",
-				timeout: 6e5
+};
+var recoverWith = (runner, projectId, live) => {
+	const recover = runner.recover;
+	if (!recover) return [];
+	return recover.length >= 2 ? recover(projectId, [...live]) : recover({
+		projectId,
+		live
+	});
+};
+var markLeftoverStopped = (projectDir, projectId, live) => {
+	const { runs, stages } = history(projectDir);
+	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+	for (const run of runs) {
+		if (run.status !== "running" || live.includes(run.id)) continue;
+		if (run.projectId && run.projectId !== projectId) continue;
+		finishRun(projectDir, run.id, {
+			status: "stopped",
+			finishedAt
+		});
+		for (const stage of stages) {
+			if (stage.runId !== run.id || stage.status !== "running" && stage.status !== "unknown") continue;
+			updateStage(projectDir, run.id, stage.stage, {
+				status: "stopped",
+				finishedAt,
+				note: "viewer restarted"
 			});
-		},
-		runStage: runDockerStage,
-		remove: (name) => removeContainer(name),
-		recover: (projectId, liveRunIds) => removeLeftoverContainers(projectId, liveRunIds)
+		}
+	}
+};
+// src/analysis-docker.ts
+var STUB_MODEL = "stub/probe";
+var STAGE_TIMEOUT_MS = 6e5;
+var containerName = (projectId, runId, stage) => `factory-analysis-${projectId}-${runId}-${stage}`;
+var packageCache = () => path.join(os.homedir(), ".cache", "opencode");
+var userId = () => typeof process.getuid === "function" ? process.getuid() : 0;
+var groupId = () => typeof process.getgid === "function" ? process.getgid() : 0;
+var packageRoot = (file) => {
+	let dir = path.dirname(file);
+	for (;;) {
+		if (fs.existsSync(path.join(dir, "package.json")) || fs.existsSync(path.join(dir, ".git"))) return dir;
+		const parent = path.dirname(dir);
+		if (parent === dir) return null;
+		dir = parent;
+	}
+};
+var mountRoots = (files) => {
+	const roots = /* @__PURE__ */ new Set();
+	for (const file of files) {
+		if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
+		const root = packageRoot(file);
+		if (root) roots.add(root);
+	}
+	return [...roots].sort((left, right) => left.localeCompare(right));
+};
+var STAGE_SCRIPT = [
+	"opencode serve --hostname 127.0.0.1 --port \"$OPENCODE_STAGE_PORT\" --print-logs >/state/server.log 2>&1 &",
+	"pid=$!",
+	"trap 'kill $pid 2>/dev/null || true' EXIT",
+	"for i in $(seq 1 300); do grep -q \"server listening\" /state/server.log && break; sleep 0.1; done",
+	"grep -q \"server listening\" /state/server.log || { cat /state/server.log >&2; exit 1; }",
+	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" warmup >/state/warmup.log 2>&1 || { cat /state/warmup.log >&2; exit 1; }",
+	"if [ \"$ANALYSIS_MCP_SERVERS\" -gt 0 ]; then",
+	"  for i in $(seq 1 300); do",
+	"    count=$(grep -c \"mcp connected\" /state/server.log || true)",
+	"    [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] && break",
+	"    sleep 0.1",
+	"  done",
+	"  count=$(grep -c \"mcp connected\" /state/server.log || true)",
+	"  [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] || { cat /state/server.log >&2; exit 1; }",
+	"fi",
+	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" ping >/state/ping.log 2>&1 || { cat /state/ping.log >&2; exit 1; }"
+].join("\n");
+var mcpPaths = (mirrorDir) => mcpEntries(mirrorDir).map(([, entry]) => entry?.command).filter((command) => Array.isArray(command) && command.every((part) => typeof part === "string")).flatMap((command) => command.filter((part) => path.isAbsolute(part)));
+var mcpServerCount = (mirrorDir) => mcpEntries(mirrorDir).length;
+var freePort = () => new Promise((resolve, reject) => {
+	const server = net.createServer();
+	server.once("error", reject);
+	server.listen(0, "127.0.0.1", () => {
+		const address = server.address();
+		const port = typeof address === "object" && address ? address.port : 4096;
+		server.close(() => resolve(port));
+	});
+});
+var dockerStageArgs = (input) => {
+	const mirrorDir = path.join(input.runDir, input.stage);
+	const stateDir = path.join(mirrorDir, "state");
+	const name = containerName(input.projectId, input.runId, input.stage);
+	return {
+		name,
+		args: [
+			"run",
+			"--rm",
+			"--name",
+			name,
+			"--network",
+			"host",
+			"--user",
+			`${input.uid}:${input.gid}`,
+			"-w",
+			"/work",
+			"-v",
+			`${mirrorDir}:/work`,
+			"-v",
+			`${stateDir}:/state`,
+			"-v",
+			`${input.cacheDir}:/cache/opencode`,
+			"-v",
+			`${input.opencodeBin}:/usr/local/bin/opencode:ro`,
+			...mountRoots(input.mcpPaths).flatMap((root) => ["-v", `${root}:${root}:ro`]),
+			"-e",
+			"HOME=/state",
+			"-e",
+			"PWD=/work",
+			"-e",
+			"XDG_CONFIG_HOME=/state/config",
+			"-e",
+			"XDG_DATA_HOME=/state/data",
+			"-e",
+			"XDG_STATE_HOME=/state/state",
+			"-e",
+			"XDG_RUNTIME_DIR=/state/runtime",
+			"-e",
+			"XDG_CACHE_HOME=/cache",
+			"-e",
+			"OPENCODE_DISABLE_FILEWATCHER=true",
+			"-e",
+			"OPENCODE_FILEWATCHER_DISABLE=true",
+			"-e",
+			"OPENCODE_PASSWORD=analysis-stage",
+			"-e",
+			`OPENCODE_STAGE_PORT=${input.port ?? 4096}`,
+			"-e",
+			`ANALYSIS_MCP_SERVERS=${input.mcpServers ?? 0}`,
+			"-e",
+			`ANALYSIS_AGENT=${input.agent}`,
+			"-e",
+			`ANALYSIS_MODEL=${input.model}`,
+			ANALYSIS_IMAGE,
+			"sh",
+			"-c",
+			STAGE_SCRIPT
+		],
+		logFile: path.join(mirrorDir, "container.log"),
+		mirrorDir,
+		stateDir
 	};
-}
-/** Force-removes one container by name, ignoring a container the exit already reaped or a Docker that fails. */
-function removeContainer(name) {
+};
+var stageSpecFor = async (input) => {
+	const mirrorDir = path.join(input.runDir, input.stage);
+	fs.rmSync(mirrorDir, {
+		recursive: true,
+		force: true
+	});
+	fs.mkdirSync(path.join(mirrorDir, "state"), { recursive: true });
+	mirrorProject(input.projectDir, mirrorDir);
+	const applied = input.stage === "baseline" ? null : applyStep(input.stage, mirrorDir, input.audit);
+	return {
+		spec: {
+			...dockerStageArgs({
+				projectId: input.projectId,
+				runId: input.runId,
+				stage: input.stage,
+				runDir: input.runDir,
+				cacheDir: packageCache(),
+				opencodeBin: input.opencodeBin,
+				uid: userId(),
+				gid: groupId(),
+				agent: input.agent,
+				model: STUB_MODEL,
+				mcpPaths: mcpPaths(mirrorDir),
+				mcpServers: mcpServerCount(mirrorDir),
+				port: await freePort()
+			}),
+			stage: input.stage,
+			runId: input.runId,
+			projectId: input.projectId
+		},
+		note: applied?.note ?? null
+	};
+};
+var removeContainer = (name) => {
 	try {
 		execFileSync("docker", [
 			"rm",
@@ -5479,36 +5310,32 @@ function removeContainer(name) {
 	} catch {
 		return;
 	}
-}
-/** Runs one container to its exit, streaming its stderr into the log file; `null` means the timeout killed it. */
-function runContainer(name, args, logFile, timeoutMs) {
-	return new Promise((resolve, reject) => {
-		const log = fs.openSync(logFile, "w");
-		const child = spawn("docker", args, { stdio: [
-			"ignore",
-			"ignore",
-			log
-		] });
-		let done = false;
-		const finish = (value, error) => {
-			if (done) return;
-			done = true;
-			clearTimeout(timer);
-			fs.closeSync(log);
-			if (error) reject(error instanceof Error ? error : new Error(String(error)));
-			else resolve(value);
-		};
-		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			removeContainer(name);
-			finish(null);
-		}, timeoutMs);
-		child.once("error", (error) => finish(null, error));
-		child.once("exit", (code) => finish(code));
-	});
-}
-/** Runs one stage in Docker against the capture stub and reads the request OpenCode really sent. */
-async function runDockerStage(spec) {
+};
+var runContainer = (name, args, logFile, timeoutMs) => new Promise((resolve, reject) => {
+	const log = fs.openSync(logFile, "w");
+	const child = spawn("docker", args, { stdio: [
+		"ignore",
+		"ignore",
+		log
+	] });
+	let done = false;
+	const finish = (value, error) => {
+		if (done) return;
+		done = true;
+		clearTimeout(timer);
+		fs.closeSync(log);
+		if (error) reject(error instanceof Error ? error : new Error(String(error)));
+		else resolve(value);
+	};
+	const timer = setTimeout(() => {
+		child.kill("SIGKILL");
+		removeContainer(name);
+		finish(null);
+	}, timeoutMs);
+	child.once("error", (error) => finish(null, error));
+	child.once("exit", (code) => finish(code));
+});
+var runDockerStage = async (spec) => {
 	const stub = await startCaptureStub();
 	try {
 		writeStubProvider(spec.mirrorDir, stub.port);
@@ -5525,7 +5352,294 @@ async function runDockerStage(spec) {
 	} finally {
 		await stub.close();
 	}
-}
+};
+var defaultAnalysisRunner = () => ({
+	imageComponent: () => dockerImageComponent(),
+	pull: () => {
+		execFileSync("docker", ["pull", ANALYSIS_IMAGE], {
+			stdio: "ignore",
+			timeout: 6e5
+		});
+	},
+	runStage: runDockerStage,
+	remove: (name) => removeContainer(name),
+	recover: (projectId, liveRunIds) => removeLeftoverContainers(projectId, liveRunIds)
+});
+// src/cache-analysis.ts
+var liveRuns = /* @__PURE__ */ new Map();
+var liveRunIds = (projectDir) => {
+	const root = path.resolve(projectDir);
+	return [...liveRuns.values()].filter((candidate) => candidate.projectDir === root).map((candidate) => candidate.runId);
+};
+var stagePlan = (workflow) => {
+	return [{
+		stage: "baseline",
+		kind: "baseline"
+	}, ...MEASUREMENT_STEPS.filter((step) => step.workflow === workflow && step.tool === "opencode").map((step) => ({
+		stage: step.id,
+		kind: "prefix"
+	}))];
+};
+var firstStaticAgent = (spec) => {
+	for (const node of spec.nodes) {
+		if (node.kind !== "llm") continue;
+		if (typeof node.agent === "string") return node.agent;
+		const named = node.agents?.find((entry) => typeof entry.agent === "string")?.agent;
+		if (typeof named === "string") return named;
+	}
+};
+var workflowAgent = (workflow) => {
+	const spec = expandWorkflowDir(workflowsDir()).get(workflow);
+	const agent = spec ? firstStaticAgent(spec) : void 0;
+	if (!agent) throw new Error(`workflow ${workflow} configures no static agent, so there is nothing to measure`);
+	return agent;
+};
+var consentFile = (projectDir) => path.join(path.resolve(projectDir), ".factory", "analysis-consent.json");
+var readConsent = (projectDir) => {
+	const file = consentFile(projectDir);
+	if (!fs.existsSync(file)) return [];
+	try {
+		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+		const list = Array.isArray(parsed) ? parsed : parsed?.fingerprints;
+		return Array.isArray(list) ? list.filter((entry) => typeof entry === "string") : [];
+	} catch {
+		return [];
+	}
+};
+var recordConsent = (projectDir, fingerprint) => {
+	const fingerprints = [.../* @__PURE__ */ new Set([...readConsent(projectDir), fingerprint])].slice(-20);
+	writeFileAtomic(consentFile(projectDir), `${JSON.stringify({ fingerprints }, null, 2)}\n`);
+	return fingerprints;
+};
+var approvedSteps$1 = (projectDir, workflow) => {
+	const approvals = defaultApprovalsFile(projectDir);
+	if (!fs.existsSync(approvals)) return /* @__PURE__ */ new Set();
+	return new Set(readApprovalSteps({
+		approvals,
+		workflow
+	}));
+};
+var imageComponentOf = async (runner) => {
+	if (runner.available && !await runner.available()) throw new Error("Docker is not available, so no analysis can run: install Docker or start its daemon.");
+	if (!runner.imageComponent) return "image: absent";
+	const image = await runner.imageComponent();
+	if (image === "docker: absent") throw new Error("Docker is not available, so no analysis can run: install Docker or start its daemon.");
+	return image;
+};
+var currentFingerprintOf = async (runner, projectDir, image) => runner.fingerprint ? runner.fingerprint(projectDir) : environmentFingerprint(projectDir, () => image);
+var resolvedFingerprintOf = async (runner, projectDir, image) => runner.fingerprint ? runner.fingerprint(projectDir, image) : environmentFingerprint(projectDir, () => image);
+var ensureImageOf = async (runner, image) => {
+	if (runner.ensureImage) {
+		const ensured = await runner.ensureImage();
+		return typeof ensured === "string" && ensured.length > 0 ? ensured : image;
+	}
+	if (image !== "image: absent") return image;
+	await runner.pull?.();
+	const pulled = runner.imageComponent ? await runner.imageComponent() : image;
+	if (pulled === "image: absent" || pulled === "docker: absent") throw new Error(`the pinned image ${ANALYSIS_IMAGE} is neither present nor pullable, so no analysis can run.`);
+	return pulled;
+};
+var stageAudit = (projectDir, workflow) => auditOpenCode({
+	projectDir,
+	workflow,
+	workflowsDir: workflowsDir()
+});
+var finishFailure = (state, error) => {
+	finishRun(state.projectDir, state.runId, {
+		status: "failed",
+		finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		error
+	});
+};
+var removeRunDir = (state) => {
+	if (process.env.FACTORY_ANALYSIS_KEEP === "1") return;
+	fs.rmSync(path.join(state.projectDir, ".factory", "analysis", state.runId), {
+		recursive: true,
+		force: true
+	});
+};
+var runStages = async (state) => {
+	const projectDir = state.projectDir;
+	const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
+	let baselineTokens = null;
+	let failure = null;
+	try {
+		const audit = stageAudit(projectDir, state.workflow);
+		const approved = approvedSteps$1(projectDir, state.workflow);
+		for (const planned of stagePlan(state.workflow)) {
+			if (state.cancelled) return;
+			if (failure) {
+				appendStage(projectDir, {
+					runId: state.runId,
+					stage: planned.stage,
+					status: "unapproved",
+					note: `not run: ${failure}`
+				});
+				continue;
+			}
+			if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+				appendStage(projectDir, {
+					runId: state.runId,
+					stage: planned.stage,
+					status: "unapproved",
+					note: `${planned.stage} has no recorded approval; apply the step first.`
+				});
+				continue;
+			}
+			appendStage(projectDir, {
+				runId: state.runId,
+				stage: planned.stage,
+				status: "running"
+			});
+			state.stage = planned.stage;
+			const logFile = path.join(runDir, planned.stage, "container.log");
+			try {
+				const { spec, note } = await stageSpecFor({
+					projectDir,
+					projectId: state.projectId,
+					runId: state.runId,
+					stage: planned.stage,
+					runDir,
+					opencodeBin: state.binary.path,
+					agent: state.agent,
+					audit
+				});
+				const measurement = await state.runner.runStage(spec);
+				if (state.cancelled) return;
+				const capturedTokens = charToTokens(measurement.systemChars);
+				const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
+				if (planned.kind === "baseline") baselineTokens = capturedTokens;
+				updateStage(projectDir, state.runId, planned.stage, {
+					status: "completed",
+					capturedTokens,
+					systemChars: measurement.systemChars,
+					toolCount: measurement.toolCount,
+					requestBytes: measurement.requestBytes,
+					deltaVsBaseline,
+					note,
+					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+				});
+			} catch (error) {
+				if (state.cancelled) return;
+				failure = errorMessage(error);
+				updateStage(projectDir, state.runId, planned.stage, {
+					status: "failed",
+					note: `${failure} (log ${logFile})`,
+					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+				});
+			} finally {
+				state.stage = null;
+			}
+		}
+		if (state.cancelled) return;
+		if (failure) finishFailure(state, failure);
+		else finishRun(projectDir, state.runId, {
+			status: "completed",
+			finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+			...baselineTokens === null ? {} : { baselineTokens },
+			fingerprint: state.fingerprint
+		});
+	} catch (error) {
+		if (state.cancelled) return;
+		finishFailure(state, errorMessage(error));
+	} finally {
+		if (state.cancelled) return;
+		removeRunDir(state);
+		liveRuns.delete(state.runId);
+	}
+};
+var startAnalysis = async (input, runner = defaultAnalysisRunner()) => {
+	const projectDir = path.resolve(input.projectDir);
+	if (!fs.existsSync(projectDir) || !fs.statSync(projectDir).isDirectory()) throw new Error(`project folder ${projectDir} does not exist`);
+	if (input.tool !== "opencode") throw new Error(`the analysis measures OpenCode: there is no ${input.tool} capture runner yet`);
+	const agent = workflowAgent(input.workflow);
+	const image = await imageComponentOf(runner);
+	const binary = openCodeBinary();
+	if (!binary.executable) throw new Error(`the OpenCode binary ${binary.path} is missing or not executable: set OPENCODE_BIN or install OpenCode.`);
+	const current = await currentFingerprintOf(runner, projectDir, image);
+	if (input.consent !== current) throw new Error(`the consent fingerprint ${input.consent || "(none)"} does not match the current fingerprint ${current}: consent to the current environment first.`);
+	const resolved = await resolvedFingerprintOf(runner, projectDir, await ensureImageOf(runner, image));
+	recordConsent(projectDir, resolved);
+	const runId = `analysis-${crypto.randomBytes(4).toString("hex")}`;
+	const projectId = input.projectId?.trim() || path.basename(projectDir);
+	recordRun(projectDir, {
+		id: runId,
+		projectId,
+		workflow: input.workflow,
+		tool: input.tool,
+		agent,
+		status: "running",
+		startedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		fingerprint: resolved
+	});
+	const state = {
+		runId,
+		projectId,
+		projectDir,
+		workflow: input.workflow,
+		tool: input.tool,
+		agent,
+		binary,
+		runner,
+		stage: null,
+		cancelled: false,
+		fingerprint: resolved
+	};
+	liveRuns.set(runId, state);
+	runStages(state).catch(() => void 0);
+	return runId;
+};
+var stopAnalysis = async (runId) => {
+	const state = liveRuns.get(runId);
+	if (!state) return;
+	state.cancelled = true;
+	const running = state.stage;
+	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+	if (running) {
+		const stages = [running];
+		if (state.runner.stopRun) await state.runner.stopRun({
+			projectId: state.projectId,
+			runId,
+			stages
+		});
+		else await state.runner.remove?.(containerName(state.projectId, runId, running));
+		updateStage(state.projectDir, runId, running, {
+			status: "stopped",
+			finishedAt,
+			note: "stopped from the viewer"
+		});
+	}
+	finishRun(state.projectDir, runId, {
+		status: "stopped",
+		finishedAt
+	});
+	fs.rmSync(path.join(state.projectDir, ".factory", "analysis", runId), {
+		recursive: true,
+		force: true
+	});
+	liveRuns.delete(runId);
+};
+var liveAnalysisRun = (runId) => {
+	const state = liveRuns.get(runId);
+	return state ? {
+		runId: state.runId,
+		projectId: state.projectId,
+		projectDir: state.projectDir,
+		workflow: state.workflow,
+		tool: state.tool,
+		status: "running"
+	} : void 0;
+};
+var liveRunFor = (projectId, workflow) => {
+	const state = [...liveRuns.values()].find((candidate) => candidate.projectId === projectId && candidate.workflow === workflow);
+	return state ? liveAnalysisRun(state.runId) : void 0;
+};
+var recoverAnalysis = async (input, runner) => {
+	const live = liveRunIds(input.projectDir);
+	const removed = runner ? await recoverWith(runner, input.projectId, live) : removeLeftoverContainers(input.projectId, live);
+	markLeftoverStopped(input.projectDir, input.projectId, live);
+	return { removed: [...removed] };
+};
 // src/viewer-data.ts
 var RUN_ID = /^r-[a-f0-9]{8}$/;
 /** The workflow the stale badge starts: it brings the factory workflows back in line with their changed sources. */
