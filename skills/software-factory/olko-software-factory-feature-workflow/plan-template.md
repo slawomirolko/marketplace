@@ -79,6 +79,7 @@ flowchart TB
 - [ ] `cd factory && pnpm workflows:validate` (when workflow YAML or schema changed)
 - [ ] `node --test scripts/*.test.mjs` (when root scripts or marketplace files changed)
 - [ ] `cd factory && pnpm build` (when src or app changed)
+- [ ] `cd factory && pnpm --dir app test:e2e` (real viewer on `127.0.0.1:7340` with real data, when `factory/app/src/**`, `factory/app/dist/**`, `factory/app/e2e/**` or `factory/app/cypress/**` changed)
 
 ## Risks and open decisions
 - <risk or question; answered decisions are recorded with their answer>
