@@ -189,6 +189,8 @@ const runOpenCode = async (binary: string, projectDir: string, stateDir: string,
     XDG_STATE_HOME: path.join(stateDir, "state"),
     XDG_RUNTIME_DIR: path.join(stateDir, "runtime"),
     XDG_CACHE_HOME: cache,
+    OPENCODE_DISABLE_FILEWATCHER: "true",
+    OPENCODE_FILEWATCHER_DISABLE: "true",
   });
   const child = spawn(binary, OPENCODE_ARGS(agent), { cwd: projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";

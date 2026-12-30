@@ -14,6 +14,7 @@ import {
   stateCounts,
   verdictCounts,
   verdictText,
+  withMeasuredStages,
 } from "./analysis.ts";
 import type { StepRow } from "./analysis.ts";
 import { Modal } from "./Modal.tsx";
@@ -359,9 +360,10 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
     return <p className="muted">Register a project to measure the OpenCode prefix it loads on every request.</p>;
   }
 
-  const stepRows = normalizeSteps(audit?.steps);
-  const verdicts = verdictCounts(stepRows);
+  const baseStepRows = normalizeSteps(audit?.steps);
   const measured = measuredStages(history);
+  const stepRows = withMeasuredStages(baseStepRows, measured);
+  const verdicts = verdictCounts(stepRows);
   const running = runIsRunning(analysis);
   const stage = currentStage(analysis);
   const lastRun = history?.lastRun ?? null;
@@ -503,7 +505,10 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
                       {row.title && row.title !== row.id && <span className="step-title">{row.title}</span>}
                     </td>
                     <td>{formatCount(row.total)}</td>
-                    <td>{row.delta === null ? "—" : formatCount(row.delta)}</td>
+                    <td>
+                      {row.delta === null ? "—" : formatCount(row.delta)}
+                      {row.measured && <span className="muted"> measured</span>}
+                    </td>
                     <td>{verdictText(row.verdict)}</td>
                   </tr>
                 ))}
@@ -568,7 +573,7 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
           {audit.runId && <p className="muted">Measured by run {audit.runId}.</p>}
         </>
       )}
-      {stepsOpen && audit && historyLoaded && <StepsDialog title={`${workflow} measurement steps`} steps={stepRows} measured={measured} onClose={() => setStepsOpen(false)} onApprove={approveStep} />}
+      {stepsOpen && audit && historyLoaded && <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} onClose={() => setStepsOpen(false)} onApprove={approveStep} />}
       {consentPrompt && (
         <Modal title="Analyse the OpenCode requests" onClose={() => setConsentPrompt(null)}>
           <p>The analysis sends one captured request through the project setup inside Docker image {consentPrompt.commands.image ?? "the pinned image"}.</p>

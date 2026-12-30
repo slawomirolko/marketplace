@@ -12,6 +12,7 @@ export interface StepRow {
   delta: number | null;
   verdict: string | null;
   state: string;
+  measured?: boolean;
 }
 
 export interface VerdictCounts {
@@ -44,6 +45,46 @@ export const normalizeStep = (raw: OpenCodeAuditStep): StepRow => {
 };
 
 export const normalizeSteps = (steps: OpenCodeAuditStep[] | undefined): StepRow[] => (steps ?? []).map(normalizeStep);
+
+export const verdictOfDelta = (delta: number | null): "improved" | "worse" | "unchanged" | null => {
+  if (delta === null) {
+    return null;
+  }
+  if (delta < 0) {
+    return "improved";
+  }
+  if (delta > 0) {
+    return "worse";
+  }
+  return "unchanged";
+};
+
+export interface StepMeasurement {
+  present: boolean;
+  delta: number | null;
+  verdict: string | null;
+  measured: boolean;
+}
+
+export const measurementOf = (row: StepRow, measured: Map<string, number | null>): StepMeasurement => {
+  const delta = measured.get(row.id);
+  if (delta === undefined) {
+    return { present: false, delta: null, verdict: row.verdict, measured: false };
+  }
+  if (delta === null) {
+    return { present: true, delta: null, verdict: row.verdict, measured: false };
+  }
+  return { present: true, delta, verdict: verdictOfDelta(delta), measured: true };
+};
+
+export const withMeasuredStages = (rows: StepRow[], measured: Map<string, number | null>): StepRow[] =>
+  rows.map((row) => {
+    const measurement = measurementOf(row, measured);
+    if (!measurement.measured) {
+      return row;
+    }
+    return { ...row, delta: measurement.delta, verdict: measurement.verdict, measured: true };
+  });
 
 export const verdictText = (verdict: string | null): string => {
   switch (verdict) {
