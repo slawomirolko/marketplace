@@ -383,6 +383,9 @@ test("the viewer shows the tier models, saves them, and refuses a run whose mode
     assert.equal((saved.body as { tiers: Record<string, string> }).tiers.low, "opencode/deepseek-v4.1-flash-free");
     assert.equal((saved.body as { tiers: Record<string, string> }).tiers.high, "claude-haiku-5-5", "an unset tier keeps the default");
     assert.equal((JSON.parse(fs.readFileSync(modelsFile, "utf8")) as { tiers: Record<string, string> }).tiers.low, "opencode/deepseek-v4.1-flash-free");
+    const partial = await call("POST", "/api/models", { headers: modelsHeaders, body: { tiers: { high: "opencode/deepseek-v4.1-flash-free" } } });
+    assert.equal(partial.status, 200);
+    assert.deepEqual((partial.body as { tiers: Record<string, string> }).tiers, { low: "opencode/deepseek-v4.1-flash-free", medium: "claude-haiku-5-5", high: "opencode/deepseek-v4.1-flash-free" }, "a later save of one tier keeps the earlier one");
 
     const tierRun = factory.start("tier check", undefined, { workflow: "olko-project-status" });
     assert.equal(tierRun.run.proposal.tiers.low, "opencode/deepseek-v4.1-flash-free", "a saved model applies to the next run of the same factory");
