@@ -145,7 +145,7 @@ const summaryOf = ({ status, target, screenshots, meta, specs }) => {
   };
 };
 
-export const main = async () => {
+const main = async () => {
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.rmSync(SCREENSHOTS_DIR, { recursive: true, force: true });

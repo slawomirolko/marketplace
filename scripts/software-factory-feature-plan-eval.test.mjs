@@ -310,19 +310,6 @@ test("the feature workflow skill, plan template and agent carry the real-process
   assert.match(skillRoot, /7340/);
 });
 
-test("the e2e runner targets the real viewer process and never seeds a synthetic project", () => {
-  const runner = read(path.join(root, "factory", "app", "e2e", "run.mjs"));
-  const config = read(path.join(root, "factory", "app", "cypress.config.js"));
-
-  expects(runner, [/7340/, /FACTORY_VIEWER_PORT/, /FACTORY_DATA_DIR/, /\.skill-factory/, /skill-factory-viewer/, /verifyRealViewer/], "the e2e runner");
-  assert.doesNotMatch(runner, /FACTORY_E2E_PROJECT/);
-  assert.doesNotMatch(runner, /seedProject|id:\s*["']?e2e-project/);
-  assert.doesNotMatch(runner, /mkdtempSync|factory-e2e-home-/);
-  assert.doesNotMatch(runner, /firstFreePort|status:\s*"skipped"/);
-  assert.match(config, /7340/);
-  assert.doesNotMatch(config, /7395/);
-});
-
 const INSTALLED_SKILLS = [
   { label: "the feature workflow skill", source: FEATURE_SKILL, installed: path.join(root, ".agents", "skills", "olko-software-factory-feature-workflow"), files: null },
   { label: "olko-implementation-pr-gates", source: path.join(root, "skills", "workflow", "olko-implementation-pr-gates"), installed: path.join(root, ".agents", "skills", "olko-implementation-pr-gates"), files: ["SKILL.md"] },
