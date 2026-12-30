@@ -37,6 +37,15 @@ const approvePrefixSteps = () => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
+const openOptimizer = (height) => {
+  cy.viewport(1200, height);
+  cy.visit("/viewer/?mode=workflows");
+  cy.get("html").should("have.attr", "lang", "en");
+  cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).should("be.visible").click();
+  cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
+  cy.get('[data-testid="optimize-project"]').should("be.visible");
+};
+
 const startAnalysis = () => {
   cy.contains(".analysis-actions button", "Start analysis").click();
   cy.get('[role="dialog"], .analysis .analysis-stage', { timeout: 30000 }).should("exist");
@@ -52,14 +61,8 @@ const startAnalysis = () => {
 
 describe("Workflows (config) view — OpenCode tab", () => {
   it("opens the OpenCode tab from Optimize for OpenCode, without a model run", () => {
-    cy.viewport(1200, 800);
-    cy.visit("/viewer/?mode=workflows");
-    cy.get("html").should("have.attr", "lang", "en");
-    cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).should("be.visible");
-    cy.get('[data-testid="optimize-opencode"]').click();
+    openOptimizer(800);
     cy.get('[data-testid="details-tab-opencode"]').should("have.attr", "aria-selected", "true");
-    cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
-    cy.get('[data-testid="optimize-project"]').should("be.visible");
     cy.get('[class*="optimize-total"]', { timeout: 20000 }).should("be.visible").and("contain", "tokens").and("contain", "estimated");
     cy.get('aside [role="alert"]').should("not.exist");
     cy.get("aside .error").should("not.exist");
@@ -77,11 +80,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
   });
 
   it("runs a real analysis and shows the measured deltas and verdicts", () => {
-    cy.viewport(1200, 1000);
-    cy.visit("/viewer/?mode=workflows");
-    cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).click();
-    cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
-    cy.get('[data-testid="optimize-project"]').should("be.visible");
+    openOptimizer(1000);
     cy.get(".optimize-total", { timeout: 20000 }).should("contain", "tokens");
 
     approvePrefixSteps();
@@ -98,15 +97,17 @@ describe("Workflows (config) view — OpenCode tab", () => {
       expect($el.text()).to.match(/improved \d+ · unchanged \d+ · worse \d+/);
     });
     cy.get(".optimize-steps-table tbody tr", { timeout: 60000 }).should(($rows) => {
-      const rows = [...$rows].map((row) => ({
-        id: row.querySelector("code")?.textContent?.trim() ?? "",
-        cells: [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? ""),
-      }));
+      const rowsById = new Map(
+        [...$rows].map((row) => [
+          row.querySelector("code")?.textContent?.trim() ?? "",
+          [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? ""),
+        ]),
+      );
       PREFIX_STEPS.forEach((step) => {
-        const row = rows.find((candidate) => candidate.id === step);
-        expect(row, `the ${step} row is shown`).to.not.equal(undefined);
-        expect(row.cells[2], `${step} carries a measured delta`).to.match(/^[\d,]+ measured$/);
-        expect(row.cells[3], `${step} carries a measured verdict`).to.match(/^(improved|no change|worse)$/);
+        const cells = rowsById.get(step);
+        expect(cells, `the ${step} row is shown`).to.not.equal(undefined);
+        expect(cells[2], `${step} carries a measured delta`).to.match(/^[\d,]+ measured$/);
+        expect(cells[3], `${step} carries a measured verdict`).to.match(/^(improved|no change|worse)$/);
       });
     });
     cy.get(".optimize-steps").scrollIntoView();

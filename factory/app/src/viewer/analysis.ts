@@ -59,13 +59,31 @@ export const verdictOfDelta = (delta: number | null): "improved" | "worse" | "un
   return "unchanged";
 };
 
+export interface StepMeasurement {
+  present: boolean;
+  delta: number | null;
+  verdict: string | null;
+  measured: boolean;
+}
+
+export const measurementOf = (row: StepRow, measured: Map<string, number | null>): StepMeasurement => {
+  const delta = measured.get(row.id);
+  if (delta === undefined) {
+    return { present: false, delta: null, verdict: row.verdict, measured: false };
+  }
+  if (delta === null) {
+    return { present: true, delta: null, verdict: row.verdict, measured: false };
+  }
+  return { present: true, delta, verdict: verdictOfDelta(delta), measured: true };
+};
+
 export const withMeasuredStages = (rows: StepRow[], measured: Map<string, number | null>): StepRow[] =>
   rows.map((row) => {
-    const delta = measured.get(row.id);
-    if (delta === undefined || delta === null) {
+    const measurement = measurementOf(row, measured);
+    if (!measurement.measured) {
       return row;
     }
-    return { ...row, delta, verdict: verdictOfDelta(delta), measured: true };
+    return { ...row, delta: measurement.delta, verdict: measurement.verdict, measured: true };
   });
 
 export const verdictText = (verdict: string | null): string => {
