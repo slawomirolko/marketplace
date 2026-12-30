@@ -114,7 +114,7 @@ interface ChatRequest {
   tools?: unknown[];
 }
 
-const systemText = (content: unknown): string => {
+export const contentText = (content: unknown): string => {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.map((part) => (typeof part === "string" ? part : String((part as { text?: unknown } | null)?.text ?? ""))).join("\n");
@@ -182,7 +182,7 @@ export function capturedRequest(requests: readonly RecordedRequest[]): CapturedR
   if (!last) return null;
   const system = last.parsed.messages?.find((message) => message.role === "system")?.content;
   return {
-    systemChars: systemText(system).length,
+    systemChars: contentText(system).length,
     toolCount: last.parsed.tools?.length ?? 0,
     requestBytes: Buffer.byteLength(last.request.body, "utf8"),
   };
