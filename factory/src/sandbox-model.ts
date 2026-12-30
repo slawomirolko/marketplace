@@ -1,9 +1,5 @@
+import { contentText } from "./capture.ts";
 import type { SandboxModelReply, SandboxModelReplyFunction, SandboxModelRequest } from "./sandbox-gateway.ts";
-
-/** A model policy built from deterministic scripted replies, one per provider request. */
-export function scriptedModel(replies: readonly SandboxModelReply[]): SandboxModelReplyFunction {
-  return (request) => replies[request.index] ?? { content: "ok" };
-}
 
 interface HelloWorldOptions {
   file?: string;
@@ -13,12 +9,20 @@ interface HelloWorldOptions {
   title?: string;
   slug?: string;
   planPath?: string;
-  schema?: boolean;
 }
 
 interface JsonField {
   name: string;
   raw: string;
+}
+
+interface JsonOptions {
+  file: string;
+  content: string;
+  branch: string;
+  base: string;
+  slug: string;
+  planPath: string;
 }
 
 interface DriverState {
@@ -35,22 +39,7 @@ interface DriverState {
 const DEFAULT_CONTENT = "Hello World\n";
 const DEFAULT_SLUG = "hello-world";
 const DEFAULT_BRANCH = "feature/sandbox-hello";
-const FALSE_BOOLEANS = new Set([
-  "changed",
-  "opened",
-  "resumed",
-  "needed",
-  "cleanup",
-  "unchecked",
-  "stale",
-  "nostore",
-  "required",
-  "blocked",
-  "fixed",
-  "multiple",
-  "fake",
-  "skip",
-]);
+const FALSE_BOOLEANS = new Set(["changed", "opened", "resumed", "needed", "cleanup", "unchecked", "stale", "nostore", "required", "blocked", "fixed", "multiple", "fake", "skip"]);
 const HAPPY_OPTIONS = [
   "pass",
   "ok",
@@ -93,33 +82,29 @@ const HAPPY_OPTIONS = [
   "FEEDBACK",
 ];
 const READ_ONLY = /\bread[- ]only\b|\bchange no file\b|\bchange nothing\b|\bpost nothing\b|\bremove no file\b|\bwrites nothing\b|\bchange no code\b|\bnever stage or commit\b/i;
-
-function messageText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((part) => (typeof part === "string" ? part : String((part as { text?: unknown } | null)?.text ?? "")))
-    .join("\n");
-}
+const SANDBOX_PROJECT = "sandbox/project";
+const DEFAULT_PULL_REQUEST_URL = "https://github.com/sandbox/project/pull/1";
+const FAILED_OPTIONS = ["incomplete", "fail", "failed", "blocked", "rejected", "unavailable"];
 
 function lastUserText(request: SandboxModelRequest): string {
   const user = [...request.messages].reverse().find((message) => message.role === "user");
-  return user ? messageText(user.content) : "";
+  return user ? contentText(user.content) : "";
 }
 
 function promptText(request: SandboxModelRequest): string {
-  const system = request.messages.filter((message) => message.role === "system").map((message) => messageText(message.content)).join("\n");
+  const system = request.messages
+    .filter((message) => message.role === "system")
+    .map((message) => contentText(message.content))
+    .join("\n");
   return `${system}\n${lastUserText(request)}`;
 }
 
 function toolOutputs(request: SandboxModelRequest): string[] {
-  return request.messages.filter((message) => message.role === "tool").map((message) => messageText(message.content));
+  return request.messages.filter((message) => message.role === "tool").map((message) => contentText(message.content));
 }
 
 function previousToolCalls(request: SandboxModelRequest): number {
-  return request.messages
-    .filter((message) => message.role === "assistant")
-    .reduce((sum, message) => sum + (message.toolCalls?.length ?? 0), 0);
+  return request.messages.filter((message) => message.role === "assistant").reduce((sum, message) => sum + (message.toolCalls?.length ?? 0), 0);
 }
 
 function balancedObjectAt(text: string, open: number): string | null {
@@ -127,14 +112,15 @@ function balancedObjectAt(text: string, open: number): string | null {
   let inString = false;
   let escaped = false;
   for (let index = open; index < text.length; index += 1) {
-    const char = text[index]!;
+    const char = text[index];
+    if (char === undefined) break;
     if (inString) {
       if (escaped) escaped = false;
       else if (char === "\\") escaped = true;
-      else if (char === "\"") inString = false;
+      else if (char === '"') inString = false;
       continue;
     }
-    if (char === "\"") inString = true;
+    if (char === '"') inString = true;
     else if (char === "{") depth += 1;
     else if (char === "}") {
       depth -= 1;
@@ -155,7 +141,8 @@ function lastJsonShape(text: string): string | null {
     const shape = balancedObjectAt(text, open);
     if (shape) shapes.push(shape);
   }
-  if (shapes.length > 0) return shapes.at(-1)!;
+  const lastShape = shapes.at(-1);
+  if (lastShape !== undefined) return lastShape;
   const fallback = /\{[\s\S]*\}/.exec(text);
   return fallback ? balancedObjectAt(text, fallback.index) : null;
 }
@@ -167,14 +154,15 @@ function splitTopLevel(body: string): string[] {
   let inString = false;
   let escaped = false;
   for (let index = 0; index < body.length; index += 1) {
-    const char = body[index]!;
+    const char = body[index];
+    if (char === undefined) break;
     if (inString) {
       if (escaped) escaped = false;
       else if (char === "\\") escaped = true;
-      else if (char === "\"") inString = false;
+      else if (char === '"') inString = false;
       continue;
     }
-    if (char === "\"") inString = true;
+    if (char === '"') inString = true;
     else if (char === "{" || char === "[") depth += 1;
     else if (char === "}" || char === "]") depth -= 1;
     else if (char === "," && depth === 0) {
@@ -201,9 +189,12 @@ function topLevelFields(shape: string): JsonField[] {
 function lineTemplate(prompt: string): string[] | null {
   const spans = [...prompt.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]?.trim() ?? "").filter(Boolean);
   for (let index = spans.length - 1; index >= 0; index -= 1) {
-    const span = spans[index]!;
-    if (!span.includes("|")) continue;
-    const parts = span.split(/\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
+    const span = spans[index];
+    if (span === undefined || !span.includes("|")) continue;
+    const parts = span
+      .split(/\s+\|\s+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
     if (parts.length < 2) continue;
     if (!parts.some((part) => /^<.*>$/.test(part) || part === "chunk" || part === "tests" || part === "dispute" || part === "result" || part.startsWith("cleanup") || part === "recommend")) continue;
     return parts;
@@ -236,7 +227,10 @@ function placeholderOptions(raw: string): string[] | null {
   const inner = /^"?(?:<([^>]*)>|([^"]*))"?$/.exec(trimmed);
   const text = inner?.[1] ?? inner?.[2] ?? trimmed;
   if (!text.includes("|") || /\s/.test(text)) return null;
-  const options = text.split("|").map((part) => part.trim()).filter(Boolean);
+  const options = text
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean);
   return options.length > 1 && options.every((option) => /^[A-Za-z0-9_-]+$/.test(option)) ? options : null;
 }
 
@@ -299,32 +293,34 @@ function parseToolResult(state: DriverState, request: SandboxModelRequest): void
   state.pendingAction = null;
 }
 
-function jsonValue(field: JsonField, prompt: string, state: DriverState, options: { file: string; content: string; branch: string; base: string; slug: string; planPath: string }): unknown {
-  const name = field.name;
-  const raw = field.raw.trim();
-  const optionsEnum = placeholderOptions(raw);
-  const lower = name.toLowerCase();
-  if (raw.startsWith("[") || /^"<.*list.*>"$/i.test(raw) || (raw.startsWith("\"") && /^\s*$/.test(raw.slice(1, -1) ?? "") && /s$/.test(lower))) {
-    if (lower === "files" && /staged path|changed file|changed files|files changed|conventional commit|commit|push/i.test(prompt)) return [options.file];
-    if (lower === "areas") return ["engine"];
-    return [];
-  }
-  const rawText = raw.replace(/^"|"$/g, "");
-  if (/^<?true\b/i.test(rawText) || /^<?false\b/i.test(rawText) || /^<true\|false>$/i.test(rawText)) return chooseBoolean(name);
-  if (optionsEnum && !/^(true|false)$/i.test(optionsEnum.join(""))) {
-    if (state.actionFailed) {
-      for (const wanted of ["incomplete", "fail", "failed", "blocked", "rejected", "unavailable"]) {
-        const failed = optionsEnum.find((option) => option.toLowerCase() === wanted);
-        if (failed) return failed;
-      }
+function isListRaw(raw: string, lowerName: string): boolean {
+  return raw.startsWith("[") || /^"<.*list.*>"$/i.test(raw) || (raw.startsWith('"') && /^\s*$/.test(raw.slice(1, -1) ?? "") && /s$/.test(lowerName));
+}
+
+function listValue(name: string, prompt: string, options: JsonOptions): unknown[] {
+  const lowerName = name.toLowerCase();
+  if (lowerName === "files" && /staged path|changed file|changed files|files changed|conventional commit|commit|push/i.test(prompt)) return [options.file];
+  if (lowerName === "areas") return ["engine"];
+  return [];
+}
+
+function isBooleanRaw(rawText: string): boolean {
+  return /^<?true\b/i.test(rawText) || /^<?false\b/i.test(rawText) || /^<true\|false>$/i.test(rawText);
+}
+
+function chooseEnumOption(options: string[], prompt: string, state: DriverState): string {
+  if (state.actionFailed) {
+    for (const wanted of FAILED_OPTIONS) {
+      const failed = options.find((option) => option.toLowerCase() === wanted);
+      if (failed) return failed;
     }
-    return chooseOption(optionsEnum, prompt);
   }
-  if (/^\d+$/.test(raw)) return Number(raw);
-  if (raw.startsWith("{")) return {};
-  const cleanedRaw = raw.replace(/^"|"$/g, "");
-  if (optionsEnum) return chooseOption(optionsEnum, prompt);
-  switch (lower) {
+  return chooseOption(options, prompt);
+}
+
+function scalarValue(name: string, raw: string, rawText: string, prompt: string, state: DriverState, options: JsonOptions, optionsEnum: string[] | null): unknown {
+  const lowerName = name.toLowerCase();
+  switch (lowerName) {
     case "planfile":
       return options.planPath;
     case "path":
@@ -357,7 +353,7 @@ function jsonValue(field: JsonField, prompt: string, state: DriverState, options
     case "prbranch":
       return state.actionFailed ? "" : (state.commit ?? "sandbox");
     case "prurl":
-      return state.prUrl ?? (state.actionFailed ? "" : "https://github.com/sandbox/project/pull/1");
+      return state.prUrl ?? (state.actionFailed ? "" : DEFAULT_PULL_REQUEST_URL);
     case "prnumber":
       return state.prNumber ?? (state.actionFailed ? 0 : 1);
     case "title":
@@ -367,7 +363,7 @@ function jsonValue(field: JsonField, prompt: string, state: DriverState, options
     case "status":
       if (state.actionFailed && /ok|unavailable|incomplete/i.test(raw)) return "incomplete";
       if (/done when/i.test(rawText)) return "done";
-      return chooseOption(optionsEnum ?? (cleanedRaw ? cleanedRaw.split("|") : []), prompt);
+      return chooseOption(optionsEnum ?? (rawText ? rawText.split("|") : []), prompt);
     case "suppresstext":
     case "prioritizetext":
       return "none";
@@ -376,13 +372,26 @@ function jsonValue(field: JsonField, prompt: string, state: DriverState, options
       if (/<.*x\.y\.z.*>|<.*version.*>/i.test(rawText)) return "1.0.0";
       if (/<.*(?:number|count|round).*>/i.test(rawText) || /count|round/i.test(name)) return 0;
       if (/<.*(?:empty|none).*>/i.test(rawText)) return /none/i.test(rawText) ? "none" : "";
-      if (cleanedRaw.includes("<") || cleanedRaw.includes("|")) return "sandbox";
-      if (/^[a-z][a-z0-9-]*$/i.test(cleanedRaw) && /sev|tier|kind|stack|holds|mode|route/i.test(name)) return cleanedRaw;
+      if (rawText.includes("<") || rawText.includes("|")) return "sandbox";
+      if (/^[a-z][a-z0-9-]*$/i.test(rawText) && /sev|tier|kind|stack|holds|mode|route/i.test(name)) return rawText;
       return "sandbox";
   }
 }
 
-function structuredReply(request: SandboxModelRequest, state: DriverState, options: { file: string; content: string; branch: string; base: string; slug: string; planPath: string }): { content: string; kind: "json" | "line" | "text" } {
+function jsonValue(field: JsonField, prompt: string, state: DriverState, options: JsonOptions): unknown {
+  const raw = field.raw.trim();
+  const rawText = raw.replace(/^"|"$/g, "");
+  const optionsEnum = placeholderOptions(raw);
+  const lowerName = field.name.toLowerCase();
+  if (isListRaw(raw, lowerName)) return listValue(field.name, prompt, options);
+  if (isBooleanRaw(rawText)) return chooseBoolean(field.name);
+  if (optionsEnum) return chooseEnumOption(optionsEnum, prompt, state);
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw.startsWith("{")) return {};
+  return scalarValue(field.name, raw, rawText, prompt, state, options, optionsEnum);
+}
+
+function structuredReply(request: SandboxModelRequest, state: DriverState, options: JsonOptions): { content: string; kind: "json" | "line" | "text" } {
   const userPrompt = lastUserText(request);
   const prompt = promptText(request);
   const shape = lastJsonShape(prompt);
@@ -404,7 +413,7 @@ function structuredReply(request: SandboxModelRequest, state: DriverState, optio
       if (/^true\|false$|^valid:\s*true\|valid:\s*false$/i.test(inner)) return /^valid/i.test(inner) ? "valid: true" : "true";
       if (/x\.y\.z|version/i.test(inner)) return "1.0.0";
       if (/commit|sha/i.test(inner)) return state.commit ?? "sandbox";
-      if (/pr url|pull request url|^url$/i.test(inner)) return state.prUrl ?? "https://github.com/sandbox/project/pull/1";
+      if (/pr url|pull request url|^url$/i.test(inner)) return state.prUrl ?? DEFAULT_PULL_REQUEST_URL;
       if (/number|count|round/i.test(inner)) return "0";
       if (/change no file|failed/i.test(inner)) return "";
       if (/^<none or/.test(inner)) return "none";
@@ -424,11 +433,7 @@ function shellQuote(value: string): string {
 }
 
 function helloWorldCommand(file: string, content: string, branch: string, base: string, { commit, pr, title }: { commit: boolean; pr: boolean; title: string }): string {
-  const lines = [
-    "set -e",
-    `printf %s ${shellQuote(content)} > ${shellQuote(file)}`,
-    `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 1`,
-  ];
+  const lines = ["set -e", `printf %s ${shellQuote(content)} > ${shellQuote(file)}`, `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 1`];
   if (commit) {
     lines.push(
       `git checkout -B ${shellQuote(branch)}`,
@@ -464,7 +469,7 @@ export function helloWorldModel(options: HelloWorldOptions = {}): SandboxModelRe
   const planPath = options.planPath ?? `plans/features/${slug}/plan.md`;
   const absolutePlanPath = planPath.startsWith("/") ? planPath : `/work/project/${planPath}`;
   const state: DriverState = { planWritten: false, taskDone: false, pendingAction: null, commit: null, prUrl: null, prNumber: null, actionFailed: null, actionDetail: null };
-  const view = { file, content, branch, base, slug, planPath: absolutePlanPath };
+  const view: JsonOptions = { file, content, branch, base, slug, planPath: absolutePlanPath };
   return (request) => {
     if (request.toolCount === 0) {
       return { content: "Sandbox Hello World" };
@@ -501,9 +506,14 @@ export function helloWorldModel(options: HelloWorldOptions = {}): SandboxModelRe
     if (hasField("verdict") && /gh\s+pr\s+merge/i.test(prompt) && tools.has("shell")) {
       state.pendingAction = "merge";
       const number = state.prNumber ?? 1;
-      return toolCallReply("shell", { command: `gh pr merge ${number} --repo sandbox/project --merge` }, "call_sandbox_merge");
+      return toolCallReply("shell", { command: `gh pr merge ${number} --repo ${SANDBOX_PROJECT} --merge` }, "call_sandbox_merge");
     }
-    if (!state.taskDone && hasStorage && !READ_ONLY.test(prompt) && (/Files you own:|write one failing test|fix only these failures|fix only the findings|fix only the failing|apply the revision|revise the plan/i.test(prompt))) {
+    if (
+      !state.taskDone &&
+      hasStorage &&
+      !READ_ONLY.test(prompt) &&
+      /Files you own:|write one failing test|fix only these failures|fix only the findings|fix only the failing|apply the revision|revise the plan/i.test(prompt)
+    ) {
       state.pendingAction = "implement";
       return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, { commit: false, pr: false, title }) }, "call_sandbox_implement");
     }
@@ -514,8 +524,4 @@ export function helloWorldModel(options: HelloWorldOptions = {}): SandboxModelRe
     const reply = structuredReply(request, state, view);
     return { content: reply.content };
   };
-}
-
-export function defaultSandboxModel(options: HelloWorldOptions = {}): SandboxModelReplyFunction {
-  return helloWorldModel(options);
 }

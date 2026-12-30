@@ -8,6 +8,11 @@ import http from "node:http";
 import { tempDir } from "./helpers/temp.ts";
 import { startSandboxGateway } from "../src/sandbox-gateway.ts";
 
+const TEST_HOST = "127.0.0.1";
+const MODEL_CHAT_PATH = "/model/v1/chat/completions";
+const HELLO_WORLD_CONTENT = "Hello World\n";
+const GIT_USER_NAME = "Test User";
+const GIT_USER_EMAIL = "test@example.invalid";
 
 function gitAsync(args: string[], cwd: string): Promise<{ code: number | null; stderr: string }> {
   return new Promise((resolve) => {
@@ -21,7 +26,7 @@ function gitAsync(args: string[], cwd: string): Promise<{ code: number | null; s
 
 function httpRequestThroughGateway(port: number, targetUrl: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, path: targetUrl, method: "GET", headers: { host: "example.com" } }, (res) => {
+    const req = http.request({ host: TEST_HOST, port, path: targetUrl, method: "GET", headers: { host: "example.com" } }, (res) => {
       let body = "";
       res.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
@@ -36,8 +41,8 @@ function makeBareRepo(reposDir: string): string {
   const repo = path.join(reposDir, "project.git");
   fs.mkdirSync(reposDir, { recursive: true });
   execFileSync("git", ["init", "-b", "main"], { cwd: source, stdio: "ignore" });
-  execFileSync("git", ["config", "user.name", "Test User"], { cwd: source, stdio: "ignore" });
-  execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: source, stdio: "ignore" });
+  execFileSync("git", ["config", "user.name", GIT_USER_NAME], { cwd: source, stdio: "ignore" });
+  execFileSync("git", ["config", "user.email", GIT_USER_EMAIL], { cwd: source, stdio: "ignore" });
   fs.writeFileSync(path.join(source, "README.md"), "# fixture\n");
   execFileSync("git", ["add", "-A"], { cwd: source, stdio: "ignore" });
   execFileSync("git", ["commit", "-m", "initial"], { cwd: source, stdio: "ignore" });
@@ -49,18 +54,18 @@ function makeBareRepo(reposDir: string): string {
 test("the gateway captures model requests, returns scripted text and tool calls, and records metrics", async () => {
   const root = tempDir("sandbox-gateway-model-");
   const gateway = await startSandboxGateway({
-    host: "127.0.0.1",
+    host: TEST_HOST,
     port: 0,
     stateDir: path.join(root, "gateway"),
     certDir: path.join(root, "certs"),
     reposDir: path.join(root, "repos"),
     modelReplies: [
       { content: "hello from the gateway", usage: { promptTokens: 12, completionTokens: 5, totalTokens: 17 } },
-      { toolCalls: [{ name: "write", arguments: { filePath: "hello.txt", content: "Hello World\n" } }] },
+      { toolCalls: [{ name: "write", arguments: { filePath: "hello.txt", content: HELLO_WORLD_CONTENT } }] },
     ],
   });
   try {
-    const response = await fetch(`${gateway.url}/model/v1/chat/completions`, {
+    const response = await fetch(`${gateway.url}${MODEL_CHAT_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -78,10 +83,17 @@ test("the gateway captures model requests, returns scripted text and tool calls,
     assert.match(streamed, /hello from the gateway/);
     assert.match(streamed, /"prompt_tokens":12/);
 
-    const toolResponse = await fetch(`${gateway.url}/model/v1/chat/completions`, {
+    const toolResponse = await fetch(`${gateway.url}${MODEL_CHAT_PATH}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "stub/probe", stream: false, messages: [{ role: "system", content: "sys" }, { role: "user", content: "use a tool" }] }),
+      body: JSON.stringify({
+        model: "stub/probe",
+        stream: false,
+        messages: [
+          { role: "system", content: "sys" },
+          { role: "user", content: "use a tool" },
+        ],
+      }),
     });
     assert.equal(toolResponse.status, 200);
     const toolBody = (await toolResponse.json()) as { choices: { message: { tool_calls: { function: { name: string; arguments: string } }[] } }[] };
@@ -99,12 +111,35 @@ test("the gateway captures model requests, returns scripted text and tool calls,
   }
 });
 
+test("the gateway rejects invalid JSON model requests", async () => {
+  const root = tempDir("sandbox-gateway-invalid-json-");
+  const gateway = await startSandboxGateway({
+    host: TEST_HOST,
+    port: 0,
+    stateDir: path.join(root, "gateway"),
+    certDir: path.join(root, "certs"),
+    reposDir: path.join(root, "repos"),
+    modelReplies: [],
+  });
+  try {
+    const response = await fetch(`${gateway.url}${MODEL_CHAT_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /invalid JSON/);
+  } finally {
+    await gateway.close();
+  }
+});
+
 test("the gateway serves git smart HTTP, records pushes and can reject them", async () => {
   const root = tempDir("sandbox-gateway-git-");
   const reposDir = path.join(root, "repos");
   makeBareRepo(reposDir);
   const gateway = await startSandboxGateway({
-    host: "127.0.0.1",
+    host: TEST_HOST,
     port: 0,
     stateDir: path.join(root, "gateway"),
     certDir: path.join(root, "certs"),
@@ -115,9 +150,9 @@ test("the gateway serves git smart HTTP, records pushes and can reject them", as
     const work = tempDir("sandbox-gateway-git-work-");
     assert.equal((await gitAsync(["clone", `${gateway.url}/git/project.git`, work], path.dirname(work))).code, 0);
     const checkout = work;
-    fs.writeFileSync(path.join(checkout, "hello.txt"), "Hello World\n");
-    assert.equal((await gitAsync(["config", "user.name", "Test User"], checkout)).code, 0);
-    assert.equal((await gitAsync(["config", "user.email", "test@example.invalid"], checkout)).code, 0);
+    fs.writeFileSync(path.join(checkout, "hello.txt"), HELLO_WORLD_CONTENT);
+    assert.equal((await gitAsync(["config", "user.name", GIT_USER_NAME], checkout)).code, 0);
+    assert.equal((await gitAsync(["config", "user.email", GIT_USER_EMAIL], checkout)).code, 0);
     assert.equal((await gitAsync(["add", "-A"], checkout)).code, 0);
     assert.equal((await gitAsync(["commit", "-m", "add hello"], checkout)).code, 0);
     assert.equal((await gitAsync(["push", "origin", "main"], checkout)).code, 0);
@@ -131,7 +166,7 @@ test("the gateway serves git smart HTTP, records pushes and can reject them", as
   const rejectRepos = path.join(rejectRoot, "repos");
   makeBareRepo(rejectRepos);
   const rejecting = await startSandboxGateway({
-    host: "127.0.0.1",
+    host: TEST_HOST,
     port: 0,
     stateDir: path.join(rejectRoot, "gateway"),
     certDir: path.join(rejectRoot, "certs"),
@@ -143,9 +178,9 @@ test("the gateway serves git smart HTTP, records pushes and can reject them", as
     const work = tempDir("sandbox-gateway-reject-work-");
     assert.equal((await gitAsync(["clone", `${rejecting.url}/git/project.git`, work], path.dirname(work))).code, 0);
     const checkout = work;
-    fs.writeFileSync(path.join(checkout, "hello.txt"), "Hello World\n");
-    assert.equal((await gitAsync(["config", "user.name", "Test User"], checkout)).code, 0);
-    assert.equal((await gitAsync(["config", "user.email", "test@example.invalid"], checkout)).code, 0);
+    fs.writeFileSync(path.join(checkout, "hello.txt"), HELLO_WORLD_CONTENT);
+    assert.equal((await gitAsync(["config", "user.name", GIT_USER_NAME], checkout)).code, 0);
+    assert.equal((await gitAsync(["config", "user.email", GIT_USER_EMAIL], checkout)).code, 0);
     assert.equal((await gitAsync(["add", "-A"], checkout)).code, 0);
     assert.equal((await gitAsync(["commit", "-m", "add hello"], checkout)).code, 0);
     assert.notEqual((await gitAsync(["push", "origin", "main"], checkout)).code, 0);
@@ -160,7 +195,7 @@ test("the gateway simulates GitHub pull requests, accepts or rejects them", asyn
   for (const policy of ["accept", "fail"] as const) {
     const root = tempDir(`sandbox-gateway-github-${policy}-`);
     const gateway = await startSandboxGateway({
-      host: "127.0.0.1",
+      host: TEST_HOST,
       port: 0,
       stateDir: path.join(root, "gateway"),
       certDir: path.join(root, "certs"),
@@ -192,7 +227,7 @@ test("the gateway simulates GitHub pull requests, accepts or rejects them", asyn
 test("the gateway denies unsimulated external hosts and records the attempt", async () => {
   const root = tempDir("sandbox-gateway-denied-");
   const gateway = await startSandboxGateway({
-    host: "127.0.0.1",
+    host: TEST_HOST,
     port: 0,
     stateDir: path.join(root, "gateway"),
     certDir: path.join(root, "certs"),

@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { helloWorldModel } from "../src/sandbox-model.ts";
 import type { SandboxModelReply, SandboxModelRequest } from "../src/sandbox-gateway.ts";
 
+const MODEL_CHAT_PATH = "/model/v1/chat/completions";
+const HELLO_WORLD_CONTENT = "Hello World\n";
+
 function request(overrides: Partial<SandboxModelRequest> = {}): SandboxModelRequest {
   return {
     index: 0,
-    path: "/model/v1/chat/completions",
+    path: MODEL_CHAT_PATH,
     model: "stub/probe",
     stream: true,
     requestBytes: 100,
@@ -68,12 +71,16 @@ test("the hello-world driver routes line templates from the prompt", () => {
 });
 
 test("the hello-world driver performs a real plan write and a delivery commit and pull request", () => {
-  const model = helloWorldModel({ file: "hello.txt", content: "Hello World\n", branch: "feature/sandbox-hello", planPath: "plans/features/hello-world/plan.md" });
+  const model = helloWorldModel({ file: "hello.txt", content: HELLO_WORLD_CONTENT, branch: "feature/sandbox-hello", planPath: "plans/features/hello-world/plan.md" });
   const plan = model(
     request({
       tools: [{ name: "read" }, { name: "shell" }],
       messages: [
-        { role: "user", content: 'Step 5, write the plan under plans/features/hello-world/plan.md. End with one ```json block: {"planFile": "<plan path>", "slug": "<slug>", "criteria": "<criteria>", "summary": "<summary>"}' },
+        {
+          role: "user",
+          content:
+            'Step 5, write the plan under plans/features/hello-world/plan.md. End with one ```json block: {"planFile": "<plan path>", "slug": "<slug>", "criteria": "<criteria>", "summary": "<summary>"}',
+        },
       ],
     }),
   );
@@ -87,7 +94,8 @@ test("the hello-world driver performs a real plan write and a delivery commit an
       messages: [
         {
           role: "user",
-          content: 'Step 9, create exactly one conventional commit and push the feature branch. End with one ```json block: {"commit": "<commit SHA>", "branch": "<branch>", "files": ["<staged path>"], "detail": "<the push result>"}',
+          content:
+            'Step 9, create exactly one conventional commit and push the feature branch. End with one ```json block: {"commit": "<commit SHA>", "branch": "<branch>", "files": ["<staged path>"], "detail": "<the push result>"}',
         },
       ],
     }),
@@ -103,7 +111,8 @@ test("the hello-world driver performs a real plan write and a delivery commit an
       messages: [
         {
           role: "user",
-          content: 'Step 9, create the pull request with `gh pr create`. End with one ```json block: {"verdict": "<ok|unavailable|incomplete>", "prUrl": "<pull request URL, or empty>", "prNumber": <number, or 0>, "detail": "<the gh result>"}',
+          content:
+            'Step 9, create the pull request with `gh pr create`. End with one ```json block: {"verdict": "<ok|unavailable|incomplete>", "prUrl": "<pull request URL, or empty>", "prNumber": <number, or 0>, "detail": "<the gh result>"}',
         },
       ],
     }),
@@ -113,8 +122,9 @@ test("the hello-world driver performs a real plan write and a delivery commit an
 });
 
 test("the hello-world driver reports a failed push or pull request in its structured verdict", () => {
-  const model = helloWorldModel({ file: "hello.txt", content: "Hello World\n" });
-  const prompt = 'Create the pull request with `gh pr create`. End with one ```json block: {"verdict": "<ok|unavailable|incomplete>", "prUrl": "<pull request URL, or empty>", "prNumber": <number, or 0>, "detail": "<the gh result>"}';
+  const model = helloWorldModel({ file: "hello.txt", content: HELLO_WORLD_CONTENT });
+  const prompt =
+    'Create the pull request with `gh pr create`. End with one ```json block: {"verdict": "<ok|unavailable|incomplete>", "prUrl": "<pull request URL, or empty>", "prNumber": <number, or 0>, "detail": "<the gh result>"}';
   const first = model(request({ tools: [{ name: "read" }, { name: "shell" }], messages: [{ role: "user", content: prompt }] }));
   assert.equal(first.toolCalls?.[0]?.name, "shell");
   const prReply = model(

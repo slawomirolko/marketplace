@@ -5,6 +5,8 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import tls from "node:tls";
+import { z } from "zod";
+import { contentText } from "./capture.ts";
 
 /** One model answer the gateway returns for a captured provider request. */
 export interface SandboxModelReply {
@@ -45,7 +47,14 @@ export interface SandboxGatewayOptions {
   modelReply?: SandboxModelReplyFunction;
   gitPush?: SandboxGitPushPolicy;
   pullRequest?: SandboxPullRequestPolicy;
-  repository?: string;
+}
+
+interface SandboxPullRequest {
+  number: number;
+  title: string;
+  head: string;
+  base: string;
+  url: string;
 }
 
 export interface SandboxGatewayRecord {
@@ -103,6 +112,30 @@ interface HttpTarget {
 
 const MODEL_PATH = /(^|\/)chat\/completions$/;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const JSON_OBJECT_SCHEMA = z.record(z.string(), z.unknown());
+const MODEL_LIST_ID = "probe";
+const DEFAULT_GITHUB_OWNER = "sandbox";
+const DEFAULT_GITHUB_REPO = "project";
+const DEFAULT_HEAD_BRANCH = "feature";
+const DEFAULT_BASE_BRANCH = "main";
+const DEFAULT_PULL_REQUEST_TITLE = "Sandbox pull request";
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  if (!text) return {};
+  try {
+    const parsed = JSON_OBJECT_SCHEMA.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function refOf(value: unknown, fallback: string): string {
+  if (typeof value === "string") return value;
+  return isRecord(value) && typeof value.ref === "string" ? value.ref : fallback;
+}
 
 function isSafeHost(host: string): boolean {
   return /^[a-z0-9.-]+$/i.test(host) && host.length <= 253;
@@ -147,8 +180,7 @@ function writeText(res: http.ServerResponse, status: number, body: string): void
   res.end(body);
 }
 
-/** Generates a private CA and one server certificate per intercepted hostname with the host openssl binary. */
-export class SandboxCertificates {
+class SandboxCertificates {
   readonly dir: string;
   private readonly contexts = new Map<string, tls.SecureContext>();
 
@@ -194,14 +226,6 @@ export class SandboxCertificates {
   }
 }
 
-function systemText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((part) => (typeof part === "string" ? part : String((part as { text?: unknown } | null)?.text ?? "")))
-    .join("\n");
-}
-
 function completionChunk(delta: Record<string, unknown>, finish: string | null, usage?: Record<string, number>): string {
   return `data: ${JSON.stringify({
     id: "chatcmpl-sandbox-gateway",
@@ -213,17 +237,30 @@ function completionChunk(delta: Record<string, unknown>, finish: string | null, 
   })}\n\n`;
 }
 
+interface ReplyToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
 function toolCallArguments(value: Record<string, unknown> | string): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-function replyMessage(reply: SandboxModelReply): { content: string; toolCalls?: Record<string, unknown>[] } {
-  const toolCalls = reply.toolCalls?.map((call, index) => ({
+function replyToolCallsOf(reply: SandboxModelReply): ReplyToolCall[] {
+  return (reply.toolCalls ?? []).map((call, index) => ({
     id: call.id ?? `call_${index + 1}`,
     type: "function",
     function: { name: call.name, arguments: toolCallArguments(call.arguments) },
   }));
-  return { content: reply.content ?? "", ...(toolCalls?.length ? { toolCalls } : {}) };
+}
+
+function replyMessage(content: string, toolCalls: readonly ReplyToolCall[]): { content: string; toolCalls?: ReplyToolCall[] } {
+  return { content, ...(toolCalls.length ? { toolCalls: [...toolCalls] } : {}) };
+}
+
+function pullRequestResponse(entry: SandboxPullRequest): Record<string, unknown> {
+  return { number: entry.number, html_url: entry.url, state: "open", title: entry.title, head: { ref: entry.head }, base: { ref: entry.base } };
 }
 
 function usageOf(reply: SandboxModelReply, requestBytes: number): { prompt_tokens: number; completion_tokens: number; total_tokens: number } {
@@ -237,15 +274,14 @@ function usageOf(reply: SandboxModelReply, requestBytes: number): { prompt_token
   };
 }
 
-/** The HTTP(S) proxy and fake external-world server of one sandbox workload. */
-export class SandboxGateway {
+class SandboxGateway {
   private readonly options: SandboxGatewayOptions;
   private readonly certs: SandboxCertificates;
   private readonly server: http.Server;
   private readonly inner: http.Server;
   private readonly sockets = new Set<net.Socket>();
   private readonly records: SandboxGatewayRecord[] = [];
-  private readonly pullRequests: { number: number; title: string; head: string; base: string; url: string }[] = [];
+  private readonly pullRequests: SandboxPullRequest[] = [];
   private readonly gitActions: { action: string; accepted: boolean; repo: string }[] = [];
   private replyIndex = 0;
   private readonly active = new Set<Promise<void>>();
@@ -269,7 +305,13 @@ export class SandboxGateway {
       this.sockets.add(socket);
       socket.on("close", () => this.sockets.delete(socket));
     });
-    this.server.on("connect", (req, socket, head) => this.handleConnect(req, socket as net.Socket, head));
+    this.server.on("connect", (req, socket, head) => {
+      if (!(socket instanceof net.Socket)) {
+        socket.destroy();
+        return;
+      }
+      this.handleConnect(req, socket, head);
+    });
   }
 
   private track(promise: Promise<void>): void {
@@ -313,10 +355,7 @@ export class SandboxGateway {
       for (const socket of this.sockets) socket.destroy();
       this.server.closeAllConnections();
       this.inner.closeAllConnections();
-      await Promise.allSettled([
-        new Promise<void>((resolve) => this.server.close(() => resolve())),
-        new Promise<void>((resolve) => this.inner.close(() => resolve())),
-      ]);
+      await Promise.allSettled([new Promise<void>((resolve) => this.server.close(() => resolve())), new Promise<void>((resolve) => this.inner.close(() => resolve()))]);
       await Promise.allSettled([...this.active]);
       const result = this.result();
       fs.mkdirSync(this.options.stateDir, { recursive: true });
@@ -390,42 +429,40 @@ export class SandboxGateway {
     writeJson(res, 403, { error: `the sandbox gateway does not allow ${target.host || "this host"}` });
   }
 
-  private modelTools(raw: unknown[]): SandboxModelRequest["tools"] {
+  private modelTools(raw: readonly unknown[]): SandboxModelRequest["tools"] {
     const tools: SandboxModelRequest["tools"] = [];
     for (const entry of raw) {
-      if (!entry || typeof entry !== "object") continue;
-      const value = entry as { name?: unknown; description?: unknown; parameters?: unknown; function?: { name?: unknown; description?: unknown; parameters?: unknown } };
-      const fn = value.function ?? value;
-      if (typeof fn.name !== "string") continue;
+      if (!isRecord(entry)) continue;
+      const toolFunction = isRecord(entry.function) ? entry.function : entry;
+      if (typeof toolFunction.name !== "string") continue;
       tools.push({
-        name: fn.name,
-        ...(typeof fn.description === "string" ? { description: fn.description } : {}),
-        ...(fn.parameters !== undefined ? { parameters: fn.parameters } : {}),
+        name: toolFunction.name,
+        ...(typeof toolFunction.description === "string" ? { description: toolFunction.description } : {}),
+        ...(toolFunction.parameters !== undefined ? { parameters: toolFunction.parameters } : {}),
       });
     }
     return tools;
   }
 
-  private modelMessages(raw: unknown[]): SandboxModelRequest["messages"] {
+  private modelMessages(raw: readonly unknown[]): SandboxModelRequest["messages"] {
     const messages: SandboxModelRequest["messages"] = [];
     for (const entry of raw) {
-      if (!entry || typeof entry !== "object") continue;
-      const value = entry as { role?: unknown; content?: unknown; tool_calls?: unknown[] };
-      const toolCalls = Array.isArray(value.tool_calls)
-        ? value.tool_calls.flatMap((call) => {
-            if (!call || typeof call !== "object") return [];
-            const item = call as { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
-            if (typeof item.function?.name !== "string") return [];
-            return [{
-              ...(typeof item.id === "string" ? { id: item.id } : {}),
-              name: item.function.name,
-              arguments: typeof item.function.arguments === "string" ? item.function.arguments : JSON.stringify(item.function.arguments ?? {}),
-            }];
+      if (!isRecord(entry)) continue;
+      const toolCalls = Array.isArray(entry.tool_calls)
+        ? entry.tool_calls.flatMap((call) => {
+            if (!isRecord(call) || !isRecord(call.function) || typeof call.function.name !== "string") return [];
+            return [
+              {
+                ...(typeof call.id === "string" ? { id: call.id } : {}),
+                name: call.function.name,
+                arguments: typeof call.function.arguments === "string" ? call.function.arguments : JSON.stringify(call.function.arguments ?? {}),
+              },
+            ];
           })
         : [];
       messages.push({
-        role: typeof value.role === "string" ? value.role : "unknown",
-        content: value.content,
+        role: typeof entry.role === "string" ? entry.role : "unknown",
+        content: entry.content,
         ...(toolCalls.length > 0 ? { toolCalls } : {}),
       });
     }
@@ -439,25 +476,22 @@ export class SandboxGateway {
   }
 
   private async handleModel(req: http.IncomingMessage, res: http.ServerResponse, target: HttpTarget): Promise<void> {
-    if ((req.method ?? "GET").toUpperCase() === "GET" && new URL(target.path, "http://sandbox.invalid").pathname.endsWith("/models")) {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const model = typeof this.options.modelReply === "function" ? "probe" : "probe";
-      this.record({ kind: "model", method: "GET", path: target.path, host: target.host || undefined, status: 200, bytes: 0, model });
-      writeJson(res, 200, { object: "list", data: [{ id: model, object: "model", created: 0, owned_by: "stub" }] });
+    const method = (req.method ?? "GET").toUpperCase();
+    const pathname = new URL(target.path, "http://sandbox.invalid").pathname;
+    if (method === "GET" && pathname.endsWith("/models")) {
+      this.record({ kind: "model", method: "GET", path: target.path, host: target.host || undefined, status: 200, bytes: 0, model: MODEL_LIST_ID });
+      writeJson(res, 200, { object: "list", data: [{ id: MODEL_LIST_ID, object: "model", created: 0, owned_by: "stub" }] });
       return;
     }
     const bodyBuffer = await readRequestBody(req);
-    const bodyText = bodyBuffer.toString("utf8");
-    let body: Record<string, unknown> = {};
-    try {
-      body = bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : {};
-    } catch {
-      body = {};
+    const body = parseJsonObject(bodyBuffer.toString("utf8"));
+    if (!body) {
+      writeJson(res, 400, { error: "invalid JSON request body" });
+      return;
     }
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
-    const messages = rawMessages as { role?: unknown; content?: unknown }[];
-    const systemChars = messages.filter((message) => message.role === "system").reduce((sum, message) => sum + systemText(message.content).length, 0);
+    const messages = this.modelMessages(rawMessages);
+    const systemChars = messages.filter((message) => message.role === "system").reduce((sum, message) => sum + contentText(message.content).length, 0);
     const rawTools = Array.isArray(body.tools) ? body.tools : [];
     const tools = this.modelTools(rawTools);
     const index = this.replyIndex;
@@ -472,7 +506,7 @@ export class SandboxGateway {
       systemChars,
       toolCount: tools.length,
       tools,
-      messages: this.modelMessages(rawMessages),
+      messages,
       body,
     };
     const reply = this.choiceOf(request);
@@ -490,7 +524,8 @@ export class SandboxGateway {
       replyIndex: index,
     });
     const usage = usageOf(reply, bodyBuffer.length);
-    const message = replyMessage(reply);
+    const toolCalls = replyToolCallsOf(reply);
+    const message = replyMessage(reply.content ?? "", toolCalls);
     const finishReason = reply.finishReason ?? (message.toolCalls?.length ? "tool_calls" : "stop");
     const created = Math.floor(Date.now() / 1000);
     const modelName = typeof body.model === "string" ? body.model : "sandbox-model";
@@ -545,7 +580,7 @@ export class SandboxGateway {
     let pathname = parsed.pathname;
     if (pathname.startsWith("/git/")) pathname = pathname.slice("/git".length);
     const gitIndex = pathname.indexOf(".git/");
-    const repoName = gitIndex >= 0 ? path.basename(pathname.slice(0, gitIndex)) + ".git" : pathname.split("/").filter(Boolean)[0] ?? "project.git";
+    const repoName = gitIndex >= 0 ? path.basename(pathname.slice(0, gitIndex)) + ".git" : (pathname.split("/").filter(Boolean)[0] ?? "project.git");
     const rest = gitIndex >= 0 ? pathname.slice(gitIndex + ".git".length) : `/${pathname.split("/").filter(Boolean).slice(1).join("/")}`;
     const query = parsed.search.replace(/^\?/, "");
     const isPush = rest.includes("git-receive-pack") || query.includes("service=git-receive-pack");
@@ -575,15 +610,15 @@ export class SandboxGateway {
       REMOTE_ADDR: "127.0.0.1",
       ...(typeof req.headers["git-protocol"] === "string" ? { HTTP_GIT_PROTOCOL: req.headers["git-protocol"] } : {}),
     };
-    const cgi = spawn("git", ["http-backend"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const gitBackend = spawn("git", ["http-backend"], { env, stdio: ["pipe", "pipe", "pipe"] });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
-    cgi.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    cgi.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    cgi.stdin.end(body);
+    gitBackend.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    gitBackend.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    gitBackend.stdin.end(body);
     const code = await new Promise<number | null>((resolve) => {
-      cgi.once("error", () => resolve(-1));
-      cgi.once("close", (exitCode) => resolve(exitCode));
+      gitBackend.once("error", () => resolve(-1));
+      gitBackend.once("close", (exitCode) => resolve(exitCode));
     });
     const output = Buffer.concat(stdout);
     if (code !== 0) {
@@ -624,11 +659,10 @@ export class SandboxGateway {
     const method = (req.method ?? "GET").toUpperCase();
     const parsed = new URL(target.path, "http://sandbox.invalid");
     const pathname = parsed.pathname.startsWith("/github/") ? parsed.pathname.slice("/github".length) : parsed.pathname;
-    let payload: Record<string, unknown> = {};
-    try {
-      payload = bodyBuffer.length ? (JSON.parse(bodyBuffer.toString("utf8")) as Record<string, unknown>) : {};
-    } catch {
-      payload = {};
+    const payload = parseJsonObject(bodyBuffer.toString("utf8"));
+    if (!payload) {
+      writeJson(res, 400, { message: "Invalid JSON request body" });
+      return;
     }
     if (pathname === "/user" || pathname === "/user/") {
       this.record({ kind: "github", method, path: pathname, status: 200, detail: "user" });
@@ -639,19 +673,20 @@ export class SandboxGateway {
     if (pullRequestMatch) {
       const [, owner, repo, number] = pullRequestMatch;
       if (method === "POST" && number === undefined) {
-        const title = typeof payload.title === "string" ? payload.title : "Sandbox pull request";
-        const head = typeof payload.head === "string" ? payload.head : typeof (payload.head as { ref?: unknown } | undefined)?.ref === "string" ? String((payload.head as { ref: string }).ref) : "feature";
-        const base = typeof payload.base === "string" ? payload.base : typeof (payload.base as { ref?: unknown } | undefined)?.ref === "string" ? String((payload.base as { ref: string }).ref) : "main";
+        const title = typeof payload.title === "string" ? payload.title : DEFAULT_PULL_REQUEST_TITLE;
+        const head = refOf(payload.head, DEFAULT_HEAD_BRANCH);
+        const base = refOf(payload.base, DEFAULT_BASE_BRANCH);
         if (this.options.pullRequest === "fail") {
           this.record({ kind: "github", method, path: pathname, status: 422, title, head, base, accepted: false, detail: "pull request rejected by sandbox gateway" });
           writeJson(res, 422, { message: "Sandbox gateway rejected the pull request" });
           return;
         }
         const nextNumber = this.pullRequests.length + 1;
-        const url = `https://github.com/${owner ?? "sandbox"}/${repo ?? "project"}/pull/${nextNumber}`;
-        this.pullRequests.push({ number: nextNumber, title, head, base, url });
+        const url = `https://github.com/${owner ?? DEFAULT_GITHUB_OWNER}/${repo ?? DEFAULT_GITHUB_REPO}/pull/${nextNumber}`;
+        const created = { number: nextNumber, title, head, base, url };
+        this.pullRequests.push(created);
         this.record({ kind: "github", method, path: pathname, status: 201, title, head, base, accepted: true, action: "pull-request" });
-        writeJson(res, 201, { number: nextNumber, html_url: url, state: "open", title, head: { ref: head }, base: { ref: base } });
+        writeJson(res, 201, pullRequestResponse(created));
         return;
       }
       if (method === "GET" && number !== undefined) {
@@ -662,7 +697,7 @@ export class SandboxGateway {
           writeJson(res, 404, { message: "Not Found" });
           return;
         }
-        writeJson(res, 200, { number: found.number, html_url: found.url, state: "open", title: found.title, head: { ref: found.head }, base: { ref: found.base } });
+        writeJson(res, 200, pullRequestResponse(found));
         return;
       }
     }
@@ -723,7 +758,6 @@ export class SandboxGateway {
   }
 }
 
-/** Starts the gateway on its configured host and returns the running handle. */
 export async function startSandboxGateway(options: SandboxGatewayOptions): Promise<RunningSandboxGateway> {
   return new SandboxGateway(options).listen();
 }
