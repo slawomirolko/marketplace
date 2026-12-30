@@ -14,7 +14,7 @@ import { markLeftoverStopped, recoverWith, removeLeftoverContainers } from "./an
 import type { AnalysisRunner, LiveAnalysis, StartAnalysisInput, StepAudit } from "./cache-analysis-types.ts";
 import { openCodeBinary } from "./capture.ts";
 import type { OpenCodeBinary } from "./capture.ts";
-import { MEASUREMENT_STEPS } from "./measurement-steps.ts";
+import { measurementStepsFor } from "./measurement-steps.ts";
 import { auditOpenCode, charToTokens } from "./opencode-audit.ts";
 import { defaultApprovalsFile, readApprovalSteps } from "./opencode-ledger.ts";
 import { expandWorkflowDir } from "./workflow-yaml.ts";
@@ -60,7 +60,7 @@ const liveRunIds = (projectDir: string): string[] => {
 };
 
 const stagePlan = (workflow: string): { stage: string; kind: "baseline" | "prefix" }[] => {
-  const steps = MEASUREMENT_STEPS.filter((step) => step.workflow === workflow && step.tool === "opencode");
+  const steps = measurementStepsFor(workflow).filter((step) => step.tool === "opencode");
   return [{ stage: "baseline", kind: "baseline" }, ...steps.map((step) => ({ stage: step.id, kind: "prefix" as const }))];
 };
 

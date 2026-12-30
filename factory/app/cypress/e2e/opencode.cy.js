@@ -13,6 +13,7 @@ const polishWordsIn = (text) => {
 };
 
 const PREFIX_STEPS = ["m1-scope", "m2-skills", "m3-mcp", "m4-memory", "m5-optimizer"];
+const FEATURE_WORKFLOW = "olko-software-factory-feature";
 
 const approvePrefixSteps = () => {
   cy.contains(".optimize-steps-head button", "Steps…").click();
@@ -37,12 +38,15 @@ const approvePrefixSteps = () => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-const openOptimizer = (height) => {
+const openOptimizer = (height, workflow) => {
   cy.viewport(1200, height);
   cy.visit("/viewer/?mode=workflows");
   cy.get("html").should("have.attr", "lang", "en");
+  if (workflow) {
+    cy.get('[data-testid="workflow-select"]', { timeout: 20000 }).select(workflow);
+  }
   cy.get('[data-testid="optimize-opencode"]', { timeout: 20000 }).should("be.visible").click();
-  cy.contains("h2", /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
+  cy.contains("h2", workflow ? new RegExp(`OpenCode prefix for ${escapeRegExp(workflow)}`) : /OpenCode prefix/, { timeout: 20000 }).should("be.visible");
   cy.get('[data-testid="optimize-project"]').should("be.visible");
 };
 
@@ -69,7 +73,10 @@ describe("Workflows (config) view — OpenCode tab", () => {
     cy.get(".optimize-blocks tbody tr").should("have.length.greaterThan", 0);
     cy.get(".optimize-blocks tbody tr").should(($rows) => {
       const files = [...$rows].map((row) => row.querySelectorAll("td code")[1]?.textContent ?? "");
-      expect(files.some((file) => /\.md\b/.test(file)), files.join(", ")).to.equal(true);
+      expect(
+        files.some((file) => /\.md\b/.test(file)),
+        files.join(", "),
+      ).to.equal(true);
     });
     cy.contains(".optimize-actions button", "Run optimization").should("be.visible");
     cy.document().then((doc) => {
@@ -80,7 +87,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
   });
 
   it("runs a real analysis and shows the measured deltas and verdicts", () => {
-    openOptimizer(1000);
+    openOptimizer(1000, FEATURE_WORKFLOW);
     cy.get(".optimize-total", { timeout: 20000 }).should("contain", "tokens");
 
     approvePrefixSteps();
@@ -97,12 +104,7 @@ describe("Workflows (config) view — OpenCode tab", () => {
       expect($el.text()).to.match(/5 steps · improved 5 · unchanged 0 · worse 0/);
     });
     cy.get(".optimize-steps-table tbody tr", { timeout: 60000 }).should(($rows) => {
-      const rowsById = new Map(
-        [...$rows].map((row) => [
-          row.querySelector("code")?.textContent?.trim() ?? "",
-          [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? ""),
-        ]),
-      );
+      const rowsById = new Map([...$rows].map((row) => [row.querySelector("code")?.textContent?.trim() ?? "", [...row.querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? "")]));
       PREFIX_STEPS.forEach((step) => {
         const cells = rowsById.get(step);
         expect(cells, `the ${step} row is shown`).to.not.equal(undefined);
