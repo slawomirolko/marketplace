@@ -32,7 +32,7 @@ import { availableModels } from "./model-discovery.ts";
 import { DEFAULT_TIER_MODELS } from "./models.ts";
 import { auditOpenCode } from "./opencode-audit.ts";
 import type { Audit, Comparison } from "./opencode-audit.ts";
-import { MEASUREMENT_STEPS } from "./measurement-steps.ts";
+import { measurementStepsFor } from "./measurement-steps.ts";
 import type { MeasurementStep } from "./measurement-steps.ts";
 import { defaultApprovalsFile, defaultLedgerFile, readApprovalSteps, readAuditLedger, recordApproval } from "./opencode-ledger.ts";
 import type { AuditLedgerStep } from "./opencode-ledger.ts";
@@ -601,7 +601,7 @@ function approvedSteps(projectDir: string, workflow: string): string[] {
 function stepsWithStatus(projectDir: string, workflow: string, tool: MeasurementTool): AgentStepView[] {
   const measured = new Map(ledgerSteps(projectDir, workflow).map((entry) => [entry.step, entry]));
   const approved = new Set(approvedSteps(projectDir, workflow));
-  return MEASUREMENT_STEPS.filter((step) => step.workflow === workflow).map((step) => {
+  return measurementStepsFor(workflow).map((step) => {
     if (step.tool !== tool) return { ...step, status: "not-applicable" as const };
     const entry = measured.get(step.id);
     const ledger = entry ? { verdict: entry.verdict, deltaTokens: entry.deltaTokens, totalTokens: entry.totalTokens } : {};
@@ -901,7 +901,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
     approveAgentStep(request, tool) {
       const project = registeredProject(request.projectId);
       if (!loadedWorkflows().has(request.workflow)) throw new Error(`workflow ${request.workflow} is not installed`);
-      if (!MEASUREMENT_STEPS.some((step) => step.workflow === request.workflow && step.id === request.step)) throw new Error(`workflow ${request.workflow} has no measurement step ${request.step}`);
+      if (!measurementStepsFor(request.workflow).some((step) => step.id === request.step)) throw new Error(`workflow ${request.workflow} has no measurement step ${request.step}`);
       recordApproval({ approvals: defaultApprovalsFile(project.path), workflow: request.workflow, step: request.step });
       return stepsWithStatus(project.path, request.workflow, tool);
     },
