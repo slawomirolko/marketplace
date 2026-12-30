@@ -12,11 +12,11 @@ const memoryPlugin = "opencode-agent-memory@0.3.1";
 const watchdogPlugin = "olko-subagent-rotation-watchdog.js";
 const watchdogPluginPath = path.join(agentsRoot, "plugins", watchdogPlugin);
 
-function usage() {
+const usage = () => {
   console.error("Usage: node scripts/install-opencode-agents.mjs --project <path> [--agent <name>] [--force]");
-}
+};
 
-function parseArgs(args) {
+const parseArgs = (args) => {
   const result = { agents: [], force: false };
 
   for (let index = 0; index < args.length; index += 1) {
@@ -37,9 +37,9 @@ function parseArgs(args) {
   }
 
   return result;
-}
+};
 
-function validateManifest(manifest, registry) {
+const validateManifest = (manifest, registry) => {
   if (manifest.schemaVersion !== 2 || manifest.opencodeAgentFormat !== "v1") {
     throw new Error("Unsupported OpenCode agent manifest format");
   }
@@ -102,13 +102,13 @@ function validateManifest(manifest, registry) {
   }
 }
 
-function resolveSelectedAgents(manifest, requested) {
+const resolveSelectedAgents = (manifest, requested) => {
   const byName = new Map(manifest.agents.map((agent) => [agent.name, agent]));
   const selected = [];
   const selectedNames = new Set();
   const visiting = new Set();
 
-  function visit(name) {
+  const visit = (name) => {
     const agent = byName.get(name);
     if (!agent) {
       throw new Error(`Unknown OpenCode agent: ${name}`);
@@ -127,15 +127,15 @@ function resolveSelectedAgents(manifest, requested) {
     visiting.delete(name);
     selectedNames.add(name);
     selected.push(agent);
-  }
+  };
 
   for (const name of requested) {
     visit(name);
   }
   return selected;
-}
+};
 
-function copyFile(source, target, force) {
+const copyFile = (source, target, force) => {
   if (fs.existsSync(target) && !force) {
     if (fs.readFileSync(source, "utf8") === fs.readFileSync(target, "utf8")) {
       return "unchanged";
@@ -147,9 +147,9 @@ function copyFile(source, target, force) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(source, target);
   return "installed";
-}
+};
 
-function copySkill(source, target, force) {
+const copySkill = (source, target, force) => {
   if (fs.existsSync(target) && !force) {
     return "present";
   }
@@ -157,9 +157,9 @@ function copySkill(source, target, force) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.cpSync(source, target, { recursive: true, force: true });
   return "installed";
-}
+};
 
-function enableMemory(projectRoot, agents) {
+const enableMemory = (projectRoot, agents) => {
   const memoryAgents = agents.filter(
     (agent) =>
       (agent.name.endsWith("-auditor") || agent.name === "olko-marketplace-skill-sync-manager") &&
@@ -207,9 +207,9 @@ function enableMemory(projectRoot, agents) {
     );
     console.log(`memory block ${agent.name} initialized`);
   }
-}
+};
 
-function installWatchdog(projectRoot, force) {
+const installWatchdog = (projectRoot, force) => {
   if (!fs.existsSync(watchdogPluginPath)) {
     throw new Error(`Missing OpenCode watchdog plugin: ${watchdogPlugin}`);
   }
@@ -217,18 +217,18 @@ function installWatchdog(projectRoot, force) {
   const target = path.join(projectRoot, ".opencode", "plugins", watchdogPlugin);
   const status = copyFile(watchdogPluginPath, target, force);
   console.log(`subagent rotation watchdog ${status}`);
-}
+};
 
-function delegationDepth(manifest, name, seen = new Set()) {
+const delegationDepth = (manifest, name, seen = new Set()) => {
   const agent = manifest.agents.find((candidate) => candidate.name === name);
   if (!agent || !agent.delegates || agent.delegates.length === 0 || seen.has(name)) {
     return 0;
   }
   seen.add(name);
   return 1 + Math.max(...agent.delegates.map((delegate) => delegationDepth(manifest, delegate, seen)));
-}
+};
 
-function enableNestedSubagents(projectRoot, manifest, agents) {
+const enableNestedSubagents = (projectRoot, manifest, agents) => {
   const depth = Math.max(0, ...agents.map((agent) => delegationDepth(manifest, agent.name)));
   if (depth < 2) {
     return;
@@ -248,9 +248,9 @@ function enableNestedSubagents(projectRoot, manifest, agents) {
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}
 `);
   console.log(`experimental.subagent_depth set to ${depth}`);
-}
+};
 
-function main() {
+const main = () => {
   const args = parseArgs(process.argv.slice(2));
   const projectRoot = path.resolve(args.project);
   if (!fs.statSync(projectRoot).isDirectory()) {
@@ -285,12 +285,9 @@ function main() {
     }
   }
 
-  // Memory blocks are created only after every agent file is in place, so an
-  // aborted run (e.g. a refused overwrite without --force) leaves no orphan
-  // memory stub for an agent that was never installed.
   enableMemory(projectRoot, selected);
   enableNestedSubagents(projectRoot, manifest, selected);
-}
+};
 
 try {
   main();
