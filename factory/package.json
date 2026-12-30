@@ -17,6 +17,9 @@
   "scripts": {
     "server": "node src/server.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p app/tsconfig.json",
+    "lint": "oxlint --quiet .",
+    "lint:fix": "oxlint --fix .",
+    "format": "prettier --write .",
     "test": "node --import ./test/helpers/isolated-home.ts --test \"test/!(*_integration|*_fullrun).test.ts\"",
     "test:integration": "node --import ./test/helpers/isolated-home.ts --test test/*_integration.test.ts",
     "test:contract": "node --import ./test/helpers/isolated-home.ts --test test/*-contract_integration.test.ts",
@@ -46,6 +49,8 @@
   "devDependencies": {
     "@types/mustache": "4.2.6",
     "@types/node": "26.6.6",
+    "oxlint": "1.100.0",
+    "prettier": "3.10.3",
     "typescript": "7.0.2",
     "vite": "8.3.6"
   }
