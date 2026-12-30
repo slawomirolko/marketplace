@@ -8,14 +8,9 @@ export interface MeasurementStep {
   test: string;
 }
 
-const REVIEW_AGENTS = [
-  "olko-project-context",
-  "olko-project-rules-check",
-  "olko-review-feedback-handler",
-  "olko-review-orchestrator",
-  "olko-review-requirements-lens",
-  "olko-review-verifier",
-];
+const REVIEW_WORKFLOW = "olko-review";
+
+const REVIEW_AGENTS = ["olko-project-context", "olko-project-rules-check", "olko-review-feedback-handler", "olko-review-orchestrator", "olko-review-requirements-lens", "olko-review-verifier"];
 
 const STEP_TEMPLATES: Omit<MeasurementStep, "workflow" | "agents">[] = [
   {
@@ -29,7 +24,7 @@ const STEP_TEMPLATES: Omit<MeasurementStep, "workflow" | "agents">[] = [
     id: "m2-skills",
     tool: "opencode",
     title: "Skill catalogue allow list",
-    changes: "Every agent of the workflow grants its skills with a \"*\": deny entry followed by an explicit allow list, and the granted skill descriptions are shortened to their first sentence.",
+    changes: 'Every agent of the workflow grants its skills with a "*": deny entry followed by an explicit allow list, and the granted skill descriptions are shortened to their first sentence.',
     test: "factory/test/opencode-audit.test.ts",
   },
   {
@@ -55,13 +50,11 @@ const STEP_TEMPLATES: Omit<MeasurementStep, "workflow" | "agents">[] = [
   },
 ];
 
-/** The measured optimization steps of any workflow, in the fixed order the ledger records them. */
 export const measurementStepsFor = (workflow: string): MeasurementStep[] =>
   STEP_TEMPLATES.map((step) => ({
     ...step,
     workflow,
-    agents: step.id === "m2-skills" && workflow === "olko-review" ? REVIEW_AGENTS : [],
+    agents: step.id === "m2-skills" && workflow === REVIEW_WORKFLOW ? REVIEW_AGENTS : [],
   }));
 
-/** The measured optimization steps of the canonical review workflow. */
-export const MEASUREMENT_STEPS: MeasurementStep[] = measurementStepsFor("olko-review");
+export const MEASUREMENT_STEPS: MeasurementStep[] = measurementStepsFor(REVIEW_WORKFLOW);

@@ -4350,6 +4350,7 @@ function startSessionIngest({ dataDir, adapters, everyMs = pollMs(), log }) {
 	return () => clearInterval(timer);
 }
 // src/measurement-steps.ts
+var REVIEW_WORKFLOW = "olko-review";
 var REVIEW_AGENTS = [
 	"olko-project-context",
 	"olko-project-rules-check",
@@ -4395,13 +4396,12 @@ var STEP_TEMPLATES = [
 		test: "factory/test/opencode-audit-ops.test.ts"
 	}
 ];
-/** The measured optimization steps of any workflow, in the fixed order the ledger records them. */
 var measurementStepsFor = (workflow) => STEP_TEMPLATES.map((step) => ({
 	...step,
 	workflow,
-	agents: step.id === "m2-skills" && workflow === "olko-review" ? REVIEW_AGENTS : []
+	agents: step.id === "m2-skills" && workflow === REVIEW_WORKFLOW ? REVIEW_AGENTS : []
 }));
-measurementStepsFor("olko-review");
+measurementStepsFor(REVIEW_WORKFLOW);
 // src/capture.ts
 /** The project inputs one analysis stage mirrors and the environment fingerprint hashes, relative to the project. */
 var MIRROR_INPUTS = [
