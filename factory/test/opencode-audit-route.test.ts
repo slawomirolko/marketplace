@@ -295,6 +295,11 @@ function historyDb(projectDir: string): DatabaseSync {
   return db;
 }
 
+const checksPassedCell = (value: boolean | null | undefined): number | null => {
+  if (value === undefined || value === null) return null;
+  return value ? 1 : 0;
+};
+
 function seedRun(
   projectDir: string,
   run: {
@@ -343,7 +348,7 @@ function seedRun(
       stage.note ?? null,
       stage.requests ?? null,
       stage.workflowStatus ?? null,
-      stage.checksPassed === undefined || stage.checksPassed === null ? null : stage.checksPassed ? 1 : 0,
+      checksPassedCell(stage.checksPassed),
       stage.evidence === undefined || stage.evidence === null ? null : JSON.stringify(stage.evidence),
     );
   }
@@ -789,10 +794,11 @@ test("the history route returns the stored runs and lastRun with stale, changedF
   assert.equal(stored?.bestDeltaTokens, -1500, "the run carries the best measured delta of its completed non-baseline stages");
   const storedStages = stored?.stages as Array<Record<string, unknown>>;
   const storedBaseline = storedStages.find((stage) => stage.stage === "baseline");
-  assert.equal(storedBaseline?.workflowStatus, "done", "the stored stage carries its workflow status");
-  assert.equal(storedBaseline?.requests, 12, "the stored stage carries its measured requests");
-  assert.equal(storedBaseline?.checksPassed, true, "the stored stage carries whether its checks passed");
-  assert.deepEqual(storedBaseline?.evidence, {
+  const storedSandbox = storedBaseline?.sandbox as Record<string, unknown> | undefined;
+  assert.equal(storedSandbox?.workflowStatus, "done", "the stored stage carries its workflow status");
+  assert.equal(storedSandbox?.requests, 12, "the stored stage carries its measured requests");
+  assert.equal(storedSandbox?.checksPassed, true, "the stored stage carries whether its checks passed");
+  assert.deepEqual(storedSandbox?.evidence, {
     workflowStatus: "done",
     requests: 12,
     checksPassed: true,

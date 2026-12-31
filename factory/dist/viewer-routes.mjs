@@ -4611,12 +4611,64 @@ function writeStubProvider(mirrorDir, port) {
 	} };
 	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
-// src/analysis-history.ts
-/** The image every analysis stage runs: the digest of `node:24-bookworm-slim` the runner was approved with. */
-var ANALYSIS_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
+// src/analysis-history-types.ts
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
+var isStringArray = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
+var isCheck = (value) => isRecord(value) && typeof value.ok === "boolean" && typeof value.detail === "string";
+var isGitAction = (value) => isRecord(value) && typeof value.action === "string" && typeof value.accepted === "boolean" && typeof value.repo === "string";
+var isPullRequest = (value) => isRecord(value) && isFiniteNumber(value.number) && typeof value.title === "string" && typeof value.url === "string";
+var isAnswers = (value) => isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+var isStageEvidence = (value) => {
+	if (!isRecord(value)) return false;
+	return (value.workflowStatus === void 0 || typeof value.workflowStatus === "string") && (value.requests === void 0 || isFiniteNumber(value.requests)) && (value.modelRequests === void 0 || isFiniteNumber(value.modelRequests)) && (value.checksPassed === void 0 || typeof value.checksPassed === "boolean") && (value.changes === void 0 || isStringArray(value.changes)) && (value.checks === void 0 || Array.isArray(value.checks) && value.checks.every(isCheck)) && (value.gitActions === void 0 || Array.isArray(value.gitActions) && value.gitActions.every(isGitAction)) && (value.pullRequests === void 0 || Array.isArray(value.pullRequests) && value.pullRequests.every(isPullRequest)) && (value.denied === void 0 || isFiniteNumber(value.denied)) && (value.answers === void 0 || isAnswers(value.answers));
+};
+var parseStageEvidence = (value) => {
+	if (typeof value !== "string" || value.length === 0) return null;
+	let parsed;
+	try {
+		parsed = JSON.parse(value);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		console.warn(`analysis history: invalid stage evidence JSON: ${reason}`);
+		return null;
+	}
+	if (!isStageEvidence(parsed)) {
+		console.warn("analysis history: invalid stage evidence shape");
+		return null;
+	}
+	return parsed;
+};
+// src/analysis-history-store.ts
 var RUNS_SCHEMA = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, projectId TEXT, workflow TEXT, tool TEXT, agent TEXT, status TEXT, startedAt TEXT, finishedAt TEXT, baselineTokens INTEGER, fingerprint TEXT, error TEXT)";
-var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
+var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, finishedAt TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
 var FILES_SCHEMA = "CREATE TABLE IF NOT EXISTS runFiles (runId TEXT, path TEXT, hash TEXT)";
+var STAGE_COLUMN_MIGRATIONS = [
+	{
+		column: "finishedAt",
+		sql: "ALTER TABLE stages ADD COLUMN finishedAt TEXT"
+	},
+	{
+		column: "requestBytes",
+		sql: "ALTER TABLE stages ADD COLUMN requestBytes INTEGER"
+	},
+	{
+		column: "requests",
+		sql: "ALTER TABLE stages ADD COLUMN requests INTEGER"
+	},
+	{
+		column: "workflowStatus",
+		sql: "ALTER TABLE stages ADD COLUMN workflowStatus TEXT"
+	},
+	{
+		column: "checksPassed",
+		sql: "ALTER TABLE stages ADD COLUMN checksPassed INTEGER"
+	},
+	{
+		column: "evidence",
+		sql: "ALTER TABLE stages ADD COLUMN evidence TEXT"
+	}
+];
 var RUN_STATUSES = /* @__PURE__ */ new Set([
 	"running",
 	"completed",
@@ -4631,58 +4683,61 @@ var STAGE_STATUSES = /* @__PURE__ */ new Set([
 	"unapproved",
 	"stopped"
 ]);
+var STAGE_COLUMNS = [
+	"status",
+	"capturedTokens",
+	"systemChars",
+	"toolCount",
+	"requestBytes",
+	"deltaVsBaseline",
+	"note",
+	"finishedAt",
+	"requests",
+	"workflowStatus",
+	"checksPassed",
+	"evidence"
+];
+var RUN_COLUMNS = [
+	"status",
+	"finishedAt",
+	"baselineTokens",
+	"fingerprint",
+	"error"
+];
 var text = (value) => typeof value === "string" ? value : "";
 var nullableText = (value) => typeof value === "string" ? value : null;
 var nullableNumber = (value) => typeof value === "number" && Number.isFinite(value) ? value : typeof value === "bigint" ? Number(value) : null;
-function statusOf(value, known) {
-	return typeof value === "string" && known.has(value) ? value : "unknown";
-}
-/** The SQLite file of one project's analysis history. */
-function historyFile(projectDir) {
-	return path.join(path.resolve(projectDir), ".factory", "analysis.db");
-}
-function ensureStageFinishedAt(db) {
-	try {
-		db.exec("ALTER TABLE stages ADD COLUMN finishedAt TEXT");
-	} catch {
-		return;
-	}
-}
-function ensureStageRequestBytes(db) {
-	try {
-		db.exec("ALTER TABLE stages ADD COLUMN requestBytes INTEGER");
-	} catch {
-		return;
-	}
-}
-function ensureStageEvidenceColumns(db) {
-	for (const sql of [
-		"ALTER TABLE stages ADD COLUMN requests INTEGER",
-		"ALTER TABLE stages ADD COLUMN workflowStatus TEXT",
-		"ALTER TABLE stages ADD COLUMN checksPassed INTEGER",
-		"ALTER TABLE stages ADD COLUMN evidence TEXT"
-	]) try {
-		db.exec(sql);
-	} catch {}
-}
-/** Opens the history of one project, creating the empty tables on first use and naming the file when it cannot open it. */
-function withDatabase(projectDir, read) {
+var booleanColumnValue = (value) => {
+	if (value === void 0 || value === null) return null;
+	return value ? 1 : 0;
+};
+var evidenceColumnValue = (value) => value === void 0 || value === null ? null : JSON.stringify(value);
+var statusOf = (value, known) => typeof value === "string" && known.has(value) ? value : "unknown";
+var historyFile = (projectDir) => path.join(path.resolve(projectDir), ".factory", "analysis.db");
+var hashFile = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+var mirrorHashes = (projectDir) => mirrorFiles(projectDir).map(({ path: relative, file }) => ({
+	path: relative,
+	hash: hashFile(file)
+}));
+var ensureStageColumns = (db) => {
+	const existing = new Set(db.prepare("PRAGMA table_info(stages)").all().map((row) => text(row.name)));
+	for (const migration of STAGE_COLUMN_MIGRATIONS) if (!existing.has(migration.column)) db.exec(migration.sql);
+};
+var withDatabase = (projectDir, read) => {
 	const file = historyFile(projectDir);
 	let db;
 	try {
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		db = new DatabaseSync(file);
 		db.exec(`${RUNS_SCHEMA}; ${STAGES_SCHEMA}; ${FILES_SCHEMA};`);
-		ensureStageFinishedAt(db);
-		ensureStageRequestBytes(db);
-		ensureStageEvidenceColumns(db);
+		ensureStageColumns(db);
 		return read(db);
 	} catch (error) {
 		throw new Error(`${file} cannot be used as the analysis history: ${errorMessage(error)}`);
 	} finally {
 		db?.close();
 	}
-}
+};
 var runRowOf = (row) => ({
 	id: text(row.id),
 	projectId: text(row.projectId),
@@ -4696,15 +4751,6 @@ var runRowOf = (row) => ({
 	fingerprint: nullableText(row.fingerprint),
 	error: nullableText(row.error)
 });
-function evidenceOf(value) {
-	if (typeof value !== "string" || value.length === 0) return null;
-	try {
-		const parsed = JSON.parse(value);
-		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-	} catch {
-		return null;
-	}
-}
 var stageRowOf = (row) => ({
 	runId: text(row.runId),
 	stage: text(row.stage),
@@ -4719,43 +4765,18 @@ var stageRowOf = (row) => ({
 	requests: nullableNumber(row.requests),
 	workflowStatus: nullableText(row.workflowStatus),
 	checksPassed: nullableNumber(row.checksPassed) === null ? null : nullableNumber(row.checksPassed) === 1,
-	evidence: evidenceOf(row.evidence)
+	evidence: parseStageEvidence(row.evidence)
 });
-/** The stored runs, newest first, and every stage in the order the run recorded it. */
-function history(projectDir) {
-	return withDatabase(projectDir, (db) => ({
-		runs: db.prepare("SELECT * FROM runs ORDER BY startedAt DESC, rowid DESC").all().map((row) => runRowOf(row)),
-		stages: db.prepare("SELECT * FROM stages ORDER BY rowid ASC").all().map((row) => stageRowOf(row))
-	}));
-}
-function hashFile(file) {
-	return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-}
-/** The project-relative path and content hash of every mirrored input file, sorted by path. */
-function mirrorHashes(projectDir) {
-	return mirrorFiles(projectDir).map(({ path: relative, file }) => ({
-		path: relative,
-		hash: hashFile(file)
-	}));
-}
-function snapshotFiles(db, projectDir, runId) {
+var history = (projectDir) => withDatabase(projectDir, (db) => ({
+	runs: db.prepare("SELECT * FROM runs ORDER BY startedAt DESC, rowid DESC").all().map((row) => runRowOf(row)),
+	stages: db.prepare("SELECT * FROM stages ORDER BY rowid ASC").all().map((row) => stageRowOf(row))
+}));
+var snapshotFiles = (db, hashes, runId) => {
 	db.prepare("DELETE FROM runFiles WHERE runId = ?").run(runId);
 	const insert = db.prepare("INSERT INTO runFiles (runId, path, hash) VALUES (?, ?, ?)");
-	for (const entry of mirrorHashes(projectDir)) insert.run(runId, entry.path, entry.hash);
-}
-function storedHashes(db, runId) {
-	return db.prepare("SELECT path, hash FROM runFiles WHERE runId = ?").all(runId).map((row) => ({
-		path: text(row.path),
-		hash: text(row.hash)
-	}));
-}
-function changedFiles(before, after) {
-	const previous = new Map(before.map((entry) => [entry.path, entry.hash]));
-	const current = new Map(after.map((entry) => [entry.path, entry.hash]));
-	return [.../* @__PURE__ */ new Set([...previous.keys(), ...current.keys()])].filter((file) => previous.get(file) !== current.get(file)).sort().slice(0, 10);
-}
-/** Stores or replaces one run and snapshots the mirrored inputs it was measured against, for `lastRun`'s `changedFiles`. */
-function recordRun(projectDir, row) {
+	for (const entry of hashes) insert.run(runId, entry.path, entry.hash);
+};
+var recordRun = (projectDir, row) => {
 	const entry = {
 		id: text(row.id),
 		projectId: text(row.projectId),
@@ -4771,36 +4792,20 @@ function recordRun(projectDir, row) {
 	};
 	withDatabase(projectDir, (db) => {
 		db.prepare("INSERT OR REPLACE INTO runs (id, projectId, workflow, tool, agent, status, startedAt, finishedAt, baselineTokens, fingerprint, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(entry.id, entry.projectId, entry.workflow, entry.tool, entry.agent, entry.status, entry.startedAt, entry.finishedAt, entry.baselineTokens, entry.fingerprint, entry.error);
-		snapshotFiles(db, projectDir, entry.id);
+		snapshotFiles(db, mirrorHashes(projectDir), entry.id);
 	});
-}
-/** Adds one stage row; the caller updates it as the stage runs. */
-function appendStage(projectDir, row) {
+};
+var appendStage = (projectDir, row) => {
 	withDatabase(projectDir, (db) => {
-		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt), row.requests ?? null, nullableText(row.workflowStatus), row.checksPassed === void 0 || row.checksPassed === null ? null : row.checksPassed ? 1 : 0, row.evidence === void 0 || row.evidence === null ? null : JSON.stringify(row.evidence));
+		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt), row.requests ?? null, nullableText(row.workflowStatus), booleanColumnValue(row.checksPassed), evidenceColumnValue(row.evidence));
 	});
-}
-var STAGE_COLUMNS = [
-	"status",
-	"capturedTokens",
-	"systemChars",
-	"toolCount",
-	"requestBytes",
-	"deltaVsBaseline",
-	"note",
-	"finishedAt",
-	"requests",
-	"workflowStatus",
-	"checksPassed",
-	"evidence"
-];
-function stageColumnValue(column, value) {
-	if (column === "checksPassed") return value === void 0 || value === null ? null : value ? 1 : 0;
-	if (column === "evidence") return value === void 0 || value === null ? null : JSON.stringify(value);
+};
+var stageColumnValue = (column, value) => {
+	if (column === "checksPassed") return booleanColumnValue(value);
+	if (column === "evidence") return evidenceColumnValue(value);
 	return value;
-}
-/** Updates the fields the patch carries on one stage of one run. */
-function updateStage(projectDir, runId, stage, patch) {
+};
+var updateStage = (projectDir, runId, stage, patch) => {
 	const set = [];
 	const values = [];
 	for (const column of STAGE_COLUMNS) {
@@ -4812,16 +4817,8 @@ function updateStage(projectDir, runId, stage, patch) {
 	withDatabase(projectDir, (db) => {
 		db.prepare(`UPDATE stages SET ${set.join(", ")} WHERE runId = ? AND stage = ?`).run(...values, runId, stage);
 	});
-}
-var RUN_COLUMNS = [
-	"status",
-	"finishedAt",
-	"baselineTokens",
-	"fingerprint",
-	"error"
-];
-/** Marks the run finished, with the total it measured, the fingerprint it ran against and the failure it met. */
-function finishRun(projectDir, runId, patch) {
+};
+var finishRun = (projectDir, runId, patch) => {
 	const set = [];
 	const values = [];
 	for (const column of RUN_COLUMNS) {
@@ -4832,9 +4829,19 @@ function finishRun(projectDir, runId, patch) {
 	withDatabase(projectDir, (db) => {
 		db.prepare(`UPDATE runs SET ${set.join(", ")} WHERE id = ?`).run(...values, runId);
 	});
-}
-/** Whether the Docker CLI answers, so an absent image and an absent daemon stay apart in the fingerprint. */
-function dockerAnswers() {
+};
+var storedRunFiles = (projectDir, runId) => withDatabase(projectDir, (db) => db.prepare("SELECT path, hash FROM runFiles WHERE runId = ?").all(runId).map((row) => ({
+	path: text(row.path),
+	hash: text(row.hash)
+})));
+// src/analysis-history.ts
+var ANALYSIS_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
+var changedFiles = (before, after) => {
+	const previous = new Map(before.map((entry) => [entry.path, entry.hash]));
+	const current = new Map(after.map((entry) => [entry.path, entry.hash]));
+	return [.../* @__PURE__ */ new Set([...previous.keys(), ...current.keys()])].filter((file) => previous.get(file) !== current.get(file)).sort().slice(0, 10);
+};
+var dockerAnswers = () => {
 	try {
 		execFileSync("docker", ["info"], {
 			stdio: "ignore",
@@ -4844,9 +4851,8 @@ function dockerAnswers() {
 	} catch {
 		return false;
 	}
-}
-/** The resolved id of the pinned image, `image: absent` when it is not pulled yet, or `docker: absent`. */
-function dockerImageComponent(image = ANALYSIS_IMAGE) {
+};
+var dockerImageComponent = (image = ANALYSIS_IMAGE) => {
 	try {
 		const id = execFileSync("docker", [
 			"image",
@@ -4867,12 +4873,8 @@ function dockerImageComponent(image = ANALYSIS_IMAGE) {
 	} catch {
 		return dockerAnswers() ? "image: absent" : "docker: absent";
 	}
-}
-/**
-* One sha256 over the sorted mirrored inputs, the OpenCode version and the Docker image component. The probe injects
-* the image component, so a test covers a repointed image, a not-pulled image and an absent Docker daemon.
-*/
-async function environmentFingerprint(projectDir, probe) {
+};
+var environmentFingerprint = async (projectDir, probe) => {
 	const inputs = mirrorHashes(projectDir);
 	const version = openCodeVersion();
 	const image = probe ? await probe() : dockerImageComponent();
@@ -4881,19 +4883,18 @@ async function environmentFingerprint(projectDir, probe) {
 		version,
 		image
 	})).digest("hex");
-}
-/** The newest run of one workflow of one project, whether the project moved since and up to ten changed files. */
-async function lastRun(input) {
+};
+var lastRun = async (input) => {
 	const run = history(input.projectDir).runs.find((candidate) => candidate.projectId === input.projectId && candidate.workflow === input.workflow);
 	if (!run) return void 0;
 	const current = input.currentFingerprint ?? await environmentFingerprint(input.projectDir);
-	const before = withDatabase(input.projectDir, (db) => storedHashes(db, run.id));
+	const before = storedRunFiles(input.projectDir, run.id);
 	return {
 		run,
 		stale: run.fingerprint !== current,
 		changedFiles: changedFiles(before, mirrorHashes(input.projectDir))
 	};
-}
+};
 // src/analysis-mirror.ts
 var MEMORY_PACKAGE = "opencode-agent-memory";
 var MEMORY_PIN = "0.3.1";
@@ -5671,6 +5672,29 @@ var recoverAnalysis = async (input, runner) => {
 	markLeftoverStopped(input.projectDir, input.projectId, live);
 	return { removed: [...removed] };
 };
+// src/analysis-history-view.ts
+var stageViewOf = (stage) => ({
+	runId: stage.runId,
+	stage: stage.stage,
+	status: stage.status,
+	metrics: {
+		capturedTokens: stage.capturedTokens ?? null,
+		systemChars: stage.systemChars ?? null,
+		toolCount: stage.toolCount ?? null,
+		requestBytes: stage.requestBytes ?? null,
+		deltaVsBaseline: stage.deltaVsBaseline ?? null
+	},
+	completion: {
+		note: stage.note ?? null,
+		finishedAt: stage.finishedAt ?? null
+	},
+	sandbox: {
+		requests: stage.requests ?? null,
+		workflowStatus: stage.workflowStatus ?? null,
+		checksPassed: stage.checksPassed ?? null,
+		evidence: stage.evidence ?? null
+	}
+});
 // src/viewer-data.ts
 var RUN_ID = /^r-[a-f0-9]{8}$/;
 /** The workflow the stale badge starts: it brings the factory workflows back in line with their changed sources. */
@@ -6440,7 +6464,7 @@ function createDataApi(options) {
 			return {
 				runId,
 				status: runs.find((candidate) => candidate.id === runId)?.status ?? live?.status ?? "unknown",
-				stages: stages.filter((stage) => stage.runId === runId)
+				stages: stages.filter((stage) => stage.runId === runId).map(stageViewOf)
 			};
 		},
 		async analysisHistory(projectId, workflow) {
@@ -6451,7 +6475,7 @@ function createDataApi(options) {
 				const own = stages.filter((stage) => stage.runId === run.id);
 				return {
 					...run,
-					stages: own,
+					stages: own.map(stageViewOf),
 					bestDeltaTokens: bestDeltaOf(own)
 				};
 			});
@@ -6468,7 +6492,7 @@ function createDataApi(options) {
 				runs: rows,
 				lastRun: last ? {
 					...last.run,
-					stages: lastStages,
+					stages: lastStages.map(stageViewOf),
 					bestDeltaTokens: bestDeltaOf(lastStages),
 					stale: last.stale,
 					changedFiles: last.changedFiles

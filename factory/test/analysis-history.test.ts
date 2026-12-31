@@ -52,11 +52,7 @@ interface HistoryModule {
   recordRun: (projectDir: string, row: Partial<RunRow>) => void;
   appendStage: (projectDir: string, row: Partial<StageRow>) => void;
   updateStage: (projectDir: string, runId: string, stage: string, patch: Partial<StageRow>) => void;
-  finishRun: (
-    projectDir: string,
-    runId: string,
-    patch: { status: string; finishedAt?: string; baselineTokens?: number; fingerprint?: string; error?: string },
-  ) => void;
+  finishRun: (projectDir: string, runId: string, patch: { status: string; finishedAt?: string; baselineTokens?: number; fingerprint?: string; error?: string }) => void;
   environmentFingerprint: (projectDir: string, probe?: () => string | Promise<string>) => Promise<string> | string;
   lastRun: (input: { projectDir: string; projectId: string; workflow: string }) => Promise<LastRun | undefined> | LastRun | undefined;
 }
@@ -122,7 +118,14 @@ test("stores runs and stages in sqlite and reports staleness", async () => {
     requests: 4,
     workflowStatus: "done",
     checksPassed: true,
-    evidence: { workflowStatus: "done", requests: 4, checksPassed: true, changes: ["hello.txt"], gitActions: [{ action: "push", accepted: true, repo: "project.git" }], pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }] },
+    evidence: {
+      workflowStatus: "done",
+      requests: 4,
+      checksPassed: true,
+      changes: ["hello.txt"],
+      gitActions: [{ action: "push", accepted: true, repo: "project.git" }],
+      pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }],
+    },
   });
   historyModule.updateStage(project, "newer", "m2-skills", {
     status: "completed",
@@ -146,7 +149,11 @@ test("stores runs and stages in sqlite and reports staleness", async () => {
 
   const reopened = await loadHistory();
   const { runs, stages } = reopened.history(project);
-  assert.deepEqual(runs.map((row) => row.id), ["odd-status", "null-status", "newer", "older"], "runs come back newest first");
+  assert.deepEqual(
+    runs.map((row) => row.id),
+    ["odd-status", "null-status", "newer", "older"],
+    "runs come back newest first",
+  );
   const newer = runs.find((row) => row.id === "newer");
   assert.ok(newer, "the completed run is stored");
   assert.equal(newer.status, "completed");
@@ -236,7 +243,10 @@ test("lastRun compares the stored fingerprint and names up to ten changed files"
   const moved = await historyModule.lastRun({ projectDir: project, projectId: PROJECT_ID, workflow: WORKFLOW });
   assert.equal(moved?.stale, true, "a changed project is stale");
   assert.ok(moved?.changedFiles.includes("AGENTS.md"), `changedFiles names the changed path: ${JSON.stringify(moved?.changedFiles)}`);
-  assert.ok(moved?.changedFiles.every((file) => !path.isAbsolute(file)), "changedFiles lists project-relative paths");
+  assert.ok(
+    moved?.changedFiles.every((file) => !path.isAbsolute(file)),
+    "changedFiles lists project-relative paths",
+  );
 
   const agents = path.join(project, ".opencode", "agents");
   for (let index = 0; index < 12; index += 1) {
