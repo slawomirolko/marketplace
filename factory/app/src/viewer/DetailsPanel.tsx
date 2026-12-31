@@ -47,7 +47,7 @@ const TabContent = ({ tab, selected, teamNodes, onSelectKey, workflow, projects,
     case "questions":
       return <QuestionsList item={selected} />;
     case "opencode":
-      return <OpenCodeOptimize workflow={workflow} projects={projects} liveRefreshMs={liveRefreshMs} />;
+      return <OpenCodeOptimize key={workflow} workflow={workflow} projects={projects} liveRefreshMs={liveRefreshMs} />;
   }
 };
 
@@ -59,7 +59,17 @@ export const DetailsPanel = ({ tab, mode, onTab, selected, teamNodes, onSelectKe
     <aside>
       <div className="tabs" role="tablist" aria-label="Details">
         {tabs.map(({ id, label }) => (
-          <button key={id} type="button" role="tab" id={`tab-${id}`} data-testid={`details-tab-${id}`} aria-selected={active === id} aria-controls={`panel-${id}`} className={active === id ? "active" : ""} onClick={() => onTab(id)}>
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            data-testid={`details-tab-${id}`}
+            aria-selected={active === id}
+            aria-controls={`panel-${id}`}
+            className={active === id ? "active" : ""}
+            onClick={() => onTab(id)}
+          >
             {label}
           </button>
         ))}
