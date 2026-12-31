@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { tempDir } from "./helpers/temp.ts";
+import { withEnv } from "./helpers/env.ts";
 import {
   AGENT,
   PREFIX_STEPS,
@@ -66,6 +67,22 @@ test("starts the baseline and every approved prefix step from a fresh mirror and
   assert.equal(baseline.toolCount, 3);
   assert.equal(baseline.requestBytes, 8_000, "the baseline stage records the captured request size");
   assert.equal(baseline.deltaVsBaseline, 0);
+  assert.equal(baseline.requests, 2, "the baseline stage records the measured workflow requests");
+  assert.equal(baseline.workflowStatus, "done");
+  assert.equal(baseline.checksPassed, true);
+  assert.deepEqual(baseline.evidence, {
+    workflowStatus: "done",
+    requests: 2,
+    checksPassed: true,
+    changes: ["hello.txt"],
+    gitActions: [{ action: "push", accepted: true, repo: "project.git" }],
+  });
+  const baselineSpec = runner.stages[0]!;
+  assert.equal(baselineSpec.scenario.workflow, WORKFLOW);
+  assert.equal(baselineSpec.scenario.fixture.assetsFrom, baselineSpec.mirrorDir, "the sandbox seeds from the stage mirror");
+  assert.equal(baselineSpec.scenario.model.driver, "hello-world");
+  assert.equal(baselineSpec.scenario.fixture.files?.["README.md"]?.includes("Disposable Hello World fixture"), true);
+  assert.ok(Array.isArray(baselineSpec.scenario.checks), "the scenario carries the workflow task checks");
 
   const expectedChars: Record<string, number> = { "m1-scope": 3_800, "m2-skills": 3_600, "m3-mcp": 3_800, "m4-memory": 3_700, "m5-optimizer": 3_900 };
   for (const step of PREFIX_STEPS) {
@@ -115,7 +132,7 @@ test("applies each approved step to its own mirror only", async () => {
   const realConfig = fs.readFileSync(path.join(project, "opencode.json"), "utf8");
   const realSkill = fs.readFileSync(path.join(project, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8");
   const realMemory = fs.readFileSync(path.join(project, ".opencode", "memory", "olko-army-python-implementer.md"), "utf8");
-  const seen: Record<string, { agent: string; config: string; skill: string; hasOutsideMemory: boolean; hasWorkflowMemory: boolean; memoryConfig: string | null }> = {};
+  const seen: Record<string, { agent: string; config: string; skill: string; hasOutsideMemory: boolean; hasWorkflowMemory: boolean }> = {};
   const runner = fakeRunner();
   const capture = runner.runStage;
   runner.runStage = async (spec) => {
@@ -125,7 +142,6 @@ test("applies each approved step to its own mirror only", async () => {
       skill: fs.readFileSync(path.join(spec.mirrorDir, ".agents", "skills", "olko-lint", "SKILL.md"), "utf8"),
       hasOutsideMemory: fs.existsSync(path.join(spec.mirrorDir, ".opencode", "memory", "olko-army-python-implementer.md")),
       hasWorkflowMemory: fs.existsSync(path.join(spec.mirrorDir, ".opencode", "memory", `${AGENT}.md`)),
-      memoryConfig: fs.existsSync(path.join(spec.stateDir, ".config", "opencode", "agent-memory.json")) ? "global disabled" : null,
     };
     return capture(spec);
   };
@@ -263,4 +279,226 @@ test("rewrites the mirror agent permissions with the audit allow list and pins t
   assert.equal(fs.existsSync(path.join(mirror, ".opencode", "memory", "project.md")), true, "m4 keeps the shared project memory");
   assert.equal(fs.existsSync(path.join(mirror, ".opencode", "memory", "outside-agent.md")), false, "m4 removes out-of-workflow memory");
   assert.match(memoryNote, /outside-agent\.md/);
+});
+
+test("runs every approved stage in parallel and computes each delta against the baseline", async () => {
+  const analysis = await loadAnalysis();
+  const historyModule = await loadHistory();
+  const root = tempDir("analysis-parallel-");
+  const project = writeProject(root, { approvals: PREFIX_STEPS });
+  let active = 0;
+  let maxActive = 0;
+  const runner = fakeRunner({
+    parallelStages: true,
+    systemChars: { baseline: 4_000, "m1-scope": 3_800, "m2-skills": 3_600, "m3-mcp": 3_800, "m4-memory": 3_700, "m5-optimizer": 3_900 },
+    gate: async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      active -= 1;
+    },
+  });
+  const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
+
+  const runId = runIdOf(await analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent }, runner));
+  const { runs, stages } = await waitFor(
+    () => historyModule.history(project),
+    (value) => value.runs.find((row) => row.id === runId)?.status !== "running",
+    `run ${runId} to finish`,
+  );
+
+  assert.equal(runs.find((row) => row.id === runId)?.status, "completed");
+  assert.equal(maxActive, 1 + PREFIX_STEPS.length, "every runnable stage runs in its own sandbox at the same time");
+  const baseline = stageNamed(stages, runId, "baseline");
+  assert.equal(baseline.capturedTokens, 1_000);
+  for (const step of PREFIX_STEPS) {
+    const row = stageNamed(stages, runId, step);
+    assert.equal(row.status, "completed", `${step} completes in the parallel run`);
+    assert.equal(row.deltaVsBaseline, row.capturedTokens! - 1_000, `${step} reports its delta against the parallel baseline`);
+  }
+});
+
+test("refuses without consent, a static agent, the OpenCode binary or Docker", async () => {
+  const analysis = await loadAnalysis();
+  const historyModule = await loadHistory();
+  const root = tempDir("analysis-refusals-");
+  const project = writeProject(root);
+  const runner = fakeRunner();
+  const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
+
+  await assert.rejects(
+    async () => analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent: "stale-fingerprint" }, runner),
+    /fingerprint|consent/i,
+    "a mismatched consent fingerprint is refused",
+  );
+  assert.equal(runner.stages.length, 0, "a refused start runs no stage");
+
+  await assert.rejects(
+    async () => analysis.startAnalysis({ projectDir: project, workflow: "hello", tool: "opencode", consent }, runner),
+    /agent/i,
+    "a workflow with no static agent is refused",
+  );
+
+  const dockerless = fakeRunner({ image: "docker: absent" });
+  const dockerlessConsent = await historyModule.environmentFingerprint(project, () => "docker: absent");
+  await assert.rejects(
+    async () => analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent: dockerlessConsent }, dockerless),
+    /docker/i,
+    "an unavailable Docker daemon is refused with a message naming Docker",
+  );
+
+  const home = tempDir("analysis-no-opencode-home-");
+  const missing = path.join(home, ".opencode", "bin", "opencode");
+  await withEnv({ HOME: home, PATH: "", OPENCODE_BIN: undefined }, async () => {
+    const fingerprint = await historyModule.environmentFingerprint(project, () => "sha256:resolved-image");
+    await assert.rejects(
+      async () => analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent: fingerprint }, fakeRunner()),
+      (error: unknown) => String((error as Error).message).includes(missing),
+      `the refusal names the resolved OpenCode path ${missing}`,
+    );
+  });
+});
+
+test("records a failed stage with its container log path", async () => {
+  const analysis = await loadAnalysis();
+  const historyModule = await loadHistory();
+  const root = tempDir("analysis-failure-");
+  const project = writeProject(root, { approvals: PREFIX_STEPS });
+  const runner = fakeRunner({ failures: { "m3-mcp": "container exited 1" } });
+  const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
+
+  const runId = runIdOf(await analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent }, runner));
+  const { runs, stages } = await waitFor(
+    () => historyModule.history(project),
+    (value) => value.runs.find((row) => row.id === runId)?.status !== "running",
+    `run ${runId} to finish`,
+  );
+
+  const failed = stageNamed(stages, runId, "m3-mcp");
+  assert.equal(failed.status, "failed");
+  assert.match(String(failed.note ?? ""), /container\.log/, "the failed stage note carries the container log path");
+  assert.equal(stageNamed(stages, runId, "m4-memory").status, "unapproved", "the remaining stages are not run after a failure");
+  const run = runs.find((row) => row.id === runId);
+  assert.equal(run?.status, "failed");
+  assert.ok(run?.finishedAt, "a failed run carries finishedAt");
+  assert.match(String(run?.error ?? ""), /exit|failed/i);
+});
+
+test("stops a running stage, removes its container and keeps the mirrors only when asked", async () => {
+  const analysis = await loadAnalysis();
+  const historyModule = await loadHistory();
+  const root = tempDir("analysis-stop-");
+  const project = writeProject(root, { approvals: PREFIX_STEPS });
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered = (): void => {};
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const runner = fakeRunner({
+    gate: async () => {
+      entered();
+      await gate;
+    },
+  });
+  const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
+
+  const runId = runIdOf(await analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent }, runner));
+  await started;
+  const running = await waitFor(
+    () => historyModule.history(project),
+    (value) => value.stages.some((row) => row.runId === runId && row.stage === "baseline" && row.status === "running"),
+    "the baseline stage to run",
+  );
+  assert.equal(running.runs.find((row) => row.id === runId)?.status, "running");
+
+  await analysis.stopAnalysis(runId);
+  release();
+
+  const stopped = await waitFor(
+    () => historyModule.history(project),
+    (value) => value.runs.find((row) => row.id === runId)?.status === "stopped",
+    "the run to be stopped",
+  );
+  const run = stopped.runs.find((row) => row.id === runId);
+  assert.equal(run?.status, "stopped");
+  assert.ok(run?.finishedAt, "a stopped run carries finishedAt");
+  const baseline = stageNamed(stopped.stages, runId, "baseline");
+  assert.equal(baseline.status, "stopped");
+  assert.ok(baseline.finishedAt, "the running stage is marked stopped with finishedAt");
+  assert.equal(runner.removed.length, 1, "stopping removes the running stage container");
+  assert.match(runner.removed[0]!, /^factory-analysis-.+-baseline$/);
+  assert.ok(runner.removed[0]!.includes(runId));
+  assert.equal(fs.existsSync(path.join(project, ".factory", "analysis", runId)), false, "stopping removes the run directory");
+
+  const kept = fakeRunner();
+  const keptConsent = await historyModule.environmentFingerprint(project, () => "image: absent");
+  await withEnv({ FACTORY_ANALYSIS_KEEP: "1" }, async () => {
+    const keepRun = runIdOf(await analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent: keptConsent }, kept));
+    await waitFor(
+      () => historyModule.history(project),
+      (value) => value.runs.find((row) => row.id === keepRun)?.status !== "running",
+      `run ${keepRun} to finish`,
+    );
+    assert.equal(fs.existsSync(path.join(project, ".factory", "analysis", keepRun)), true, "FACTORY_ANALYSIS_KEEP=1 keeps the stage mirrors");
+  });
+});
+
+test("recovers leftover containers before relabelling rows the previous viewer left running", async () => {
+  const analysis = await loadAnalysis();
+  const historyModule = await loadHistory();
+  const root = tempDir("analysis-recovery-");
+  const project = writeProject(root, { approvals: ["m2-skills"] });
+  const projectId = "marketplace";
+  const leftover = "factory-analysis-marketplace-crashed-run-baseline";
+  historyModule.recordRun(project, {
+    id: "crashed-run",
+    projectId,
+    workflow: WORKFLOW,
+    tool: "opencode",
+    agent: AGENT,
+    status: "running",
+    startedAt: "2026-12-23T10:00:00.000Z",
+  });
+  historyModule.appendStage(project, {
+    runId: "crashed-run",
+    stage: "baseline",
+    status: "running",
+  });
+
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const runner = fakeRunner({
+    gate: async () => {
+      await gate;
+    },
+    recovered: [leftover],
+  });
+  const consent = await historyModule.environmentFingerprint(project, () => "image: absent");
+  const liveRunId = runIdOf(await analysis.startAnalysis({ projectDir: project, workflow: WORKFLOW, tool: "opencode", consent }, runner));
+
+  const recovered = await analysis.recoverAnalysis({ projectDir: project, projectId }, runner);
+  const recovery = runner.recovered.find((entry) => entry.liveRunIds.includes(liveRunId));
+  assert.ok(recovery, "recovery asks the runner to remove leftover containers and skips the live run id");
+  assert.equal(recovery.projectId, projectId);
+  assert.deepEqual((recovered as { removed?: string[] } | undefined)?.removed, [leftover]);
+
+  const { runs, stages } = historyModule.history(project);
+  const crashed = runs.find((row) => row.id === "crashed-run");
+  assert.equal(crashed?.status, "stopped");
+  assert.ok(crashed?.finishedAt, "the recovered run carries finishedAt");
+  const crashedStage = stages.find((row) => row.runId === "crashed-run" && row.stage === "baseline");
+  assert.equal(crashedStage?.status, "stopped");
+  assert.match(String(crashedStage?.note ?? ""), /viewer restarted/);
+  assert.equal(runs.find((row) => row.id === liveRunId)?.status, "running", "the live run is not relabelled");
+  release();
+  await waitFor(
+    () => historyModule.history(project),
+    (value) => value.runs.find((row) => row.id === liveRunId)?.status !== "running",
+    "the live run to finish",
+  );
 });

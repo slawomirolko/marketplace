@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { ANALYSIS_IMAGE } from "./analysis-history.ts";
-import { applyStep } from "./cache-analysis.ts";
-import { openCodeBinary } from "./capture.ts";
+import { applyStep } from "./analysis-mirror.ts";
+import { mirrorInputs, openCodeBinary } from "./capture.ts";
 import { auditOpenCode } from "./opencode-audit.ts";
 import { FACTORY_DIR } from "./paths.ts";
 import type {
@@ -519,7 +518,7 @@ const copyIfExists = (from: string, to: string): void => {
 const seedWorkspace = (workspace: string, fixture: SandboxFixture): void => {
   if (fixture.assetsFrom) {
     const source = path.resolve(fixture.assetsFrom);
-    for (const relative of ["AGENTS.md", "opencode.json", ".opencode/agents", ".opencode/memory", ".agents/skills"]) {
+    for (const relative of mirrorInputs(source)) {
       copyIfExists(path.join(source, relative), path.join(workspace, relative));
     }
   }

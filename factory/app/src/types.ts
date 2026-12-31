@@ -683,11 +683,24 @@ export interface AnalysisStageCompletion {
   finishedAt?: string | null;
 }
 
+export interface AnalysisStageEvidence {
+  workflowStatus?: string;
+  requests?: number;
+  modelRequests?: number;
+  checksPassed?: boolean;
+  changes?: string[];
+  checks?: { ok: boolean; detail: string }[];
+  gitActions?: { action: string; accepted: boolean; repo: string }[];
+  pullRequests?: { number: number; title: string; url: string }[];
+  denied?: number;
+  answers?: Record<string, string>;
+}
+
 export interface AnalysisStageSandbox {
   requests?: number | null;
   workflowStatus?: string | null;
   checksPassed?: boolean | null;
-  evidence?: Record<string, unknown> | null;
+  evidence?: AnalysisStageEvidence | null;
 }
 
 export interface AnalysisStage {

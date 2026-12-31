@@ -1,6 +1,24 @@
 import { http, HttpResponse } from "msw";
 import { App } from "../src/App.tsx";
-import { API, chooseProject, dismissButton, fireEvent, openSteps, openTab, render, screen, serveAudit, serveInstalled, server, STEPS, stepsTable, userEvent, waitFor, within } from "./test-utils/index.ts";
+import {
+  API,
+  chooseProject,
+  dismissButton,
+  fireEvent,
+  openSteps,
+  openTab,
+  render,
+  SANDBOX_EVIDENCE_RUN,
+  screen,
+  serveAudit,
+  serveInstalled,
+  server,
+  STEPS,
+  stepsTable,
+  userEvent,
+  waitFor,
+  within,
+} from "./test-utils/index.ts";
 
 describe("OpenCode optimize steps", () => {
   beforeEach(() => {
@@ -22,6 +40,8 @@ describe("OpenCode optimize steps", () => {
     expect(within(table).getByRole("columnheader", { name: /^total$/i })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: /^(δ|delta)$/i })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: /^verdict$/i })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /^requests$/i })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /^workflow$/i })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /m1-scope/ })).toHaveTextContent(/11[ ,]?564/);
     expect(within(table).getByRole("row", { name: /m5-optimizer/ })).toHaveTextContent(/no change/);
     expect(totals.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING, "the step table must sit under the totals line").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -38,7 +58,11 @@ describe("OpenCode optimize steps", () => {
     await waitFor(() => expect(panel).toHaveTextContent(/\b6 steps\b[\s\S]{0,20}\bimproved 0\b[\s\S]{0,20}\bunchanged 1\b[\s\S]{0,20}\bworse 0\b/));
     const first = within(panel).getByRole("row", { name: /m1-scope/ });
 
-    expect(within(first).getAllByRole("cell").some((cell) => cell.textContent?.trim() === "—")).toBe(true);
+    expect(
+      within(first)
+        .getAllByRole("cell")
+        .some((cell) => cell.textContent?.trim() === "—"),
+    ).toBe(true);
   });
 
   test("the Steps button opens a dialog outside the tab with the same steps and a State column", async () => {
@@ -182,6 +206,21 @@ describe("OpenCode optimize steps", () => {
     expect(actions).toEqual(["agent-steps", "agent-steps"]);
     await waitFor(() => expect(within(within(dialog).getByRole("row", { name: /m2-skills/ })).getByRole("checkbox")).toBeDisabled());
     expect(within(dialog).getByRole("row", { name: /m4-memory/ })).toHaveTextContent(/approved/);
+  });
+
+  test("the steps panel lists the sandbox evidence of completed measured stages", async () => {
+    serveInstalled();
+    serveAudit();
+    const measuredRun = SANDBOX_EVIDENCE_RUN;
+    server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [measuredRun], lastRun: { ...measuredRun, stale: false, changedFiles: [] } })));
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const evidence = await within(panel).findByRole("list", { name: /sandbox evidence/i });
+    expect(evidence).toHaveTextContent(/baseline done · checks passed · 43 requests · changes hello\.txt · PR #1 Add Hello World/);
+    expect(evidence).toHaveTextContent(/m2-skills done · checks passed · 39 requests · changes hello\.txt/);
   });
 
   test("the totals line separates fixed, memory and on demand tokens", async () => {
