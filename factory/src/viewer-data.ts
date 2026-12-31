@@ -40,6 +40,8 @@ import { defaultAnalysisRunner, liveAnalysisRun, liveRunFor, readConsent, recove
 import type { AnalysisRunner } from "./cache-analysis.ts";
 import { ANALYSIS_IMAGE, environmentFingerprint, finishRun, history, historyFile, lastRun as lastStoredRun } from "./analysis-history.ts";
 import type { RunRow, StageRow } from "./analysis-history.ts";
+import { stageViewOf } from "./analysis-history-view.ts";
+import type { StageView } from "./analysis-history-view.ts";
 
 const RUN_ID = /^r-[a-f0-9]{8}$/;
 
@@ -233,11 +235,11 @@ export interface AnalysisConsentView {
 export interface AnalysisRunView {
   runId: string | null;
   status: string;
-  stages: StageRow[];
+  stages: StageView[];
 }
 
 export interface AnalysisHistoryRun extends RunRow {
-  stages: StageRow[];
+  stages: StageView[];
   /** The smallest measured saving of the completed non-baseline stages, or null when none completed. */
   bestDeltaTokens: number | null;
 }
@@ -949,7 +951,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
       if (!projectDir) return { runId: null, status: "idle", stages: [] };
       const { runs, stages } = history(projectDir);
       const run = runs.find((candidate) => candidate.id === runId);
-      return { runId, status: run?.status ?? live?.status ?? "unknown", stages: stages.filter((stage) => stage.runId === runId) };
+      return { runId, status: run?.status ?? live?.status ?? "unknown", stages: stages.filter((stage) => stage.runId === runId).map(stageViewOf) };
     },
 
     async analysisHistory(projectId, workflow) {
@@ -958,7 +960,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
       const { runs, stages } = history(project.path);
       const rows = runs.filter((run) => run.projectId === projectId).map((run) => {
         const own = stages.filter((stage) => stage.runId === run.id);
-        return { ...run, stages: own, bestDeltaTokens: bestDeltaOf(own) };
+        return { ...run, stages: own.map(stageViewOf), bestDeltaTokens: bestDeltaOf(own) };
       });
       const runner = analysisRunner();
       const currentFingerprint = runner.fingerprint ? await runner.fingerprint(project.path) : await environmentFingerprint(project.path);
@@ -966,7 +968,7 @@ export function createDataApi(options: DataApiOptions): DataApi {
       const lastStages = last ? stages.filter((stage) => stage.runId === last.run.id) : [];
       return {
         runs: rows,
-        lastRun: last ? { ...last.run, stages: lastStages, bestDeltaTokens: bestDeltaOf(lastStages), stale: last.stale, changedFiles: last.changedFiles } : null,
+        lastRun: last ? { ...last.run, stages: lastStages.map(stageViewOf), bestDeltaTokens: bestDeltaOf(lastStages), stale: last.stale, changedFiles: last.changedFiles } : null,
       };
     },
 

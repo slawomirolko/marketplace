@@ -284,7 +284,8 @@ function lastRunOf(body: unknown): Record<string, unknown> {
 
 const RUNS_SCHEMA =
   "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, projectId TEXT, workflow TEXT, tool TEXT, agent TEXT, status TEXT, startedAt TEXT, finishedAt TEXT, baselineTokens INTEGER, fingerprint TEXT, error TEXT)";
-const STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, deltaVsBaseline INTEGER, note TEXT)";
+const STAGES_SCHEMA =
+  "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, finishedAt TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
 
 function historyDb(projectDir: string): DatabaseSync {
   const file = path.join(projectDir, ".factory", "analysis.db");
@@ -294,6 +295,11 @@ function historyDb(projectDir: string): DatabaseSync {
   return db;
 }
 
+const checksPassedCell = (value: boolean | null | undefined): number | null => {
+  if (value === undefined || value === null) return null;
+  return value ? 1 : 0;
+};
+
 function seedRun(
   projectDir: string,
   run: {
@@ -302,7 +308,16 @@ function seedRun(
     workflow: string;
     status: string;
     fingerprint: string | null;
-    stages?: Array<{ stage: string; status: string; note?: string; deltaVsBaseline?: number | null }>;
+    stages?: Array<{
+      stage: string;
+      status: string;
+      note?: string;
+      deltaVsBaseline?: number | null;
+      requests?: number | null;
+      workflowStatus?: string | null;
+      checksPassed?: boolean | null;
+      evidence?: Record<string, unknown> | null;
+    }>;
   },
 ): void {
   const db = historyDb(projectDir);
@@ -320,7 +335,9 @@ function seedRun(
     null,
   );
   for (const stage of run.stages ?? []) {
-    db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, deltaVsBaseline, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare(
+      "INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, deltaVsBaseline, note, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(
       run.id,
       stage.stage,
       stage.status,
@@ -329,6 +346,10 @@ function seedRun(
       null,
       stage.deltaVsBaseline ?? null,
       stage.note ?? null,
+      stage.requests ?? null,
+      stage.workflowStatus ?? null,
+      checksPassedCell(stage.checksPassed),
+      stage.evidence === undefined || stage.evidence === null ? null : JSON.stringify(stage.evidence),
     );
   }
   db.close();
@@ -743,7 +764,20 @@ test("the history route returns the stored runs and lastRun with stale, changedF
     status: "completed",
     fingerprint: "fp:old",
     stages: [
-      { stage: "baseline", status: "completed" },
+      {
+        stage: "baseline",
+        status: "completed",
+        requests: 12,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: {
+          workflowStatus: "done",
+          requests: 12,
+          checksPassed: true,
+          changes: ["hello.txt"],
+          pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }],
+        },
+      },
       { stage: "m2-skills", status: "completed", deltaVsBaseline: -900 },
       { stage: "m3-mcp", status: "completed", deltaVsBaseline: -1500 },
       { stage: "m4-memory", status: "skipped", deltaVsBaseline: -4000 },
@@ -758,6 +792,19 @@ test("the history route returns the stored runs and lastRun with stale, changedF
   const stored = historyRows(response.body).find((candidate) => candidate.id === runId);
   assert.equal(stored?.status, "completed", "the stored run is listed");
   assert.equal(stored?.bestDeltaTokens, -1500, "the run carries the best measured delta of its completed non-baseline stages");
+  const storedStages = stored?.stages as Array<Record<string, unknown>>;
+  const storedBaseline = storedStages.find((stage) => stage.stage === "baseline");
+  const storedSandbox = storedBaseline?.sandbox as Record<string, unknown> | undefined;
+  assert.equal(storedSandbox?.workflowStatus, "done", "the stored stage carries its workflow status");
+  assert.equal(storedSandbox?.requests, 12, "the stored stage carries its measured requests");
+  assert.equal(storedSandbox?.checksPassed, true, "the stored stage carries whether its checks passed");
+  assert.deepEqual(storedSandbox?.evidence, {
+    workflowStatus: "done",
+    requests: 12,
+    checksPassed: true,
+    changes: ["hello.txt"],
+    pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }],
+  });
   const lastRun = lastRunOf(response.body);
   assert.equal(lastRun.stale, true, "a run from an older fingerprint reads stale");
   assert.ok(Array.isArray(lastRun.changedFiles), "lastRun lists the changed files");

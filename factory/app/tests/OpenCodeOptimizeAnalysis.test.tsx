@@ -168,8 +168,8 @@ describe("OpenCode analysis", () => {
       ...analysisRun,
       stages: [
         BASELINE_STAGE,
-        { ...MEASURED_STAGE, stage: "m2-skills", capturedTokens: 3818, deltaVsBaseline: 0 },
-        { ...MEASURED_STAGE, stage: "m4-memory", capturedTokens: 4200, deltaVsBaseline: 382 },
+        { ...MEASURED_STAGE, stage: "m2-skills", metrics: { ...MEASURED_STAGE.metrics, capturedTokens: 3818, deltaVsBaseline: 0 } },
+        { ...MEASURED_STAGE, stage: "m4-memory", metrics: { ...MEASURED_STAGE.metrics, capturedTokens: 4200, deltaVsBaseline: 382 } },
       ],
     };
     server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [measuredRun], lastRun: { ...measuredRun, stale: false, changedFiles: [] } })));
