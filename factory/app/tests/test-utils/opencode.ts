@@ -30,12 +30,90 @@ export const optimizerWorkflow: Workflow = {
 };
 
 export const STEPS = [
-  { step: "m1-scope", id: "m1-scope", changes: "audit scope", tool: "opencode", test: "plan-files", totalTokens: 11564, total: 11564, deltaTokens: null, delta: null, verdict: "first", state: "applied", status: "applied" },
-  { step: "m5-optimizer", id: "m5-optimizer", changes: "optimizer prompt", tool: "opencode", test: "optimizer", totalTokens: 11564, total: 11564, deltaTokens: 0, delta: 0, verdict: "unchanged", state: "applied", status: "applied" },
-  { step: "m2-skills", id: "m2-skills", changes: "deny + allow list", tool: "opencode", test: "audit tests", totalTokens: null, total: null, deltaTokens: null, delta: null, verdict: null, state: "suggested", status: "suggested" },
-  { step: "m3-mcp", id: "m3-mcp", changes: "MCP frozen", tool: "opencode", test: "route test", totalTokens: null, total: null, deltaTokens: null, delta: null, verdict: null, state: "approved", status: "approved" },
-  { step: "m4-memory", id: "m4-memory", changes: "plugin 0.3.1", tool: "opencode", test: "audit tests", totalTokens: null, total: null, deltaTokens: null, delta: null, verdict: null, state: "suggested", status: "suggested" },
-  { step: "codex-steps", id: "codex-steps", changes: "codex backend", tool: "codex", test: null, totalTokens: null, total: null, deltaTokens: null, delta: null, verdict: null, state: "not-applicable", status: "not-applicable" },
+  {
+    step: "m1-scope",
+    id: "m1-scope",
+    changes: "audit scope",
+    tool: "opencode",
+    test: "plan-files",
+    totalTokens: 11564,
+    total: 11564,
+    deltaTokens: null,
+    delta: null,
+    verdict: "first",
+    state: "applied",
+    status: "applied",
+  },
+  {
+    step: "m5-optimizer",
+    id: "m5-optimizer",
+    changes: "optimizer prompt",
+    tool: "opencode",
+    test: "optimizer",
+    totalTokens: 11564,
+    total: 11564,
+    deltaTokens: 0,
+    delta: 0,
+    verdict: "unchanged",
+    state: "applied",
+    status: "applied",
+  },
+  {
+    step: "m2-skills",
+    id: "m2-skills",
+    changes: "deny + allow list",
+    tool: "opencode",
+    test: "audit tests",
+    totalTokens: null,
+    total: null,
+    deltaTokens: null,
+    delta: null,
+    verdict: null,
+    state: "suggested",
+    status: "suggested",
+  },
+  {
+    step: "m3-mcp",
+    id: "m3-mcp",
+    changes: "MCP frozen",
+    tool: "opencode",
+    test: "route test",
+    totalTokens: null,
+    total: null,
+    deltaTokens: null,
+    delta: null,
+    verdict: null,
+    state: "approved",
+    status: "approved",
+  },
+  {
+    step: "m4-memory",
+    id: "m4-memory",
+    changes: "plugin 0.3.1",
+    tool: "opencode",
+    test: "audit tests",
+    totalTokens: null,
+    total: null,
+    deltaTokens: null,
+    delta: null,
+    verdict: null,
+    state: "suggested",
+    status: "suggested",
+  },
+  {
+    step: "codex-steps",
+    id: "codex-steps",
+    changes: "codex backend",
+    tool: "codex",
+    test: null,
+    totalTokens: null,
+    total: null,
+    deltaTokens: null,
+    delta: null,
+    verdict: null,
+    state: "not-applicable",
+    status: "not-applicable",
+  },
 ];
 
 export const audit = {
@@ -55,8 +133,22 @@ export const audit = {
   upstream: null,
 };
 
-export const MEASURED_STAGE = { runId: "an-1", stage: "m2-skills", status: "completed", metrics: { capturedTokens: 3424, systemChars: 13696, toolCount: 10, deltaVsBaseline: -394 }, completion: { note: "deny + allow list" }, sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null } };
-export const BASELINE_STAGE = { runId: "an-1", stage: "baseline", status: "completed", metrics: { capturedTokens: 3818, systemChars: 15272, toolCount: 10, deltaVsBaseline: 0 }, completion: { note: "installed state" }, sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null } };
+export const MEASURED_STAGE = {
+  runId: "an-1",
+  stage: "m2-skills",
+  status: "completed",
+  metrics: { capturedTokens: 3424, systemChars: 13696, toolCount: 10, deltaVsBaseline: -394 },
+  completion: { note: "deny + allow list" },
+  sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null },
+};
+export const BASELINE_STAGE = {
+  runId: "an-1",
+  stage: "baseline",
+  status: "completed",
+  metrics: { capturedTokens: 3818, systemChars: 15272, toolCount: 10, deltaVsBaseline: 0 },
+  completion: { note: "installed state" },
+  sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null },
+};
 
 export const analysisRun = {
   id: "an-1",
@@ -73,6 +165,31 @@ export const analysisRun = {
   fingerprint: "9f3c2a1b",
   error: null,
   stages: [BASELINE_STAGE, MEASURED_STAGE],
+};
+
+export const SANDBOX_EVIDENCE_RUN = {
+  ...analysisRun,
+  stages: [
+    {
+      ...BASELINE_STAGE,
+      sandbox: {
+        requests: 43,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: { changes: ["hello.txt"], pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }] },
+      },
+    },
+    {
+      ...MEASURED_STAGE,
+      stage: "m2-skills",
+      sandbox: {
+        requests: 39,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: { changes: ["hello.txt"], pullRequests: [] },
+      },
+    },
+  ],
 };
 
 export const stoppedRun = {

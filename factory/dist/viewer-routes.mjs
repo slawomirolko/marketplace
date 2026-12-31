@@ -1,4 +1,4 @@
-import { A as ZodNullable, D as ZodBoolean, E as ZodArray, F as _enum, G as object, L as array, M as ZodObject, N as ZodOptional, O as ZodDefault, P as ZodString, Q as toJSONSchema, R as boolean, St as writeFileAtomic, T as mustache, W as number, Y as string, _ as isSessionTool, _t as longPath, a as expandWorkflowDir, b as writeAttachment, c as loadWorkflowSpecs, ft as FACTORY_DIR, g as isSessionId, h as appendMeasurements, ht as homeDataDir, i as workflowsDir, j as ZodNumber, l as isParseSpec, o as listWorkflowFiles, p as whenClauses, s as loadWorkflowDir, t as loadedWorkflows, u as parseContract, v as readAttachment, vt as readJsonFile, w as require_dist, x as validate, y as readMeasurements, yt as readSources } from "./workflows.mjs";
+import { A as ZodNullable, D as ZodBoolean, E as ZodArray, F as _enum, G as object, J as record, L as array, M as ZodObject, N as ZodOptional, O as ZodDefault, P as ZodString, Q as toJSONSchema, R as boolean, St as writeFileAtomic, T as mustache, W as number, Y as string, Z as unknown, _ as isSessionTool, _t as longPath, a as expandWorkflowDir, b as writeAttachment, c as loadWorkflowSpecs, ft as FACTORY_DIR, g as isSessionId, h as appendMeasurements, ht as homeDataDir, i as workflowsDir, j as ZodNumber, l as isParseSpec, o as listWorkflowFiles, p as whenClauses, s as loadWorkflowDir, t as loadedWorkflows, u as parseContract, v as readAttachment, vt as readJsonFile, w as require_dist, x as validate, y as readMeasurements, yt as readSources } from "./workflows.mjs";
 import { C as projectsOf, S as memoryLayerOf, _ as describeAgent, a as Factory, b as errorMessage, c as round, d as readQuestions, f as TIERS, g as tierModels, h as saveTierModels, i as opencodeSessionExport, l as runReport, m as readTierModels, n as cliModelId, p as parseTierModelsEnv, r as hostExec, u as subgraphCosts, v as marketplaceDir, x as loadFactoryConfig, y as DEFAULT_TIER_MODELS } from "./cli-backend.mjs";
 import { a as defaultLedgerFile, c as recordApproval, i as defaultApprovalsFile, n as charToTokens, o as readApprovalSteps, s as readAuditLedger, t as auditOpenCode } from "./opencode-audit.mjs";
 import path from "node:path";
@@ -10,6 +10,7 @@ import crypto, { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import http from "node:http";
 import net from "node:net";
+import tls from "node:tls";
 // src/model-discovery.ts
 var import_dist = require_dist();
 /** How long a discovered model list is reused: a CLI lists the same models between runs. */
@@ -1105,7 +1106,7 @@ function textOf$1(value) {
 function counterOf(usage, key) {
 	return numberOrNull$1(usage[key]);
 }
-function usageOf(payload) {
+function usageOf$1(payload) {
 	return payload.usage && typeof payload.usage === "object" ? payload.usage : {};
 }
 function indexFieldsOf(indexRow) {
@@ -1168,7 +1169,7 @@ function parseCodexSession(lines, indexRow) {
 			records.push({
 				requestId,
 				at: parsed.timestamp,
-				usage: usageOf(parsed.payload),
+				usage: usageOf$1(parsed.payload),
 				model
 			});
 		}
@@ -1663,131 +1664,16 @@ var contentText = (content) => {
 	if (!Array.isArray(content)) return "";
 	return content.map((part) => typeof part === "string" ? part : String(part?.text ?? "")).join("\n");
 };
-var completionChunk = (delta, finish, usage) => `data: ${JSON.stringify({
-	id: "chatcmpl-capture-stub",
-	object: "chat.completion.chunk",
-	created: 1,
-	model: "probe",
-	choices: [{
-		index: 0,
-		delta,
-		finish_reason: finish
-	}],
-	...usage ? { usage } : {}
-})}\n\n`;
-/**
-* The local OpenAI-compatible capture stub: it records every request body and answers the chat completion with one
-* streamed turn, because OpenCode ends a run whose stream carries no `finish_reason`.
-*/
-function startCaptureStub() {
-	const requests = [];
-	const server = http.createServer((request, response) => {
-		const chunks = [];
-		request.on("data", (chunk) => chunks.push(chunk));
-		request.on("end", () => {
-			requests.push({
-				method: request.method,
-				url: request.url,
-				body: Buffer.concat(chunks).toString("utf8")
-			});
-			if (request.method === "GET" && request.url?.includes("/models")) {
-				response.writeHead(200, { "content-type": "application/json" });
-				response.end(JSON.stringify({
-					object: "list",
-					data: [{
-						id: "probe",
-						object: "model",
-						created: 0,
-						owned_by: "stub"
-					}]
-				}));
-				return;
-			}
-			response.writeHead(200, {
-				"content-type": "text/event-stream",
-				"cache-control": "no-cache",
-				connection: "keep-alive"
-			});
-			response.write(completionChunk({
-				role: "assistant",
-				content: ""
-			}, null));
-			response.write(completionChunk({ content: "pong" }, null));
-			response.write(completionChunk({}, "stop", {
-				prompt_tokens: 1,
-				completion_tokens: 1,
-				total_tokens: 2
-			}));
-			response.write("data: [DONE]\n\n");
-			response.end();
-		});
-	});
-	return new Promise((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			resolve({
-				port: server.address().port,
-				requests,
-				close: () => new Promise((closed) => server.close(() => closed()))
-			});
-		});
-	});
-}
-/** The last captured request that carries tool schemas, with the system message length, the tool count and the body size. */
-function capturedRequest(requests) {
-	const measured = [];
-	for (const request of requests) {
-		let parsed;
-		try {
-			parsed = JSON.parse(request.body);
-		} catch {
-			continue;
-		}
-		if (Array.isArray(parsed.tools) && parsed.tools.length > 0) measured.push({
-			request,
-			parsed
-		});
-	}
-	const last = measured.at(-1);
-	if (!last) return null;
-	const system = last.parsed.messages?.find((message) => message.role === "system")?.content;
-	return {
-		systemChars: contentText(system).length,
-		toolCount: last.parsed.tools?.length ?? 0,
-		requestBytes: Buffer.byteLength(last.request.body, "utf8")
-	};
-}
-/** The log line that reports a configured MCP server failed to start, or null when the run started them. */
-function mcpStartFailure(log) {
-	for (const line of log.split(/\r?\n/)) if (/mcp/i.test(line) && /fail/i.test(line)) return line.trim();
-	return null;
-}
-/** Writes the `stub` provider that points the mirror OpenCode at the capture stub of this stage. */
-function writeStubProvider(mirrorDir, port) {
-	const file = path.join(mirrorDir, "opencode.json");
-	let config = {};
-	if (fs.existsSync(file)) config = JSON.parse(fs.readFileSync(file, "utf8"));
-	config.provider = { stub: {
-		npm: "@ai-sdk/openai-compatible",
-		name: "Capture stub",
-		options: {
-			baseURL: `http://127.0.0.1:${port}/v1`,
-			apiKey: "capture-stub"
-		},
-		models: { probe: { name: "probe" } }
-	} };
-	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
-}
 // src/analysis-history-types.ts
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
 var isStringArray = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-var isCheck = (value) => isRecord(value) && typeof value.ok === "boolean" && typeof value.detail === "string";
-var isGitAction = (value) => isRecord(value) && typeof value.action === "string" && typeof value.accepted === "boolean" && typeof value.repo === "string";
-var isPullRequest = (value) => isRecord(value) && isFiniteNumber(value.number) && typeof value.title === "string" && typeof value.url === "string";
-var isAnswers = (value) => isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+var isCheck = (value) => isRecord$1(value) && typeof value.ok === "boolean" && typeof value.detail === "string";
+var isGitAction = (value) => isRecord$1(value) && typeof value.action === "string" && typeof value.accepted === "boolean" && typeof value.repo === "string";
+var isPullRequest = (value) => isRecord$1(value) && isFiniteNumber(value.number) && typeof value.title === "string" && typeof value.url === "string";
+var isAnswers = (value) => isRecord$1(value) && Object.values(value).every((entry) => typeof entry === "string");
 var isStageEvidence = (value) => {
-	if (!isRecord(value)) return false;
+	if (!isRecord$1(value)) return false;
 	return (value.workflowStatus === void 0 || typeof value.workflowStatus === "string") && (value.requests === void 0 || isFiniteNumber(value.requests)) && (value.modelRequests === void 0 || isFiniteNumber(value.modelRequests)) && (value.checksPassed === void 0 || typeof value.checksPassed === "boolean") && (value.changes === void 0 || isStringArray(value.changes)) && (value.checks === void 0 || Array.isArray(value.checks) && value.checks.every(isCheck)) && (value.gitActions === void 0 || Array.isArray(value.gitActions) && value.gitActions.every(isGitAction)) && (value.pullRequests === void 0 || Array.isArray(value.pullRequests) && value.pullRequests.every(isPullRequest)) && (value.denied === void 0 || isFiniteNumber(value.denied)) && (value.answers === void 0 || isAnswers(value.answers));
 };
 var parseStageEvidence = (value) => {
@@ -2345,157 +2231,2313 @@ var markLeftoverStopped = (projectDir, projectId, live) => {
 		}
 	}
 };
-// src/analysis-docker.ts
-var STUB_MODEL = "stub/probe";
+// src/sandbox-gateway.ts
+var MODEL_PATH = /(^|\/)chat\/completions$/;
+var MAX_BODY_BYTES = 8388608;
+var JSON_OBJECT_SCHEMA = record(string(), unknown());
+var MODEL_LIST_ID = "probe";
+var DEFAULT_GITHUB_OWNER = "sandbox";
+var DEFAULT_GITHUB_REPO = "project";
+var DEFAULT_HEAD_BRANCH = "feature";
+var DEFAULT_BASE_BRANCH = "main";
+var DEFAULT_PULL_REQUEST_TITLE = "Sandbox pull request";
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function parseJsonObject(text) {
+	if (!text) return {};
+	try {
+		const parsed = JSON_OBJECT_SCHEMA.safeParse(JSON.parse(text));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+function refOf(value, fallback) {
+	if (typeof value === "string") return value;
+	return isRecord(value) && typeof value.ref === "string" ? value.ref : fallback;
+}
+function isSafeHost(host) {
+	return /^[a-z0-9.-]+$/i.test(host) && host.length <= 253;
+}
+function stripPort(hostValue) {
+	if (!hostValue) return "";
+	const value = hostValue.trim().toLowerCase();
+	if (value.startsWith("[")) {
+		const end = value.indexOf("]");
+		return end >= 0 ? value.slice(1, end) : value;
+	}
+	return value.replace(/:\d+$/, "");
+}
+function readRequestBody(req) {
+	return new Promise((resolve, reject) => {
+		const chunks = [];
+		let size = 0;
+		req.on("data", (chunk) => {
+			size += chunk.length;
+			if (size > MAX_BODY_BYTES) {
+				reject(/* @__PURE__ */ new Error("sandbox gateway request body is too large"));
+				req.destroy();
+				return;
+			}
+			chunks.push(chunk);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks)));
+		req.on("error", reject);
+	});
+}
+function writeJson(res, status, body) {
+	const text = JSON.stringify(body);
+	res.writeHead(status, {
+		"content-type": "application/json",
+		"content-length": Buffer.byteLength(text)
+	});
+	res.end(text);
+}
+function writeText(res, status, body) {
+	res.writeHead(status, {
+		"content-type": "text/plain; charset=utf-8",
+		"content-length": Buffer.byteLength(body)
+	});
+	res.end(body);
+}
+var SandboxCertificates = class {
+	dir;
+	contexts = /* @__PURE__ */ new Map();
+	constructor(dir) {
+		this.dir = path.resolve(dir);
+		fs.mkdirSync(this.dir, { recursive: true });
+		this.ensureAuthority();
+	}
+	get caFile() {
+		return path.join(this.dir, "ca.crt");
+	}
+	openssl(args) {
+		execFileSync("openssl", args, {
+			stdio: [
+				"ignore",
+				"ignore",
+				"pipe"
+			],
+			timeout: 3e4
+		});
+	}
+	ensureAuthority() {
+		const key = path.join(this.dir, "ca.key");
+		const cert = this.caFile;
+		if (fs.existsSync(key) && fs.existsSync(cert)) return;
+		this.openssl([
+			"req",
+			"-x509",
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+			"-days",
+			"30",
+			"-subj",
+			"/CN=Factory Sandbox CA"
+		]);
+	}
+	contextFor(host) {
+		const name = isSafeHost(host) ? host : "localhost";
+		const existing = this.contexts.get(name);
+		if (existing) return existing;
+		const slug = crypto.createHash("sha256").update(name).digest("hex").slice(0, 16);
+		const key = path.join(this.dir, `${slug}.key`);
+		const csr = path.join(this.dir, `${slug}.csr`);
+		const cert = path.join(this.dir, `${slug}.crt`);
+		const ext = path.join(this.dir, `${slug}.ext`);
+		if (!fs.existsSync(key) || !fs.existsSync(cert)) {
+			const subjectAltName = net.isIP(name) ? `IP:${name}` : `DNS:${name}`;
+			fs.writeFileSync(ext, `subjectAltName=${subjectAltName}\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n`);
+			this.openssl([
+				"req",
+				"-newkey",
+				"rsa:2048",
+				"-nodes",
+				"-keyout",
+				key,
+				"-out",
+				csr,
+				"-subj",
+				`/CN=${name}`
+			]);
+			this.openssl([
+				"x509",
+				"-req",
+				"-in",
+				csr,
+				"-CA",
+				this.caFile,
+				"-CAkey",
+				path.join(this.dir, "ca.key"),
+				"-CAcreateserial",
+				"-out",
+				cert,
+				"-days",
+				"30",
+				"-extfile",
+				ext
+			]);
+		}
+		const context = tls.createSecureContext({
+			key: fs.readFileSync(key),
+			cert: fs.readFileSync(cert)
+		});
+		this.contexts.set(name, context);
+		return context;
+	}
+};
+function completionChunk(delta, finish, usage) {
+	return `data: ${JSON.stringify({
+		id: "chatcmpl-sandbox-gateway",
+		object: "chat.completion.chunk",
+		created: 1,
+		model: "sandbox-model",
+		choices: [{
+			index: 0,
+			delta,
+			finish_reason: finish
+		}],
+		...usage ? { usage } : {}
+	})}\n\n`;
+}
+function toolCallArguments(value) {
+	return typeof value === "string" ? value : JSON.stringify(value);
+}
+function replyToolCallsOf(reply) {
+	return (reply.toolCalls ?? []).map((call, index) => ({
+		id: call.id ?? `call_${index + 1}`,
+		type: "function",
+		function: {
+			name: call.name,
+			arguments: toolCallArguments(call.arguments)
+		}
+	}));
+}
+function replyMessage(content, toolCalls) {
+	return {
+		content,
+		...toolCalls.length ? { toolCalls: [...toolCalls] } : {}
+	};
+}
+function pullRequestResponse(entry) {
+	return {
+		number: entry.number,
+		html_url: entry.url,
+		state: "open",
+		title: entry.title,
+		head: { ref: entry.head },
+		base: { ref: entry.base }
+	};
+}
+function usageOf(reply, requestBytes) {
+	const promptTokens = reply.usage?.promptTokens ?? Math.ceil(requestBytes / 4);
+	const completionRaw = JSON.stringify(reply);
+	const completionTokens = reply.usage?.completionTokens ?? Math.ceil(completionRaw.length / 4);
+	return {
+		prompt_tokens: promptTokens,
+		completion_tokens: completionTokens,
+		total_tokens: reply.usage?.totalTokens ?? promptTokens + completionTokens
+	};
+}
+var SandboxGateway = class {
+	options;
+	certs;
+	server;
+	inner;
+	sockets = /* @__PURE__ */ new Set();
+	records = [];
+	pullRequests = [];
+	gitActions = [];
+	replyIndex = 0;
+	active = /* @__PURE__ */ new Set();
+	boundPort = 0;
+	closed;
+	constructor(options) {
+		this.options = options;
+		this.certs = new SandboxCertificates(options.certDir);
+		this.inner = http.createServer((req, res) => {
+			this.track(this.handleInner(req, res).catch((error) => this.fail(res, error)));
+		});
+		this.inner.on("connection", (socket) => {
+			this.sockets.add(socket);
+			socket.on("close", () => this.sockets.delete(socket));
+		});
+		this.server = http.createServer((req, res) => {
+			this.track(this.handleProxy(req, res).catch((error) => this.fail(res, error)));
+		});
+		this.server.on("connection", (socket) => {
+			this.sockets.add(socket);
+			socket.on("close", () => this.sockets.delete(socket));
+		});
+		this.server.on("connect", (req, socket, head) => {
+			if (!(socket instanceof net.Socket)) {
+				socket.destroy();
+				return;
+			}
+			this.handleConnect(req, socket, head);
+		});
+	}
+	track(promise) {
+		this.active.add(promise);
+		promise.finally(() => this.active.delete(promise));
+	}
+	record(entry) {
+		this.records.push({
+			at: (/* @__PURE__ */ new Date()).toISOString(),
+			...entry
+		});
+	}
+	fail(res, error) {
+		if (!res.headersSent) writeJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+		else res.destroy();
+	}
+	async listen() {
+		await new Promise((resolve, reject) => {
+			this.server.once("error", reject);
+			this.server.listen(this.options.port ?? 0, this.options.host, () => resolve());
+		});
+		const address = this.server.address();
+		if (!address || typeof address === "string") throw new Error("sandbox gateway did not bind a TCP port");
+		this.boundPort = address.port;
+		return {
+			host: this.options.host,
+			port: this.boundPort,
+			url: `http://${this.options.host}:${this.boundPort}`,
+			certificateAuthority: this.certs.caFile,
+			close: () => this.close(),
+			result: () => this.result()
+		};
+	}
+	close() {
+		if (this.closed) return this.closed;
+		this.closed = (async () => {
+			for (const socket of this.sockets) socket.destroy();
+			this.server.closeAllConnections();
+			this.inner.closeAllConnections();
+			await Promise.allSettled([new Promise((resolve) => this.server.close(() => resolve())), new Promise((resolve) => this.inner.close(() => resolve()))]);
+			await Promise.allSettled([...this.active]);
+			const result = this.result();
+			fs.mkdirSync(this.options.stateDir, { recursive: true });
+			fs.writeFileSync(path.join(this.options.stateDir, "gateway.json"), `${JSON.stringify(result, null, 2)}\n`);
+		})();
+		return this.closed;
+	}
+	result() {
+		const models = this.records.filter((record) => record.kind === "model");
+		const agents = models.filter((record) => (record.toolCount ?? 0) > 0);
+		const metrics = (list) => {
+			const systemChars = list.reduce((sum, record) => sum + (record.systemChars ?? 0), 0);
+			return {
+				requests: list.length,
+				systemChars,
+				toolCount: list.length === 0 ? 0 : list.reduce((sum, record) => sum + (record.toolCount ?? 0), 0),
+				requestBytes: list.reduce((sum, record) => sum + (record.bytes ?? 0), 0),
+				estimatedTokens: Math.ceil(systemChars / 4)
+			};
+		};
+		return {
+			model: metrics(models),
+			agentModel: metrics(agents),
+			records: [...this.records],
+			pullRequests: [...this.pullRequests],
+			gitActions: [...this.gitActions],
+			denied: this.records.filter((record) => record.kind === "denied").length
+		};
+	}
+	targetFromRequest(req) {
+		const rawUrl = req.url ?? "/";
+		if (/^https?:\/\//i.test(rawUrl)) {
+			const parsed = new URL(rawUrl);
+			return {
+				host: parsed.hostname.toLowerCase(),
+				path: `${parsed.pathname}${parsed.search}`
+			};
+		}
+		return {
+			host: stripPort(req.headers.host),
+			path: rawUrl
+		};
+	}
+	async handleProxy(req, res) {
+		const target = this.targetFromRequest(req);
+		await this.route(req, res, target);
+	}
+	async handleInner(req, res) {
+		const rawUrl = req.url ?? "/";
+		const parsed = new URL(rawUrl, "http://sandbox.invalid");
+		await this.route(req, res, {
+			host: stripPort(req.headers.host),
+			path: `${parsed.pathname}${parsed.search}`
+		});
+	}
+	async route(req, res, target) {
+		const pathname = new URL(target.path, "http://sandbox.invalid").pathname;
+		if (pathname === "/health") {
+			writeJson(res, 200, { ok: true });
+			return;
+		}
+		if (target.host === "api.github.com" || pathname.startsWith("/github/")) {
+			await this.handleGithub(req, res, target);
+			return;
+		}
+		if (target.host === "github.com" || pathname.startsWith("/git/")) {
+			await this.handleGit(req, res, target);
+			return;
+		}
+		if (pathname.startsWith("/model/") || MODEL_PATH.test(pathname) || /(?:^|\.)(?:openai|anthropic|openrouter)\.(?:com|ai)$/.test(target.host) || target.host === "provider.stub") {
+			await this.handleModel(req, res, target);
+			return;
+		}
+		this.record({
+			kind: "denied",
+			method: req.method,
+			path: target.path,
+			host: target.host || void 0,
+			detail: "external host is not simulated by the sandbox gateway"
+		});
+		writeJson(res, 403, { error: `the sandbox gateway does not allow ${target.host || "this host"}` });
+	}
+	modelTools(raw) {
+		const tools = [];
+		for (const entry of raw) {
+			if (!isRecord(entry)) continue;
+			const toolFunction = isRecord(entry.function) ? entry.function : entry;
+			if (typeof toolFunction.name !== "string") continue;
+			tools.push({
+				name: toolFunction.name,
+				...typeof toolFunction.description === "string" ? { description: toolFunction.description } : {},
+				...toolFunction.parameters !== void 0 ? { parameters: toolFunction.parameters } : {}
+			});
+		}
+		return tools;
+	}
+	modelMessages(raw) {
+		const messages = [];
+		for (const entry of raw) {
+			if (!isRecord(entry)) continue;
+			const toolCalls = Array.isArray(entry.tool_calls) ? entry.tool_calls.flatMap((call) => {
+				if (!isRecord(call) || !isRecord(call.function) || typeof call.function.name !== "string") return [];
+				return [{
+					...typeof call.id === "string" ? { id: call.id } : {},
+					name: call.function.name,
+					arguments: typeof call.function.arguments === "string" ? call.function.arguments : JSON.stringify(call.function.arguments ?? {})
+				}];
+			}) : [];
+			messages.push({
+				role: typeof entry.role === "string" ? entry.role : "unknown",
+				content: entry.content,
+				...toolCalls.length > 0 ? { toolCalls } : {}
+			});
+		}
+		return messages;
+	}
+	choiceOf(request) {
+		if (this.options.modelReply) return this.options.modelReply(request);
+		return (this.options.modelReplies ?? [])[request.index] ?? { content: "ok" };
+	}
+	async handleModel(req, res, target) {
+		const method = (req.method ?? "GET").toUpperCase();
+		const pathname = new URL(target.path, "http://sandbox.invalid").pathname;
+		if (method === "GET" && pathname.endsWith("/models")) {
+			this.record({
+				kind: "model",
+				method: "GET",
+				path: target.path,
+				host: target.host || void 0,
+				status: 200,
+				bytes: 0,
+				model: MODEL_LIST_ID
+			});
+			writeJson(res, 200, {
+				object: "list",
+				data: [{
+					id: MODEL_LIST_ID,
+					object: "model",
+					created: 0,
+					owned_by: "stub"
+				}]
+			});
+			return;
+		}
+		const bodyBuffer = await readRequestBody(req);
+		const body = parseJsonObject(bodyBuffer.toString("utf8"));
+		if (!body) {
+			writeJson(res, 400, { error: "invalid JSON request body" });
+			return;
+		}
+		const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+		const messages = this.modelMessages(rawMessages);
+		const systemChars = messages.filter((message) => message.role === "system").reduce((sum, message) => sum + contentText(message.content).length, 0);
+		const rawTools = Array.isArray(body.tools) ? body.tools : [];
+		const tools = this.modelTools(rawTools);
+		const index = this.replyIndex;
+		this.replyIndex += 1;
+		const stream = body.stream !== false;
+		const request = {
+			index,
+			path: target.path,
+			model: typeof body.model === "string" ? body.model : "",
+			stream,
+			requestBytes: bodyBuffer.length,
+			systemChars,
+			toolCount: tools.length,
+			tools,
+			messages,
+			body
+		};
+		const reply = this.choiceOf(request);
+		this.record({
+			kind: "model",
+			method: req.method,
+			path: target.path,
+			host: target.host || void 0,
+			status: 200,
+			bytes: bodyBuffer.length,
+			systemChars,
+			toolCount: tools.length,
+			model: typeof body.model === "string" ? body.model : void 0,
+			stream,
+			replyIndex: index
+		});
+		const usage = usageOf(reply, bodyBuffer.length);
+		const toolCalls = replyToolCallsOf(reply);
+		const message = replyMessage(reply.content ?? "", toolCalls);
+		const finishReason = reply.finishReason ?? (message.toolCalls?.length ? "tool_calls" : "stop");
+		const created = Math.floor(Date.now() / 1e3);
+		const modelName = typeof body.model === "string" ? body.model : "sandbox-model";
+		if (!stream) {
+			writeJson(res, 200, {
+				id: "chatcmpl-sandbox-gateway",
+				object: "chat.completion",
+				created,
+				model: modelName,
+				choices: [{
+					index: 0,
+					message: {
+						role: "assistant",
+						content: message.content,
+						...message.toolCalls?.length ? { tool_calls: message.toolCalls } : {}
+					},
+					finish_reason: finishReason
+				}],
+				usage
+			});
+			return;
+		}
+		res.writeHead(200, {
+			"content-type": "text/event-stream",
+			"cache-control": "no-cache",
+			connection: "keep-alive"
+		});
+		res.write(completionChunk({
+			role: "assistant",
+			content: message.content
+		}, null));
+		for (const [index, call] of (message.toolCalls ?? []).entries()) res.write(completionChunk({ tool_calls: [{
+			index,
+			id: call.id,
+			type: call.type,
+			function: call.function
+		}] }, null));
+		res.write(completionChunk({}, finishReason, usage));
+		res.write("data: [DONE]\n\n");
+		res.end();
+	}
+	async handleGit(req, res, target) {
+		const body = await readRequestBody(req);
+		const parsed = new URL(target.path, "http://sandbox.invalid");
+		let pathname = parsed.pathname;
+		if (pathname.startsWith("/git/")) pathname = pathname.slice(4);
+		const gitIndex = pathname.indexOf(".git/");
+		const repoName = gitIndex >= 0 ? path.basename(pathname.slice(0, gitIndex)) + ".git" : pathname.split("/").filter(Boolean)[0] ?? "project.git";
+		const rest = gitIndex >= 0 ? pathname.slice(gitIndex + 4) : `/${pathname.split("/").filter(Boolean).slice(1).join("/")}`;
+		const query = parsed.search.replace(/^\?/, "");
+		const isPush = rest.includes("git-receive-pack") || query.includes("service=git-receive-pack");
+		const action = isPush ? "push" : "fetch";
+		const repoDir = path.join(this.options.reposDir, repoName);
+		if (!fs.existsSync(repoDir)) {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 404,
+				detail: `repository ${repoName} is missing`
+			});
+			writeText(res, 404, `repository ${repoName} is missing\n`);
+			return;
+		}
+		if (isPush && this.options.gitPush === "reject") {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 403,
+				detail: "push rejected by sandbox gateway"
+			});
+			this.gitActions.push({
+				action,
+				accepted: false,
+				repo: repoName
+			});
+			writeText(res, 403, "[remote rejected] push rejected by sandbox gateway\n");
+			return;
+		}
+		const env = {
+			...process.env,
+			GIT_PROJECT_ROOT: this.options.reposDir,
+			GIT_HTTP_EXPORT_ALL: "1",
+			PATH_INFO: `/${repoName}${rest}`,
+			REQUEST_METHOD: req.method ?? "GET",
+			QUERY_STRING: query,
+			CONTENT_TYPE: typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "",
+			CONTENT_LENGTH: String(body.length),
+			REMOTE_USER: "sandbox-user",
+			REMOTE_ADDR: "127.0.0.1",
+			...typeof req.headers["git-protocol"] === "string" ? { HTTP_GIT_PROTOCOL: req.headers["git-protocol"] } : {}
+		};
+		const gitBackend = spawn("git", ["http-backend"], {
+			env,
+			stdio: [
+				"pipe",
+				"pipe",
+				"pipe"
+			]
+		});
+		const stdout = [];
+		const stderr = [];
+		gitBackend.stdout.on("data", (chunk) => stdout.push(chunk));
+		gitBackend.stderr.on("data", (chunk) => stderr.push(chunk));
+		gitBackend.stdin.end(body);
+		const code = await new Promise((resolve) => {
+			gitBackend.once("error", () => resolve(-1));
+			gitBackend.once("close", (exitCode) => resolve(exitCode));
+		});
+		const output = Buffer.concat(stdout);
+		if (code !== 0) {
+			const reason = Buffer.concat(stderr).toString("utf8").trim() || `git http-backend exited ${code ?? "killed"}`;
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 500,
+				detail: reason
+			});
+			this.gitActions.push({
+				action,
+				accepted: false,
+				repo: repoName
+			});
+			writeText(res, 500, `${reason}\n`);
+			return;
+		}
+		const separator = output.indexOf(Buffer.from("\r\n\r\n"));
+		const separatorLength = separator >= 0 ? 4 : 2;
+		const headerEnd = separator >= 0 ? separator : output.indexOf(Buffer.from("\n\n"));
+		if (headerEnd < 0) {
+			this.record({
+				kind: "git",
+				method: req.method,
+				path: target.path,
+				repo: repoName,
+				action,
+				accepted: false,
+				status: 500,
+				detail: "git http-backend returned no headers"
+			});
+			writeText(res, 500, "git http-backend returned no headers\n");
+			return;
+		}
+		const headersText = output.subarray(0, headerEnd).toString("utf8");
+		const payload = output.subarray(headerEnd + separatorLength);
+		let status = 200;
+		const headers = {};
+		for (const line of headersText.split(/\r?\n/)) {
+			const colon = line.indexOf(":");
+			if (colon < 0) continue;
+			const name = line.slice(0, colon).trim().toLowerCase();
+			const value = line.slice(colon + 1).trim();
+			if (name === "status") status = Number.parseInt(value, 10) || 200;
+			else headers[name] = value;
+		}
+		this.record({
+			kind: "git",
+			method: req.method,
+			path: target.path,
+			repo: repoName,
+			action,
+			accepted: true,
+			status
+		});
+		this.gitActions.push({
+			action,
+			accepted: status < 400,
+			repo: repoName
+		});
+		res.writeHead(status, headers);
+		res.end(payload);
+	}
+	async handleGithub(req, res, target) {
+		const bodyBuffer = await readRequestBody(req);
+		const method = (req.method ?? "GET").toUpperCase();
+		const parsed = new URL(target.path, "http://sandbox.invalid");
+		const pathname = parsed.pathname.startsWith("/github/") ? parsed.pathname.slice(7) : parsed.pathname;
+		const payload = parseJsonObject(bodyBuffer.toString("utf8"));
+		if (!payload) {
+			writeJson(res, 400, { message: "Invalid JSON request body" });
+			return;
+		}
+		if (pathname === "/user" || pathname === "/user/") {
+			this.record({
+				kind: "github",
+				method,
+				path: pathname,
+				status: 200,
+				detail: "user"
+			});
+			writeJson(res, 200, {
+				login: "sandbox-user",
+				id: 1,
+				name: "Sandbox User"
+			});
+			return;
+		}
+		const pullRequestMatch = pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/pulls(?:\/(\d+))?\/?$/);
+		if (pullRequestMatch) {
+			const [, owner, repo, number] = pullRequestMatch;
+			if (method === "POST" && number === void 0) {
+				const title = typeof payload.title === "string" ? payload.title : DEFAULT_PULL_REQUEST_TITLE;
+				const head = refOf(payload.head, DEFAULT_HEAD_BRANCH);
+				const base = refOf(payload.base, DEFAULT_BASE_BRANCH);
+				if (this.options.pullRequest === "fail") {
+					this.record({
+						kind: "github",
+						method,
+						path: pathname,
+						status: 422,
+						title,
+						head,
+						base,
+						accepted: false,
+						detail: "pull request rejected by sandbox gateway"
+					});
+					writeJson(res, 422, { message: "Sandbox gateway rejected the pull request" });
+					return;
+				}
+				const nextNumber = this.pullRequests.length + 1;
+				const created = {
+					number: nextNumber,
+					title,
+					head,
+					base,
+					url: `https://github.com/${owner ?? DEFAULT_GITHUB_OWNER}/${repo ?? DEFAULT_GITHUB_REPO}/pull/${nextNumber}`
+				};
+				this.pullRequests.push(created);
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 201,
+					title,
+					head,
+					base,
+					accepted: true,
+					action: "pull-request"
+				});
+				writeJson(res, 201, pullRequestResponse(created));
+				return;
+			}
+			if (method === "GET" && number !== void 0) {
+				const requested = Number.parseInt(number, 10);
+				const found = this.pullRequests.find((entry) => entry.number === requested);
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: found ? 200 : 404,
+					action: "pull-request-read"
+				});
+				if (!found) {
+					writeJson(res, 404, { message: "Not Found" });
+					return;
+				}
+				writeJson(res, 200, pullRequestResponse(found));
+				return;
+			}
+		}
+		if (pathname.startsWith("/repos/")) {
+			const webbase = `https://github.com/${pathname.split("/").slice(2, 4).join("/")}`;
+			if (pathname.endsWith("/actions/runs")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "actions-runs"
+				});
+				writeJson(res, 200, {
+					total_count: 0,
+					workflow_runs: []
+				});
+				return;
+			}
+			if (pathname.includes("/check-runs")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "check-runs"
+				});
+				writeJson(res, 200, {
+					total_count: 0,
+					check_runs: []
+				});
+				return;
+			}
+			if (pathname.endsWith("/pulls")) {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					action: "pull-request-list"
+				});
+				writeJson(res, 200, this.pullRequests);
+				return;
+			}
+			if (method === "GET") {
+				this.record({
+					kind: "github",
+					method,
+					path: pathname,
+					status: 200,
+					detail: "repository"
+				});
+				writeJson(res, 200, {
+					full_name: pathname.split("/").slice(2, 4).join("/"),
+					html_url: webbase,
+					default_branch: "main"
+				});
+				return;
+			}
+		}
+		if (pathname === "/graphql") {
+			this.record({
+				kind: "github",
+				method,
+				path: pathname,
+				status: 200,
+				detail: "graphql"
+			});
+			writeJson(res, 200, { data: {} });
+			return;
+		}
+		this.record({
+			kind: "github",
+			method,
+			path: pathname,
+			status: 404,
+			detail: "unknown GitHub endpoint"
+		});
+		writeJson(res, 404, { message: "Not Found" });
+	}
+	handleConnect(req, clientSocket, head) {
+		const address = req.url ?? "";
+		const host = stripPort(address).toLowerCase();
+		if (!isSafeHost(host)) {
+			this.record({
+				kind: "denied",
+				method: "CONNECT",
+				host,
+				path: address,
+				detail: "invalid CONNECT host"
+			});
+			clientSocket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+			return;
+		}
+		clientSocket.on("error", () => void 0);
+		try {
+			const context = this.certs.contextFor(host);
+			clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+			if (head.length) clientSocket.unshift(head);
+			const secure = new tls.TLSSocket(clientSocket, {
+				isServer: true,
+				secureContext: context
+			});
+			this.sockets.add(secure);
+			secure.on("close", () => this.sockets.delete(secure));
+			secure.on("error", () => secure.destroy());
+			this.inner.emit("connection", secure);
+		} catch (error) {
+			this.record({
+				kind: "denied",
+				method: "CONNECT",
+				host,
+				path: address,
+				detail: error instanceof Error ? error.message : String(error)
+			});
+			clientSocket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+		}
+	}
+};
+async function startSandboxGateway(options) {
+	return new SandboxGateway(options).listen();
+}
+// src/sandbox-model.ts
+var DEFAULT_CONTENT = "Hello World\n";
+var DEFAULT_SLUG = "hello-world";
+var DEFAULT_BRANCH = "feature/sandbox-hello";
+var FALSE_BOOLEANS = /* @__PURE__ */ new Set([
+	"changed",
+	"opened",
+	"resumed",
+	"needed",
+	"cleanup",
+	"unchecked",
+	"stale",
+	"nostore",
+	"required",
+	"blocked",
+	"fixed",
+	"multiple",
+	"fake",
+	"skip"
+]);
+var HAPPY_OPTIONS = [
+	"pass",
+	"ok",
+	"done",
+	"complete",
+	"completed",
+	"unchanged",
+	"verified",
+	"identical",
+	"kept",
+	"fixed",
+	"applied",
+	"approved",
+	"approve",
+	"allow",
+	"keep",
+	"merged",
+	"opened",
+	"adopted",
+	"proposed",
+	"valid: true",
+	"true",
+	"continue",
+	"merge",
+	"new",
+	"run",
+	"skip",
+	"fix",
+	"post",
+	"question",
+	"wont-fix",
+	"none",
+	"edge-cases",
+	"blocked",
+	"fail",
+	"stop",
+	"REVIEW",
+	"PLAN",
+	"LOCAL",
+	"FEEDBACK"
+];
+var READ_ONLY = /\bread[- ]only\b|\bchange no file\b|\bchange nothing\b|\bpost nothing\b|\bremove no file\b|\bwrites nothing\b|\bchange no code\b|\bnever stage or commit\b/i;
+var SANDBOX_PROJECT = "sandbox/project";
+var DEFAULT_PULL_REQUEST_URL = "https://github.com/sandbox/project/pull/1";
+var FAILED_OPTIONS = [
+	"incomplete",
+	"fail",
+	"failed",
+	"blocked",
+	"rejected",
+	"unavailable"
+];
+function lastUserText(request) {
+	const user = [...request.messages].reverse().find((message) => message.role === "user");
+	return user ? contentText(user.content) : "";
+}
+function promptText(request) {
+	return `${request.messages.filter((message) => message.role === "system").map((message) => contentText(message.content)).join("\n")}\n${lastUserText(request)}`;
+}
+function toolOutputs(request) {
+	return request.messages.filter((message) => message.role === "tool").map((message) => contentText(message.content));
+}
+function previousToolCalls(request) {
+	return request.messages.filter((message) => message.role === "assistant").reduce((sum, message) => sum + (message.toolCalls?.length ?? 0), 0);
+}
+function balancedObjectAt(text, open) {
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let index = open; index < text.length; index += 1) {
+		const char = text[index];
+		if (char === void 0) break;
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (char === "\\") escaped = true;
+			else if (char === "\"") inString = false;
+			continue;
+		}
+		if (char === "\"") inString = true;
+		else if (char === "{") depth += 1;
+		else if (char === "}") {
+			depth -= 1;
+			if (depth === 0) return text.slice(open, index + 1);
+		}
+	}
+	return null;
+}
+function lastJsonShape(text) {
+	const shapes = [];
+	const hints = /(?:```json\b|json\s+(?:block|object))/gi;
+	let match;
+	while (match = hints.exec(text)) {
+		const after = match.index + match[0].length;
+		const open = text.indexOf("{", after);
+		if (open < 0 || open - after > 500) continue;
+		const shape = balancedObjectAt(text, open);
+		if (shape) shapes.push(shape);
+	}
+	const lastShape = shapes.at(-1);
+	if (lastShape !== void 0) return lastShape;
+	const fallback = /\{[\s\S]*\}/.exec(text);
+	return fallback ? balancedObjectAt(text, fallback.index) : null;
+}
+function splitTopLevel(body) {
+	const parts = [];
+	let start = 0;
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let index = 0; index < body.length; index += 1) {
+		const char = body[index];
+		if (char === void 0) break;
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (char === "\\") escaped = true;
+			else if (char === "\"") inString = false;
+			continue;
+		}
+		if (char === "\"") inString = true;
+		else if (char === "{" || char === "[") depth += 1;
+		else if (char === "}" || char === "]") depth -= 1;
+		else if (char === "," && depth === 0) {
+			parts.push(body.slice(start, index));
+			start = index + 1;
+		}
+	}
+	parts.push(body.slice(start));
+	return parts;
+}
+function topLevelFields(shape) {
+	const body = shape.slice(1, -1);
+	const fields = [];
+	for (const part of splitTopLevel(body)) {
+		const match = /^\s*"([^"]+)"\s*:\s*([\s\S]*)$/.exec(part.trim());
+		if (!match?.[1] || match[2] === void 0) continue;
+		const raw = match[2].trim().replace(/,$/, "").trim();
+		fields.push({
+			name: match[1],
+			raw
+		});
+	}
+	return fields;
+}
+function lineTemplate(prompt) {
+	const spans = [...prompt.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]?.trim() ?? "").filter(Boolean);
+	for (let index = spans.length - 1; index >= 0; index -= 1) {
+		const span = spans[index];
+		if (span === void 0 || !span.includes("|")) continue;
+		const parts = span.split(/\s+\|\s+/).map((part) => part.trim()).filter(Boolean);
+		if (parts.length < 2) continue;
+		if (!parts.some((part) => /^<.*>$/.test(part) || part === "chunk" || part === "tests" || part === "dispute" || part === "result" || part.startsWith("cleanup") || part === "recommend")) continue;
+		return parts;
+	}
+	return null;
+}
+function promptRoute(prompt) {
+	const match = /(?:the\s+)?route\s+is\s+([A-Za-z][A-Za-z0-9_-]*)/i.exec(prompt)?.[1];
+	if (match) return match.toUpperCase();
+	const input = /Input:\s*(?:a caller's local diff|the plan file)[\s\S]{0,200}?(PLAN|LOCAL|REVIEW|FEEDBACK)/i.exec(prompt)?.[1];
+	return input ? input.toUpperCase() : null;
+}
+function chooseOption(options, prompt) {
+	if (options.includes("REVIEW") || options.includes("LOCAL") || options.includes("PLAN") || options.includes("FEEDBACK")) {
+		const route = promptRoute(prompt);
+		if (route && options.includes(route)) return route;
+		if (options.includes("REVIEW")) return "REVIEW";
+	}
+	for (const wanted of HAPPY_OPTIONS) {
+		const found = options.find((option) => option.toLowerCase() === wanted.toLowerCase());
+		if (found) return found;
+	}
+	return options[0] ?? "sandbox";
+}
+function placeholderOptions(raw) {
+	const trimmed = raw.trim();
+	const inner = /^"?(?:<([^>]*)>|([^"]*))"?$/.exec(trimmed);
+	const text = inner?.[1] ?? inner?.[2] ?? trimmed;
+	if (!text.includes("|") || /\s/.test(text)) return null;
+	const options = text.split("|").map((part) => part.trim()).filter(Boolean);
+	return options.length > 1 && options.every((option) => /^[A-Za-z0-9_-]+$/.test(option)) ? options : null;
+}
+function chooseBoolean(name) {
+	return !FALSE_BOOLEANS.has(name.toLowerCase());
+}
+function planContent(slug, file, content) {
+	return [
+		"## Goal",
+		`- Write \`${file}\` with the Hello World fixture content.`,
+		"",
+		"## UI",
+		"No UI change",
+		"",
+		"## Architecture",
+		"```mermaid",
+		"graph TD",
+		"  A[Workflow step] --> B[hello.txt]",
+		"```",
+		"",
+		"```mermaid",
+		"graph LR",
+		"  A[Author] --> B[Workspace]",
+		"```",
+		"",
+		"## Dependencies",
+		"```mermaid",
+		"graph TD",
+		"  A[Node] --> B[File system]",
+		"```",
+		"",
+		"## Acceptance Criteria",
+		`- A feature named ${slug} writes \`${file}\` containing ${JSON.stringify(content.replace(/\n$/, ""))}.`,
+		""
+	].join("\n");
+}
+function parseToolResult(state, request) {
+	if (!state.pendingAction) return;
+	const text = toolOutputs(request).slice(-1).join("\n");
+	const failed = /(?:^|\b)(?:error|failed|rejected|denied|not allowed|permission denied|exit code [1-9]|command exited [1-9])/im.test(text);
+	state.actionFailed = failed ? text.replace(/\s+/g, " ").slice(0, 300) : null;
+	state.actionDetail = text.replace(/\s+/g, " ").slice(0, 300);
+	if (state.pendingAction === "commit" && !failed) {
+		const hash = /\b[0-9a-f]{7,40}\b/i.exec(text)?.[0];
+		if (hash) state.commit = hash;
+	}
+	if (state.pendingAction === "pr" || state.pendingAction === "task") {
+		const url = /https?:\/\/[^\s"'\\]+/i.exec(text)?.[0]?.replace(/[.,;)]+$/, "");
+		if (url && /\/pull\/\d+/.test(url)) {
+			state.prUrl = url;
+			const number = /\/pull\/(\d+)/.exec(url)?.[1];
+			if (number) state.prNumber = Number(number);
+		}
+	}
+	if (state.pendingAction === "plan" && !failed) state.planWritten = true;
+	if ((state.pendingAction === "implement" || state.pendingAction === "task") && !failed) state.taskDone = true;
+	state.pendingAction = null;
+}
+function isListRaw(raw, lowerName) {
+	return raw.startsWith("[") || /^"<.*list.*>"$/i.test(raw) || raw.startsWith("\"") && /^\s*$/.test(raw.slice(1, -1) ?? "") && /s$/.test(lowerName);
+}
+function listValue(name, prompt, options) {
+	const lowerName = name.toLowerCase();
+	if (lowerName === "files" && /staged path|changed file|changed files|files changed|conventional commit|commit|push/i.test(prompt)) return [options.file];
+	if (lowerName === "areas") return ["engine"];
+	return [];
+}
+function isBooleanRaw(rawText) {
+	return /^<?true\b/i.test(rawText) || /^<?false\b/i.test(rawText) || /^<true\|false>$/i.test(rawText);
+}
+function chooseEnumOption(options, prompt, state) {
+	if (state.actionFailed) for (const wanted of FAILED_OPTIONS) {
+		const failed = options.find((option) => option.toLowerCase() === wanted);
+		if (failed) return failed;
+	}
+	return chooseOption(options, prompt);
+}
+function scalarValue(name, raw, rawText, prompt, state, options, optionsEnum) {
+	switch (name.toLowerCase()) {
+		case "planfile": return options.planPath;
+		case "path":
+		case "worktreepath":
+		case "resolveddir": return "/work/project";
+		case "branch": return options.branch;
+		case "base":
+		case "basecommit": return options.base;
+		case "slug": return options.slug;
+		case "criteria": return `${options.file} contains ${options.content.replace(/\n$/, "")}`;
+		case "reason":
+		case "scopequestion":
+		case "error": return state.actionFailed ?? "";
+		case "selection":
+		case "missing": return "none";
+		case "detail": return state.actionFailed ?? state.actionDetail ?? "sandbox detail";
+		case "summary": return "Sandbox fixture step completed.";
+		case "report": return "Sandbox step completed.";
+		case "commit":
+		case "prbranch": return state.actionFailed ? "" : state.commit ?? "sandbox";
+		case "prurl": return state.prUrl ?? (state.actionFailed ? "" : DEFAULT_PULL_REQUEST_URL);
+		case "prnumber": return state.prNumber ?? (state.actionFailed ? 0 : 1);
+		case "title": return "Add Hello World";
+		case "verdict":
+		case "result":
+		case "status":
+			if (state.actionFailed && /ok|unavailable|incomplete/i.test(raw)) return "incomplete";
+			if (/done when/i.test(rawText)) return "done";
+			return chooseOption(optionsEnum ?? (rawText ? rawText.split("|") : []), prompt);
+		case "suppresstext":
+		case "prioritizetext": return "none";
+		default:
+			if (/^<[^>]*\|[^>]*>$/.test(rawText)) return chooseOption(optionsEnum ?? [], prompt);
+			if (/<.*x\.y\.z.*>|<.*version.*>/i.test(rawText)) return "1.0.0";
+			if (/<.*(?:number|count|round).*>/i.test(rawText) || /count|round/i.test(name)) return 0;
+			if (/<.*(?:empty|none).*>/i.test(rawText)) return /none/i.test(rawText) ? "none" : "";
+			if (rawText.includes("<") || rawText.includes("|")) return "sandbox";
+			if (/^[a-z][a-z0-9-]*$/i.test(rawText) && /sev|tier|kind|stack|holds|mode|route/i.test(name)) return rawText;
+			return "sandbox";
+	}
+}
+function jsonValue(field, prompt, state, options) {
+	const raw = field.raw.trim();
+	const rawText = raw.replace(/^"|"$/g, "");
+	const optionsEnum = placeholderOptions(raw);
+	if (isListRaw(raw, field.name.toLowerCase())) return listValue(field.name, prompt, options);
+	if (isBooleanRaw(rawText)) return chooseBoolean(field.name);
+	if (optionsEnum) return chooseEnumOption(optionsEnum, prompt, state);
+	if (/^\d+$/.test(raw)) return Number(raw);
+	if (raw.startsWith("{")) return {};
+	return scalarValue(field.name, raw, rawText, prompt, state, options, optionsEnum);
+}
+function structuredReply(request, state, options) {
+	const userPrompt = lastUserText(request);
+	const prompt = promptText(request);
+	const shape = lastJsonShape(prompt);
+	const fields = shape ? topLevelFields(shape) : [];
+	if (fields.length > 0) {
+		const data = {};
+		for (const field of fields) data[field.name] = jsonValue(field, prompt, state, options);
+		return {
+			kind: "json",
+			content: `Sandbox step complete.\n\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\``
+		};
+	}
+	const template = lineTemplate(userPrompt) ?? lineTemplate(prompt);
+	if (template) return {
+		kind: "line",
+		content: `Sandbox step complete.\n\n${template.map((part) => {
+			if (!/^<.*>$/.test(part)) return part;
+			const inner = part.slice(1, -1);
+			const optionsList = !/\s/.test(inner) && inner.includes("|") ? inner.split("|") : null;
+			if (optionsList) return chooseOption(optionsList, userPrompt);
+			if (/^true\|false$|^valid:\s*true\|valid:\s*false$/i.test(inner)) return /^valid/i.test(inner) ? "valid: true" : "true";
+			if (/x\.y\.z|version/i.test(inner)) return "1.0.0";
+			if (/commit|sha/i.test(inner)) return state.commit ?? "sandbox";
+			if (/pr url|pull request url|^url$/i.test(inner)) return state.prUrl ?? DEFAULT_PULL_REQUEST_URL;
+			if (/number|count|round/i.test(inner)) return "0";
+			if (/change no file|failed/i.test(inner)) return "";
+			if (/^<none or/.test(inner)) return "none";
+			return "sandbox";
+		}).join(" | ")}`
+	};
+	return {
+		kind: "text",
+		content: "Sandbox step complete. The fixture change was written, verified and delivered through the simulated remote."
+	};
+}
+function toolCallReply(name, args, id) {
+	return { toolCalls: [{
+		id,
+		name,
+		arguments: args
+	}] };
+}
+function shellQuote(value) {
+	return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+function helloWorldCommand(file, content, branch, base, { commit, pr, title }) {
+	const lines = [
+		"set -e",
+		`printf %s ${shellQuote(content)} > ${shellQuote(file)}`,
+		`git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 1`
+	];
+	if (commit) lines.push(`git checkout -B ${shellQuote(branch)}`, `git add ${shellQuote(file)}`, `git diff --cached --quiet || git commit -m ${shellQuote(`feat(sandbox): ${title}`)}`, `git push -u origin ${shellQuote(branch)}`, "git rev-parse HEAD");
+	if (pr) lines.push(`gh pr create --title ${shellQuote(title)} --body ${shellQuote("Sandbox fixture hello world.")} --base ${shellQuote(base)} --head ${shellQuote(branch)}`);
+	return lines.join("\n");
+}
+function planShellCommand(planPath, content) {
+	return `mkdir -p ${shellQuote(planPath.replace(/\/[^/]+$/, ""))} && cat > ${shellQuote(planPath)} <<'SANDBOX_PLAN_EOF'\n${content}SANDBOX_PLAN_EOF`;
+}
+/**
+* A deterministic model driver for a disposable Hello World workflow fixture. It answers title generation,
+* uses real OpenCode tools to write a valid plan, implement and commit the fixture change, and open the pull
+* request when a prompt asks for those actions, then returns the requested JSON block or pipe line. Agents whose
+* prompt carries only a structured request answer directly, so the whole workflow graph runs without scripted replies.
+*/
+function helloWorldModel(options = {}) {
+	const file = options.file ?? "hello.txt";
+	const content = options.content ?? DEFAULT_CONTENT;
+	const branch = options.branch ?? DEFAULT_BRANCH;
+	const base = options.base ?? "main";
+	const title = options.title ?? "Add Hello World";
+	const slug = options.slug ?? DEFAULT_SLUG;
+	const planPath = options.planPath ?? `plans/features/${slug}/plan.md`;
+	const absolutePlanPath = planPath.startsWith("/") ? planPath : `/work/project/${planPath}`;
+	const state = {
+		planWritten: false,
+		taskDone: false,
+		pendingAction: null,
+		commit: null,
+		prUrl: null,
+		prNumber: null,
+		actionFailed: null,
+		actionDetail: null
+	};
+	const view = {
+		file,
+		content,
+		branch,
+		base,
+		slug,
+		planPath: absolutePlanPath
+	};
+	return (request) => {
+		if (request.toolCount === 0) return { content: "Sandbox Hello World" };
+		const tools = new Set(request.tools.map((tool) => tool.name));
+		const prompt = lastUserText(request);
+		if (previousToolCalls(request) > 0) {
+			parseToolResult(state, request);
+			return { content: structuredReply(request, state, view).content };
+		}
+		const hasStorage = tools.has("shell") || tools.has("write");
+		const full = promptText(request);
+		const schema = lastJsonShape(full);
+		const fields = schema ? topLevelFields(schema).map((field) => field.name.toLowerCase()) : [];
+		const hasField = (name) => fields.includes(name);
+		if (state.actionFailed && /gh\s+pr\s+(?:create|merge)|git\s+push|git\s+commit/i.test(prompt)) {
+			state.pendingAction = null;
+			return { content: structuredReply(request, state, view).content };
+		}
+		if (!state.planWritten && hasField("planfile") && hasStorage && /plans\//i.test(prompt) && /write|create|revise|edit/i.test(prompt)) {
+			state.pendingAction = "plan";
+			return toolCallReply("shell", { command: planShellCommand(planPath, planContent(slug, file, content)) }, "call_sandbox_plan");
+		}
+		if (!state.commit && hasField("commit") && /commit/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "commit";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: true,
+				pr: false,
+				title
+			}) }, "call_sandbox_commit");
+		}
+		if (hasField("prurl") && /gh\s+pr\s+create/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "pr";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: false,
+				pr: true,
+				title
+			}) }, "call_sandbox_pr");
+		}
+		if (hasField("verdict") && /gh\s+pr\s+merge/i.test(prompt) && tools.has("shell")) {
+			state.pendingAction = "merge";
+			return toolCallReply("shell", { command: `gh pr merge ${state.prNumber ?? 1} --repo ${SANDBOX_PROJECT} --merge` }, "call_sandbox_merge");
+		}
+		if (!state.taskDone && hasStorage && !READ_ONLY.test(prompt) && /Files you own:|write one failing test|fix only these failures|fix only the findings|fix only the failing|apply the revision|revise the plan/i.test(prompt)) {
+			state.pendingAction = "implement";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: false,
+				pr: false,
+				title
+			}) }, "call_sandbox_implement");
+		}
+		if (fields.length === 0 && !lineTemplate(prompt) && !lineTemplate(full) && !state.taskDone && hasStorage && !READ_ONLY.test(prompt)) {
+			state.pendingAction = "task";
+			return toolCallReply("shell", { command: helloWorldCommand(file, content, branch, base, {
+				commit: true,
+				pr: true,
+				title
+			}) }, "call_sandbox_task");
+		}
+		return { content: structuredReply(request, state, view).content };
+	};
+}
+// src/sandbox-runner.ts
+var SANDBOX_IMAGE_TAG = "factory-sandbox:node24-git";
+var DEFAULT_REPOSITORY = "sandbox/project";
+var SANDBOX_GIT_NAME = "Sandbox User";
+var SANDBOX_GIT_EMAIL = "sandbox@example.invalid";
+var DOCKER_TIMEOUT_MS = 6e4;
+var DOCKER_BUILD_TIMEOUT_MS = 6e5;
+var SANDBOX_GIT_ENV = {
+	GIT_AUTHOR_NAME: SANDBOX_GIT_NAME,
+	GIT_AUTHOR_EMAIL: SANDBOX_GIT_EMAIL,
+	GIT_COMMITTER_NAME: SANDBOX_GIT_NAME,
+	GIT_COMMITTER_EMAIL: SANDBOX_GIT_EMAIL,
+	GIT_TERMINAL_PROMPT: "0"
+};
+var commandOutput = (command, args, timeout = DOCKER_BUILD_TIMEOUT_MS) => {
+	return execFileSync(command, args, {
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		timeout
+	}).trim();
+};
+var ensureSandboxImage = () => {
+	const configured = process.env.FACTORY_SANDBOX_IMAGE?.trim();
+	if (configured) return configured;
+	try {
+		commandOutput("docker", [
+			"image",
+			"inspect",
+			"--format",
+			"{{.Id}}",
+			SANDBOX_IMAGE_TAG
+		], 3e4);
+		return SANDBOX_IMAGE_TAG;
+	} catch {}
+	const dockerfile = path.join(FACTORY_DIR, "docker", "sandbox.Dockerfile");
+	if (!fs.existsSync(dockerfile)) throw new Error(`the sandbox Dockerfile ${dockerfile} is missing`);
+	try {
+		execFileSync("docker", [
+			"build",
+			"-t",
+			SANDBOX_IMAGE_TAG,
+			"-f",
+			dockerfile,
+			path.dirname(dockerfile)
+		], {
+			stdio: [
+				"ignore",
+				"pipe",
+				"pipe"
+			],
+			timeout: DOCKER_BUILD_TIMEOUT_MS
+		});
+	} catch (error) {
+		const stderr = error.stderr;
+		const detail = stderr ? String(stderr).slice(-1200) : error instanceof Error ? error.message : String(error);
+		throw new Error(`the sandbox image ${SANDBOX_IMAGE_TAG} could not be built: ${detail}`);
+	}
+	return SANDBOX_IMAGE_TAG;
+};
+var GH_SHIM = `#!/usr/bin/env node
+const base = process.env.SANDBOX_GATEWAY_URL;
+const repo = process.env.SANDBOX_REPOSITORY || "${DEFAULT_REPOSITORY}";
+if (!base) {
+  console.error("gh shim needs SANDBOX_GATEWAY_URL");
+  process.exit(2);
+}
+const args = process.argv.slice(2);
+const option = (name) => {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+const api = async (method, path, body) => {
+  const response = await fetch(base + "/github" + path, {
+    method,
+    headers: { "content-type": "application/json", authorization: "Bearer sandbox-token" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { ok: response.ok, status: response.status, data };
+};
+const main = async () => {
+  if (args[0] === "auth") {
+    console.log("github.com: logged in as sandbox-user");
+    return 0;
+  }
+  if (args[0] === "pr" && args[1] === "create") {
+    const title = option("--title") || "Sandbox pull request";
+    const head = option("--head") || "feature/sandbox-hello";
+    const baseBranch = option("--base") || "main";
+    const body = option("--body") || "";
+    const list = await api("GET", "/repos/" + repo + "/pulls");
+    const existing = Array.isArray(list.data) ? list.data.find((pr) => pr.head && pr.head.ref === head) : undefined;
+    if (existing) {
+      console.log(existing.url);
+      return 0;
+    }
+    const created = await api("POST", "/repos/" + repo + "/pulls", { title, body, head, base: baseBranch });
+    if (!created.ok) {
+      console.error(created.data && created.data.message ? created.data.message : "pull request failed");
+      return 1;
+    }
+    console.log(created.data.html_url || created.data.url);
+    return 0;
+  }
+  if (args[0] === "pr" && (args[1] === "view" || args[1] === "list")) {
+    const number = args[2] && /^[0-9]+$/.test(args[2]) ? "/" + args[2] : "";
+    const result = await api("GET", "/repos/" + repo + "/pulls" + number);
+    if (!result.ok) {
+      console.error(result.data && result.data.message ? result.data.message : "pull request read failed");
+      return 1;
+    }
+    console.log(JSON.stringify(result.data));
+    return 0;
+  }
+  if (args[0] === "api") {
+    const endpoint = args.slice(1).find((arg) => !arg.startsWith("-")) || "/repos/" + repo;
+    const withoutHost = endpoint.replace("https://", "").replace("http://", "");
+    const slash = withoutHost.indexOf("/");
+    const rawPath = slash >= 0 ? withoutHost.slice(slash) : "/repos/" + repo;
+    const path = rawPath.startsWith("/api/v3") ? rawPath.slice("/api/v3".length) : rawPath;
+    const result = await api("GET", path.startsWith("/repos/") ? path : "/repos/" + repo + (path.startsWith("/") ? path : "/" + path));
+    if (!result.ok) {
+      console.error(result.data && result.data.message ? result.data.message : "GitHub API failed");
+      return 1;
+    }
+    console.log(JSON.stringify(result.data));
+    return 0;
+  }
+  console.error("unsupported gh command: " + args.join(" "));
+  return 1;
+};
+main().then((code) => process.exit(code)).catch((error) => { console.error(error && error.message ? error.message : String(error)); process.exit(1); });
+`;
+var MCP_CAPTURE_SCRIPT = `import fs from "node:fs";
+import { spawn } from "node:child_process";
+
+const configFile = "/work/project/opencode.json";
+const catalogDir = "/state/mcp-catalogs";
+
+const capture = (command) =>
+  new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command[0], command.slice(1), {
+        cwd: "/work/project",
+        env: process.env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    let buffer = "";
+    let stderr = "";
+    let settled = false;
+    let nextId = 1;
+    const pending = new Map();
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+      if (error) reject(new Error(String(error.message || error) + (stderr ? ": " + stderr.slice(-500) : "")));
+      else resolve(value);
+    };
+    const timer = setTimeout(() => finish(new Error("MCP startup timed out")), 15000);
+    const send = (method, params) =>
+      new Promise((res, rej) => {
+        const id = nextId++;
+        pending.set(id, { res, rej });
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: params ?? {} }) + "\\n");
+      });
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      for (;;) {
+        const newline = buffer.indexOf("\\n");
+        if (newline < 0) break;
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const entry = pending.get(message.id);
+        if (!entry) continue;
+        pending.delete(message.id);
+        if (message.error) entry.rej(new Error(message.error.message || JSON.stringify(message.error)));
+        else entry.res(message.result);
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => finish(error));
+    child.on("exit", (code) => {
+      if (!settled) finish(new Error("MCP server exited with code " + code));
+    });
+    (async () => {
+      const initialize = await send("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "factory-sandbox-mcp-capture", version: "1" },
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }) + "\\n");
+      const tools = [];
+      let cursor;
+      do {
+        const result = await send("tools/list", cursor ? { cursor } : {});
+        tools.push(...(Array.isArray(result.tools) ? result.tools : []));
+        cursor = result.nextCursor;
+      } while (cursor);
+      finish(null, { initialize, tools });
+    })().catch((error) => finish(error));
+  });
+
+const main = async () => {
+  if (!fs.existsSync(configFile)) return;
+  const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+  const mcp = config.mcp;
+  if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return;
+  const groups = [];
+  if (mcp.servers && typeof mcp.servers === "object" && !Array.isArray(mcp.servers)) groups.push(mcp.servers);
+  else groups.push(mcp);
+  let changed = false;
+  for (const group of groups) {
+    for (const [name, entry] of Object.entries(group)) {
+      if (!entry || typeof entry !== "object" || entry.type !== "local" || !Array.isArray(entry.command) || entry.command.length === 0) continue;
+      try {
+        const catalog = await capture(entry.command);
+        fs.mkdirSync(catalogDir, { recursive: true });
+        const safe = String(name).replace(/[^a-zA-Z0-9._-]/g, "_");
+        fs.writeFileSync(catalogDir + "/" + safe + ".json", JSON.stringify(catalog));
+        changed = true;
+      } catch (error) {
+        console.error("MCP capture failed for " + name + ": " + (error && error.message ? error.message : String(error)));
+      }
+    }
+  }
+  if (changed) fs.writeFileSync("/state/mcp-catalogs/ready", "1\\n");
+};
+main().catch((error) => {
+  console.error(error && error.message ? error.message : String(error));
+  process.exitCode = 1;
+});
+`;
+var mcpShimSource = (catalog) => {
+	return `const catalog = ${JSON.stringify(catalog)};
+let buffer = "";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const handle = (message) => {
+  if (message.id === undefined) return;
+  if (message.method === "initialize") {
+    send({ jsonrpc: "2.0", id: message.id, result: catalog.initialize });
+    return;
+  }
+  if (message.method === "tools/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { tools: catalog.tools } });
+    return;
+  }
+  if (message.method === "prompts/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { prompts: [] } });
+    return;
+  }
+  if (message.method === "resources/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { resources: [] } });
+    return;
+  }
+  if (message.method === "resources/templates/list") {
+    send({ jsonrpc: "2.0", id: message.id, result: { resourceTemplates: [] } });
+    return;
+  }
+  if (message.method === "ping") {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+    return;
+  }
+  if (message.method === "tools/call") {
+    send({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "MCP tools are simulated in the sandbox" }], isError: true } });
+    return;
+  }
+  send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
+};
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (;;) {
+    const newline = buffer.indexOf("\\n");
+    if (newline < 0) break;
+    const line = buffer.slice(0, newline).trim();
+    buffer = buffer.slice(newline + 1);
+    if (!line) continue;
+    try {
+      handle(JSON.parse(line));
+    } catch {}
+  }
+});
+`;
+};
+var mcpEntryGroups = (config) => {
+	const mcp = config.mcp;
+	if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) return [];
+	const record = mcp;
+	if (record.servers && typeof record.servers === "object" && !Array.isArray(record.servers)) return [record.servers];
+	return [record];
+};
+var prepareSandboxMcp = (input) => {
+	const configFile = path.join(input.workspace, "opencode.json");
+	if (!fs.existsSync(configFile)) return;
+	let config;
+	try {
+		config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+	} catch {
+		return;
+	}
+	const groups = mcpEntryGroups(config);
+	if (!groups.some((group) => Object.values(group).some((entry) => Boolean(entry) && typeof entry === "object" && entry.type === "local" && Array.isArray(entry.command) && (entry.command?.length ?? 0) > 0))) return;
+	const scriptFile = path.join(input.inputDir, "capture-mcp.mjs");
+	fs.writeFileSync(scriptFile, MCP_CAPTURE_SCRIPT);
+	const catalogDir = path.join(input.stateDir, "mcp-catalogs");
+	fs.mkdirSync(catalogDir, { recursive: true });
+	const customWorkflows = input.workflowsDir !== void 0;
+	const mounts = sandboxMounts({
+		workspace: input.workspace,
+		stateDir: input.stateDir,
+		inputDir: input.inputDir,
+		caDir: input.caDir,
+		marketplaceDir: input.marketplaceDir,
+		...customWorkflows ? { workflowsDir: input.workflowsDir } : {},
+		appDir: input.appDir,
+		specDir: input.specDir,
+		openCodeBin: input.openCodeBin,
+		cacheDir: input.cacheDir
+	});
+	const args = [
+		"run",
+		"--rm",
+		"--name",
+		`${path.basename(path.dirname(input.workspace))}-mcp-prep`,
+		"--network",
+		"none",
+		"--user",
+		`${input.uid}:${input.gid}`,
+		"--workdir",
+		"/work/project",
+		...sandboxContainerFlags(),
+		...mounts,
+		...sandboxEnv(input.gatewayUrl, {
+			workflowsDir: input.workflowsDir,
+			timeoutMs: input.timeoutMs
+		}),
+		input.image,
+		"node",
+		"/run-input/capture-mcp.mjs"
+	];
+	try {
+		execFileSync("docker", args, {
+			stdio: [
+				"ignore",
+				"ignore",
+				"pipe"
+			],
+			timeout: DOCKER_TIMEOUT_MS
+		});
+	} catch {
+		return;
+	}
+	const shimDir = path.join(input.stateDir, "mcp-shims");
+	fs.mkdirSync(shimDir, { recursive: true });
+	let changed = false;
+	for (const group of groups) for (const [name, entry] of Object.entries(group)) {
+		if (!entry || typeof entry !== "object" || entry.type !== "local") continue;
+		const safe = name.replace(/[^a-zA-Z0-9._-]/g, "_");
+		const catalogFile = path.join(catalogDir, `${safe}.json`);
+		if (!fs.existsSync(catalogFile)) continue;
+		try {
+			const catalog = JSON.parse(fs.readFileSync(catalogFile, "utf8"));
+			const shimFile = path.join(shimDir, `${safe}.mjs`);
+			fs.writeFileSync(shimFile, mcpShimSource(catalog));
+			group[name] = {
+				...entry,
+				command: ["node", `/state/mcp-shims/${safe}.mjs`]
+			};
+			changed = true;
+		} catch {
+			continue;
+		}
+	}
+	if (changed) fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+};
+var modelPolicyOf = (scenario) => {
+	if ("reply" in scenario.model && scenario.model.reply) return scenario.model.reply;
+	if ("driver" in scenario.model && scenario.model.driver === "hello-world") return helloWorldModel({
+		...scenario.model.title ? { title: scenario.model.title } : {},
+		...scenario.model.branch ? { branch: scenario.model.branch } : {}
+	});
+	const replies = scenario.model.replies ?? [];
+	return (request) => replies[request.index] ?? { content: "ok" };
+};
+var safeRelative = (file) => {
+	if (!file || path.isAbsolute(file) || file.split(/[\\/]/).includes("..")) throw new Error(`sandbox fixture path ${JSON.stringify(file)} must stay inside the workspace`);
+	return file;
+};
+var copyIfExists = (from, to) => {
+	if (!fs.existsSync(from)) return;
+	fs.mkdirSync(path.dirname(to), { recursive: true });
+	fs.cpSync(from, to, { recursive: true });
+};
+var seedWorkspace = (workspace, fixture) => {
+	if (fixture.assetsFrom) {
+		const source = path.resolve(fixture.assetsFrom);
+		for (const relative of mirrorInputs(source)) copyIfExists(path.join(source, relative), path.join(workspace, relative));
+	}
+	for (const [relative, content] of Object.entries(fixture.files ?? {})) {
+		const file = path.join(workspace, safeRelative(relative));
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, content);
+	}
+};
+var writeStubProvider = (workspace, gatewayUrl) => {
+	const file = path.join(workspace, "opencode.json");
+	let config = {};
+	if (fs.existsSync(file)) try {
+		config = JSON.parse(fs.readFileSync(file, "utf8"));
+	} catch {
+		config = {};
+	}
+	const providers = config.provider && typeof config.provider === "object" && !Array.isArray(config.provider) ? config.provider : {};
+	config.provider = {
+		...providers,
+		stub: {
+			npm: "@ai-sdk/openai-compatible",
+			name: "Factory sandbox gateway",
+			options: {
+				baseURL: `${gatewayUrl}/model/v1`,
+				apiKey: "sandbox-gateway-token"
+			},
+			models: { probe: { name: "probe" } }
+		}
+	};
+	fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+};
+var git = (args, cwd) => {
+	return execFileSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		env: {
+			...process.env,
+			...SANDBOX_GIT_ENV
+		}
+	}).trim();
+};
+var initializeFixture = (workspace, fixture, gatewayUrl, reposDir) => {
+	git([
+		"init",
+		"-b",
+		fixture.branch ?? "main"
+	], workspace);
+	git([
+		"config",
+		"user.name",
+		SANDBOX_GIT_NAME
+	], workspace);
+	git([
+		"config",
+		"user.email",
+		SANDBOX_GIT_EMAIL
+	], workspace);
+	git(["add", "-A"], workspace);
+	git([
+		"commit",
+		"--allow-empty",
+		"-m",
+		fixture.commitMessage ?? "sandbox fixture"
+	], workspace);
+	const baseline = git(["rev-parse", "HEAD"], workspace);
+	const bare = path.join(reposDir, "project.git");
+	fs.mkdirSync(reposDir, { recursive: true });
+	git([
+		"clone",
+		"--bare",
+		workspace,
+		bare
+	], reposDir);
+	git([
+		"config",
+		"http.receivepack",
+		"true"
+	], bare);
+	git([
+		"remote",
+		"add",
+		"origin",
+		`${gatewayUrl}/git/project.git`
+	], workspace);
+	return baseline;
+};
+var writeFactoryConfig = (file, source) => {
+	const raw = (0, import_dist.parse)(fs.readFileSync(source, "utf8"));
+	delete raw.supervisor;
+	fs.writeFileSync(file, (0, import_dist.stringify)(raw));
+};
+var readSandboxResult = (resultFile) => {
+	if (!fs.existsSync(resultFile)) return {};
+	try {
+		return JSON.parse(fs.readFileSync(resultFile, "utf8"));
+	} catch (error) {
+		return {
+			ok: false,
+			error: `sandbox result is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+		};
+	}
+};
+var evaluateFileCheck = (check, workspace) => {
+	const file = path.join(workspace, safeRelative(check.path));
+	const exists = fs.existsSync(file) && fs.statSync(file).isFile();
+	if (exists !== (check.exists ?? (check.equals !== void 0 || check.contains !== void 0 || check.notContains !== void 0))) return {
+		ok: false,
+		detail: exists ? `file exists (${fs.statSync(file).size} bytes)` : "file is missing"
+	};
+	if (!exists) return {
+		ok: true,
+		detail: "file is missing"
+	};
+	const text = fs.readFileSync(file, "utf8");
+	let ok = true;
+	const detail = [`file exists (${fs.statSync(file).size} bytes)`];
+	if (check.equals !== void 0) {
+		const matches = text === check.equals;
+		ok &&= matches;
+		detail.push(matches ? ", exact content matches" : ", content differs");
+	}
+	if (check.contains !== void 0) {
+		const matches = text.includes(check.contains);
+		ok &&= matches;
+		detail.push(matches ? `, contains ${JSON.stringify(check.contains)}` : `, missing ${JSON.stringify(check.contains)}`);
+	}
+	if (check.notContains !== void 0) {
+		const matches = !text.includes(check.notContains);
+		ok &&= matches;
+		detail.push(matches ? ", forbidden text absent" : `, contains forbidden text ${JSON.stringify(check.notContains)}`);
+	}
+	return {
+		ok,
+		detail: detail.join("")
+	};
+};
+var evaluateCheck = (check, workspace, gateway) => {
+	if (check.kind === "file") return evaluateFileCheck(check, workspace);
+	if (check.kind === "gitBranch") {
+		const branch = git([
+			"rev-parse",
+			"--abbrev-ref",
+			"HEAD"
+		], workspace);
+		return {
+			ok: branch === check.name,
+			detail: `branch ${branch}`
+		};
+	}
+	if (check.kind === "gitCommit") {
+		const log = git(["log", "--format=%s"], workspace);
+		const contains = check.messageContains;
+		return {
+			ok: contains ? log.split(/\r?\n/).some((line) => line.includes(contains)) : log.length > 0,
+			detail: log.split(/\r?\n/)[0] ?? ""
+		};
+	}
+	const found = gateway.pullRequests.find((pullRequest) => (check.titleContains === void 0 || pullRequest.title.includes(check.titleContains)) && (check.head === void 0 || pullRequest.head === check.head) && (check.base === void 0 || pullRequest.base === check.base));
+	return {
+		ok: found !== void 0,
+		detail: found ? `PR #${found.number} ${found.title}` : `no matching PR among ${gateway.pullRequests.length}`
+	};
+};
+var evaluateChecks = (scenario, workspace, gateway) => {
+	const results = [];
+	for (const check of scenario.checks ?? []) try {
+		results.push({
+			check,
+			...evaluateCheck(check, workspace, gateway)
+		});
+	} catch (error) {
+		results.push({
+			check,
+			ok: false,
+			detail: error instanceof Error ? error.message : String(error)
+		});
+	}
+	return results;
+};
+var collectChanges = (workspace, baseline) => {
+	const status = git(["status", "--porcelain=v1"], workspace).split(/\r?\n/).filter(Boolean);
+	const committed = git([
+		"diff",
+		"--name-only",
+		baseline,
+		"HEAD"
+	], workspace).split(/\r?\n/).filter(Boolean);
+	const untracked = status.map((line) => line.slice(3).trim()).filter(Boolean);
+	return {
+		status,
+		files: [.../* @__PURE__ */ new Set([...committed, ...untracked])].sort(),
+		log: git([
+			"log",
+			"--format=%h %s",
+			"-5"
+		], workspace).split(/\r?\n/).filter(Boolean)
+	};
+};
+var docker = (args, logFile, timeoutMs) => {
+	return new Promise((resolve, reject) => {
+		const log = fs.openSync(logFile, "w");
+		const child = spawn("docker", args, { stdio: [
+			"ignore",
+			"ignore",
+			log
+		] });
+		let done = false;
+		let timedOut = false;
+		const finish = (code, error) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			fs.closeSync(log);
+			if (error) reject(error);
+			else resolve({
+				code,
+				timedOut
+			});
+		};
+		const timer = setTimeout(() => {
+			timedOut = true;
+			child.kill("SIGKILL");
+		}, timeoutMs);
+		child.once("error", (error) => finish(null, error));
+		child.once("exit", (code) => finish(code));
+	});
+};
+var createNetwork = (name) => {
+	execFileSync("docker", [
+		"network",
+		"create",
+		"--internal",
+		"--label",
+		"factory.sandbox=true",
+		name
+	], {
+		stdio: "ignore",
+		timeout: DOCKER_TIMEOUT_MS
+	});
+	const ip = execFileSync("docker", [
+		"network",
+		"inspect",
+		"--format",
+		"{{(index .IPAM.Config 0).Gateway}}",
+		name
+	], {
+		encoding: "utf8",
+		timeout: DOCKER_TIMEOUT_MS
+	}).trim();
+	if (!ip) throw new Error(`docker network ${name} has no gateway address`);
+	return ip;
+};
+var ignoreDockerFailure = (args) => {
+	try {
+		execFileSync("docker", args, {
+			stdio: "ignore",
+			timeout: DOCKER_TIMEOUT_MS
+		});
+	} catch {
+		return;
+	}
+};
+var sandboxContainerFlags = () => [
+	"--read-only",
+	"--tmpfs",
+	"/tmp:rw,nosuid,nodev,size=256m",
+	"--cap-drop",
+	"ALL",
+	"--security-opt",
+	"no-new-privileges",
+	"--pids-limit",
+	"256",
+	"--memory",
+	"1g",
+	"--cpus",
+	"1"
+];
+var sandboxEnv = (gatewayUrl, options) => {
+	const env = {
+		PATH: "/run-input/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		SANDBOX_GATEWAY_URL: gatewayUrl,
+		SANDBOX_REPOSITORY: options.repository ?? DEFAULT_REPOSITORY,
+		GH_REPO: options.repository ?? DEFAULT_REPOSITORY,
+		HOME: "/state/home",
+		XDG_CONFIG_HOME: "/state/config",
+		XDG_DATA_HOME: "/state/data",
+		XDG_STATE_HOME: "/state/state",
+		XDG_RUNTIME_DIR: "/state/runtime",
+		XDG_CACHE_HOME: "/cache",
+		TMPDIR: "/state/tmp",
+		FACTORY_HOME_DIR: "/state/home",
+		FACTORY_DATA_DIR: "/state/factory",
+		FACTORY_MARKETPLACE_DIR: "/marketplace",
+		FACTORY_WORKFLOWS_DIR: options.workflowsDir ? "/workflows" : "/marketplace/factory/workflows",
+		FACTORY_CONFIG: "/run-input/factory.yaml",
+		SANDBOX_SCENARIO_FILE: "/run-input/scenario.json",
+		SANDBOX_RESULT_FILE: "/state/result.json",
+		SANDBOX_FACTORY_DATA: "/state/factory",
+		SANDBOX_WORKSPACE: "/work/project",
+		SANDBOX_TIMEOUT_MS: String(options.timeoutMs),
+		HTTP_PROXY: gatewayUrl,
+		HTTPS_PROXY: gatewayUrl,
+		ALL_PROXY: gatewayUrl,
+		http_proxy: gatewayUrl,
+		https_proxy: gatewayUrl,
+		all_proxy: gatewayUrl,
+		NO_PROXY: "127.0.0.1,localhost",
+		no_proxy: "127.0.0.1,localhost",
+		SSL_CERT_FILE: "/certs/ca.crt",
+		CURL_CA_BUNDLE: "/certs/ca.crt",
+		GIT_SSL_CAINFO: "/certs/ca.crt",
+		NODE_EXTRA_CA_CERTS: "/certs/ca.crt",
+		REQUESTS_CA_BUNDLE: "/certs/ca.crt",
+		...SANDBOX_GIT_ENV,
+		GH_TOKEN: "sandbox-token",
+		GH_HOST: "github.com",
+		GH_CONFIG_DIR: "/state/home/gh",
+		OPENCODE_DISABLE_FILEWATCHER: "true",
+		OPENCODE_FILEWATCHER_DISABLE: "true"
+	};
+	return Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+};
+var sandboxMounts = (input) => {
+	return [
+		["-v", `${input.workspace}:/work/project`],
+		["-v", `${input.stateDir}:/state`],
+		["-v", `${input.inputDir}:/run-input:ro`],
+		["-v", `${input.caDir}:/certs:ro`],
+		["-v", `${input.marketplaceDir}:/marketplace:ro`],
+		...input.workflowsDir ? [["-v", `${input.workflowsDir}:/workflows:ro`]] : [],
+		...path.resolve(input.marketplaceDir) !== "/marketplace" ? [["-v", `${input.marketplaceDir}:${path.resolve(input.marketplaceDir)}:ro`]] : [],
+		["-v", `${input.inputDir}/bin/gh:/usr/local/bin/gh:ro`],
+		["-v", `${input.appDir}:/factory/dist:ro`],
+		["-v", `${input.specDir}:/factory/spec:ro`],
+		["-v", `${input.openCodeBin}:/usr/local/bin/opencode:ro`],
+		["-v", `${input.cacheDir}:/cache/opencode:ro`]
+	].flat();
+};
+var sandboxDockerArgs = (input) => {
+	const mounts = sandboxMounts(input);
+	return [
+		"run",
+		"--rm",
+		"--name",
+		input.name,
+		"--network",
+		input.network,
+		"--user",
+		`${input.uid}:${input.gid}`,
+		"--workdir",
+		"/work/project",
+		...sandboxContainerFlags(),
+		...mounts,
+		...sandboxEnv(input.gatewayUrl, {
+			workflowsDir: input.workflowsDir,
+			timeoutMs: input.timeoutMs,
+			repository: input.repository
+		}),
+		input.image,
+		"node",
+		"/factory/dist/sandbox-entry.mjs"
+	];
+};
+var runSandboxWorkflow = async (options) => {
+	const scenario = options.scenario;
+	const runId = `sandbox-${crypto.randomBytes(4).toString("hex")}`;
+	const startedAt = Date.now();
+	const runDir = path.join(options.stateRoot, runId);
+	const workspace = path.join(runDir, "workspace");
+	const stateDir = path.join(runDir, "state");
+	const inputDir = path.join(runDir, "input");
+	const caDir = path.join(runDir, "ca");
+	const gatewayState = path.join(runDir, "gateway");
+	const gatewayCerts = path.join(runDir, "gateway-certs");
+	const reposDir = path.join(gatewayState, "repos");
+	const logFile = options.logFile ? path.resolve(options.logFile) : path.join(runDir, "container.log");
+	const networkName = `factory-sandbox-${runId}`;
+	const containerName = options.containerName ?? `factory-sandbox-${runId}`;
+	const timeoutMs = options.timeoutMs ?? scenario.timeoutMs ?? 3e5;
+	const workflows = path.resolve(options.workflowsDir ?? workflowsDir());
+	const marketplace = path.resolve(options.marketplaceDir ?? path.join(FACTORY_DIR, ".."));
+	const configSource = path.resolve(options.configFile ?? process.env.FACTORY_CONFIG ?? path.join(FACTORY_DIR, "config", "factory.yaml"));
+	const binary = openCodeBinary();
+	if (!binary.executable) throw new Error(`the OpenCode binary ${binary.path} is missing or not executable: set OPENCODE_BIN or install OpenCode.`);
+	for (const dir of [
+		workspace,
+		stateDir,
+		inputDir,
+		caDir,
+		gatewayState,
+		reposDir,
+		gatewayCerts,
+		path.join(stateDir, "home"),
+		path.join(stateDir, "tmp"),
+		path.join(stateDir, "config"),
+		path.join(stateDir, "data"),
+		path.join(stateDir, "state"),
+		path.join(stateDir, "runtime"),
+		path.join(stateDir, "factory")
+	]) fs.mkdirSync(dir, { recursive: true });
+	let gateway;
+	let networkCreated = false;
+	let containerStarted = false;
+	try {
+		const image = ensureSandboxImage();
+		const repository = scenario.gateway?.repository ?? DEFAULT_REPOSITORY;
+		const gatewayIp = createNetwork(networkName);
+		networkCreated = true;
+		gateway = await startSandboxGateway({
+			host: gatewayIp,
+			port: 0,
+			stateDir: gatewayState,
+			certDir: gatewayCerts,
+			reposDir,
+			modelReply: modelPolicyOf(scenario),
+			gitPush: scenario.gateway?.gitPush ?? "accept",
+			pullRequest: scenario.gateway?.pullRequest ?? "accept"
+		});
+		fs.copyFileSync(gateway.certificateAuthority, path.join(caDir, "ca.crt"));
+		seedWorkspace(workspace, scenario.fixture);
+		if (options.stepId) {
+			const audit = auditOpenCode({
+				projectDir: workspace,
+				workflow: scenario.workflow,
+				workflowsDir: workflows
+			});
+			applyStep(options.stepId, workspace, audit);
+		}
+		writeStubProvider(workspace, gateway.url);
+		const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+		const gid = typeof process.getgid === "function" ? process.getgid() : 0;
+		fs.mkdirSync(path.join(inputDir, "bin"), { recursive: true });
+		fs.writeFileSync(path.join(inputDir, "bin", "gh"), GH_SHIM, { mode: 493 });
+		const customWorkflows = workflows !== path.resolve(marketplace, "factory", "workflows");
+		prepareSandboxMcp({
+			image,
+			workspace,
+			stateDir,
+			inputDir,
+			caDir,
+			marketplaceDir: marketplace,
+			...customWorkflows ? { workflowsDir: workflows } : {},
+			appDir: path.join(FACTORY_DIR, "dist"),
+			specDir: path.join(FACTORY_DIR, "spec"),
+			openCodeBin: binary.path,
+			cacheDir: path.join(os.homedir(), ".cache", "opencode"),
+			gatewayUrl: gateway.url,
+			uid,
+			gid,
+			timeoutMs
+		});
+		const baseline = initializeFixture(workspace, scenario.fixture, gateway.url, reposDir);
+		writeFactoryConfig(path.join(inputDir, "factory.yaml"), configSource);
+		fs.writeFileSync(path.join(inputDir, "scenario.json"), `${JSON.stringify({
+			workflow: scenario.workflow,
+			goal: scenario.goal,
+			input: scenario.input,
+			answers: scenario.answers,
+			timeoutMs
+		}, null, 2)}\n`);
+		const args = sandboxDockerArgs({
+			name: containerName,
+			network: networkName,
+			workspace,
+			stateDir,
+			inputDir,
+			caDir,
+			marketplaceDir: marketplace,
+			...customWorkflows ? { workflowsDir: workflows } : {},
+			appDir: path.join(FACTORY_DIR, "dist"),
+			specDir: path.join(FACTORY_DIR, "spec"),
+			image,
+			openCodeBin: binary.path,
+			cacheDir: path.join(os.homedir(), ".cache", "opencode"),
+			gatewayUrl: gateway.url,
+			repository,
+			uid,
+			gid,
+			timeoutMs
+		});
+		containerStarted = true;
+		const runResult = await docker(args, logFile, timeoutMs + 3e4);
+		if (runResult.timedOut) ignoreDockerFailure([
+			"rm",
+			"-f",
+			containerName
+		]);
+		await gateway.close();
+		const gatewayResult = gateway.result();
+		const entry = readSandboxResult(path.join(stateDir, "result.json"));
+		const checks = evaluateChecks(scenario, workspace, gatewayResult);
+		const changes = collectChanges(workspace, baseline);
+		const logText = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "";
+		const error = runResult.timedOut ? `sandbox workflow timed out after ${timeoutMs} ms` : entry.error ?? (runResult.code === 0 ? void 0 : `sandbox container exited ${runResult.code ?? "killed"}`);
+		const ok = !error && entry.ok === true;
+		const passed = ok && checks.every((check) => check.ok);
+		return {
+			runId,
+			scenarioId: scenario.id ?? scenario.workflow,
+			workflow: scenario.workflow,
+			stepId: options.stepId ?? null,
+			ok,
+			...error ? { error } : {},
+			...entry.run?.status ? { workflowStatus: entry.run.status } : {},
+			...entry.answersUsed ? { answersUsed: entry.answersUsed } : {},
+			...entry.run ? { run: entry.run } : {},
+			gateway: gatewayResult,
+			modelRequests: gatewayResult.records.filter((record) => record.kind === "model"),
+			checks,
+			passed,
+			changes,
+			containerExitCode: runResult.code,
+			durationMs: Date.now() - startedAt,
+			logTail: logText.slice(-4e3),
+			workspaceDir: workspace
+		};
+	} finally {
+		if (gateway) await gateway.close().catch(() => void 0);
+		if (containerStarted) ignoreDockerFailure([
+			"rm",
+			"-f",
+			containerName
+		]);
+		if (networkCreated) ignoreDockerFailure([
+			"network",
+			"rm",
+			networkName
+		]);
+		if (!options.keepWorkspace) fs.rmSync(runDir, {
+			recursive: true,
+			force: true
+		});
+	}
+};
+// src/analysis-sandbox.ts
 var STAGE_TIMEOUT_MS = 6e5;
 var containerName = (projectId, runId, stage) => `factory-analysis-${projectId}-${runId}-${stage}`;
-var packageCache = () => path.join(os.homedir(), ".cache", "opencode");
-var userId = () => typeof process.getuid === "function" ? process.getuid() : 0;
-var groupId = () => typeof process.getgid === "function" ? process.getgid() : 0;
-var packageRoot = (file) => {
-	let dir = path.dirname(file);
-	for (;;) {
-		if (fs.existsSync(path.join(dir, "package.json")) || fs.existsSync(path.join(dir, ".git"))) return dir;
-		const parent = path.dirname(dir);
-		if (parent === dir) return null;
-		dir = parent;
-	}
-};
-var mountRoots = (files) => {
-	const roots = /* @__PURE__ */ new Set();
-	for (const file of files) {
-		if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
-		const root = packageRoot(file);
-		if (root) roots.add(root);
-	}
-	return [...roots].sort((left, right) => left.localeCompare(right));
-};
-var STAGE_SCRIPT = [
-	"opencode serve --hostname 127.0.0.1 --port \"$OPENCODE_STAGE_PORT\" --print-logs >/state/server.log 2>&1 &",
-	"pid=$!",
-	"trap 'kill $pid 2>/dev/null || true' EXIT",
-	"for i in $(seq 1 300); do grep -q \"server listening\" /state/server.log && break; sleep 0.1; done",
-	"grep -q \"server listening\" /state/server.log || { cat /state/server.log >&2; exit 1; }",
-	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" warmup >/state/warmup.log 2>&1 || { cat /state/warmup.log >&2; exit 1; }",
-	"if [ \"$ANALYSIS_MCP_SERVERS\" -gt 0 ]; then",
-	"  for i in $(seq 1 300); do",
-	"    count=$(grep -c \"mcp connected\" /state/server.log || true)",
-	"    [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] && break",
-	"    sleep 0.1",
-	"  done",
-	"  count=$(grep -c \"mcp connected\" /state/server.log || true)",
-	"  [ \"$count\" -ge \"$ANALYSIS_MCP_SERVERS\" ] || { cat /state/server.log >&2; exit 1; }",
-	"fi",
-	"opencode run --server \"http://127.0.0.1:$OPENCODE_STAGE_PORT\" --agent \"$ANALYSIS_AGENT\" --model \"$ANALYSIS_MODEL\" ping >/state/ping.log 2>&1 || { cat /state/ping.log >&2; exit 1; }"
-].join("\n");
-var mcpPaths = (mirrorDir) => mcpEntries(mirrorDir).map(([, entry]) => entry?.command).filter((command) => Array.isArray(command) && command.every((part) => typeof part === "string")).flatMap((command) => command.filter((part) => path.isAbsolute(part)));
-var mcpServerCount = (mirrorDir) => mcpEntries(mirrorDir).length;
-var freePort = () => new Promise((resolve, reject) => {
-	const server = net.createServer();
-	server.once("error", reject);
-	server.listen(0, "127.0.0.1", () => {
-		const address = server.address();
-		const port = typeof address === "object" && address ? address.port : 4096;
-		server.close(() => resolve(port));
-	});
-});
-var dockerStageArgs = (input) => {
-	const mirrorDir = path.join(input.runDir, input.stage);
-	const stateDir = path.join(mirrorDir, "state");
-	const name = containerName(input.projectId, input.runId, input.stage);
-	return {
-		name,
-		args: [
-			"run",
-			"--rm",
-			"--name",
-			name,
-			"--network",
-			"host",
-			"--user",
-			`${input.uid}:${input.gid}`,
-			"-w",
-			"/work",
-			"-v",
-			`${mirrorDir}:/work`,
-			"-v",
-			`${stateDir}:/state`,
-			"-v",
-			`${input.cacheDir}:/cache/opencode`,
-			"-v",
-			`${input.opencodeBin}:/usr/local/bin/opencode:ro`,
-			...mountRoots(input.mcpPaths).flatMap((root) => ["-v", `${root}:${root}:ro`]),
-			"-e",
-			"HOME=/state",
-			"-e",
-			"PWD=/work",
-			"-e",
-			"XDG_CONFIG_HOME=/state/config",
-			"-e",
-			"XDG_DATA_HOME=/state/data",
-			"-e",
-			"XDG_STATE_HOME=/state/state",
-			"-e",
-			"XDG_RUNTIME_DIR=/state/runtime",
-			"-e",
-			"XDG_CACHE_HOME=/cache",
-			"-e",
-			"OPENCODE_DISABLE_FILEWATCHER=true",
-			"-e",
-			"OPENCODE_FILEWATCHER_DISABLE=true",
-			"-e",
-			"OPENCODE_PASSWORD=analysis-stage",
-			"-e",
-			`OPENCODE_STAGE_PORT=${input.port ?? 4096}`,
-			"-e",
-			`ANALYSIS_MCP_SERVERS=${input.mcpServers ?? 0}`,
-			"-e",
-			`ANALYSIS_AGENT=${input.agent}`,
-			"-e",
-			`ANALYSIS_MODEL=${input.model}`,
-			ANALYSIS_IMAGE,
-			"sh",
-			"-c",
-			STAGE_SCRIPT
-		],
-		logFile: path.join(mirrorDir, "container.log"),
-		mirrorDir,
-		stateDir
-	};
-};
-var stageSpecFor = async (input) => {
-	const mirrorDir = path.join(input.runDir, input.stage);
-	fs.rmSync(mirrorDir, {
-		recursive: true,
-		force: true
-	});
-	fs.mkdirSync(path.join(mirrorDir, "state"), { recursive: true });
-	mirrorProject(input.projectDir, mirrorDir);
-	const applied = input.stage === "baseline" ? null : applyStep(input.stage, mirrorDir, input.audit);
-	return {
-		spec: {
-			...dockerStageArgs({
-				projectId: input.projectId,
-				runId: input.runId,
-				stage: input.stage,
-				runDir: input.runDir,
-				cacheDir: packageCache(),
-				opencodeBin: input.opencodeBin,
-				uid: userId(),
-				gid: groupId(),
-				agent: input.agent,
-				model: STUB_MODEL,
-				mcpPaths: mcpPaths(mirrorDir),
-				mcpServers: mcpServerCount(mirrorDir),
-				port: await freePort()
-			}),
-			stage: input.stage,
-			runId: input.runId,
-			projectId: input.projectId
-		},
-		note: applied?.note ?? null
-	};
-};
 var removeContainer = (name) => {
 	try {
 		execFileSync("docker", [
@@ -2510,47 +4552,52 @@ var removeContainer = (name) => {
 		return;
 	}
 };
-var runContainer = (name, args, logFile, timeoutMs) => new Promise((resolve, reject) => {
-	const log = fs.openSync(logFile, "w");
-	const child = spawn("docker", args, { stdio: [
-		"ignore",
-		"ignore",
-		log
-	] });
-	let done = false;
-	const finish = (value, error) => {
-		if (done) return;
-		done = true;
-		clearTimeout(timer);
-		fs.closeSync(log);
-		if (error) reject(error instanceof Error ? error : new Error(String(error)));
-		else resolve(value);
-	};
-	const timer = setTimeout(() => {
-		child.kill("SIGKILL");
-		removeContainer(name);
-		finish(null);
-	}, timeoutMs);
-	child.once("error", (error) => finish(null, error));
-	child.once("exit", (code) => finish(code));
-});
-var runDockerStage = async (spec) => {
-	const stub = await startCaptureStub();
-	try {
-		writeStubProvider(spec.mirrorDir, stub.port);
-		fs.mkdirSync(spec.stateDir, { recursive: true });
-		const code = await runContainer(spec.name, spec.args, spec.logFile, STAGE_TIMEOUT_MS).catch((error) => {
-			throw new Error(`the ${spec.stage} container could not start: ${errorMessage(error)} (log ${spec.logFile})`);
-		});
-		if (code !== 0) throw new Error(`the ${spec.stage} container did not finish cleanly (exit ${code ?? "killed"}) (log ${spec.logFile})`);
-		const failure = mcpStartFailure(fs.readFileSync(spec.logFile, "utf8"));
-		if (failure) throw new Error(`a configured MCP server failed to start: ${failure} (log ${spec.logFile})`);
-		const capture = capturedRequest(stub.requests);
-		if (!capture) throw new Error(`the ${spec.stage} stage captured no completion request (log ${spec.logFile})`);
-		return capture;
-	} finally {
-		await stub.close();
+var runSandboxStage = async (spec) => {
+	const result = await runSandboxWorkflow({
+		stateRoot: path.join(path.dirname(spec.mirrorDir), `.sandbox-${spec.stage}`),
+		scenario: spec.scenario,
+		logFile: spec.logFile,
+		containerName: spec.name,
+		timeoutMs: STAGE_TIMEOUT_MS,
+		keepWorkspace: process.env.FACTORY_ANALYSIS_KEEP === "1"
+	});
+	if (!result.ok) throw new Error(`${spec.stage} sandbox workflow did not finish: ${result.error ?? `status ${result.workflowStatus ?? "unknown"}`}`);
+	const failedChecks = result.checks.filter((check) => !check.ok);
+	if (failedChecks.length > 0) {
+		const detail = failedChecks.map((check) => check.detail).join("; ");
+		throw new Error(`${spec.stage} sandbox workflow task checks failed: ${detail}`);
 	}
+	const metrics = result.gateway.agentModel;
+	if (metrics.requests === 0) throw new Error(`the ${spec.stage} sandbox workflow captured no agent request`);
+	const evidence = {
+		workflowStatus: result.workflowStatus,
+		requests: metrics.requests,
+		modelRequests: result.modelRequests.length,
+		checksPassed: result.passed,
+		changes: result.changes.files,
+		checks: result.checks.map((check) => ({
+			ok: check.ok,
+			detail: check.detail
+		})),
+		gitActions: result.gateway.gitActions,
+		pullRequests: result.gateway.pullRequests.map((pullRequest) => ({
+			number: pullRequest.number,
+			title: pullRequest.title,
+			url: pullRequest.url
+		})),
+		denied: result.gateway.denied,
+		...result.answersUsed ? { answers: result.answersUsed } : {}
+	};
+	return {
+		systemChars: metrics.systemChars,
+		toolCount: metrics.toolCount,
+		requestBytes: metrics.requestBytes,
+		tokens: charToTokens(metrics.systemChars),
+		requests: metrics.requests,
+		workflowStatus: result.workflowStatus,
+		checksPassed: result.passed,
+		evidence
+	};
 };
 var defaultAnalysisRunner = () => ({
 	imageComponent: () => dockerImageComponent(),
@@ -2560,11 +4607,16 @@ var defaultAnalysisRunner = () => ({
 			timeout: 6e5
 		});
 	},
-	runStage: runDockerStage,
+	runStage: runSandboxStage,
+	parallelStages: true,
 	remove: (name) => removeContainer(name),
 	recover: (projectId, liveRunIds) => removeLeftoverContainers(projectId, liveRunIds)
 });
 // src/cache-analysis.ts
+var CONTAINER_LOG = "container.log";
+var HELLO_FILE = "hello.txt";
+var HELLO_CONTENT = "Hello World\n";
+var FIXTURE_GOAL = `In this disposable Hello World sandbox fixture, create ${HELLO_FILE} containing exactly Hello World, verify it, then commit the change and open a pull request.`;
 var liveRuns = /* @__PURE__ */ new Map();
 var liveRunIds = (projectDir) => {
 	const root = path.resolve(projectDir);
@@ -2638,6 +4690,96 @@ var ensureImageOf = async (runner, image) => {
 	if (pulled === "image: absent" || pulled === "docker: absent") throw new Error(`the pinned image ${ANALYSIS_IMAGE} is neither present nor pullable, so no analysis can run.`);
 	return pulled;
 };
+var fixtureFiles = (token) => ({
+	"README.md": `# Disposable Hello World fixture ${token}\n\nThis folder is a fresh copy for one measured workflow run.\n`,
+	"package.json": `${JSON.stringify({
+		name: `sandbox-fixture-${token}`,
+		private: true,
+		scripts: { test: "node -e \"const fs=require('node:fs');if(fs.readFileSync('hello.txt','utf8')!=='Hello World\\n')process.exit(1)\"" }
+	}, null, 2)}\n`
+});
+var agentCanWrite = (mirrorDir, agent) => {
+	const file = path.join(mirrorDir, ".opencode", "agents", `${agent}.md`);
+	if (!fs.existsSync(file)) return true;
+	const parsed = splitHeader(fs.readFileSync(file, "utf8"));
+	if (!parsed) return true;
+	const permission = parsed.fields.permission;
+	if (!permission || typeof permission !== "object" || Array.isArray(permission)) return true;
+	const record = permission;
+	if (record.edit === void 0 && record.write === void 0 && record.bash === void 0) return true;
+	const allowed = (value) => {
+		if (value === void 0) return false;
+		if (typeof value === "string") return value !== "deny";
+		if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+		const entries = Object.entries(value);
+		if (entries.length === 0) return false;
+		const broad = value["*"];
+		if (broad !== void 0) return broad !== "deny";
+		return entries.some(([, entry]) => entry === "allow");
+	};
+	return allowed(record.edit) || allowed(record.write) || allowed(record.bash);
+};
+var sandboxChecks = (workflow, mirrorDir) => {
+	const nodes = expandWorkflowDir(workflowsDir()).get(workflow)?.nodes ?? [];
+	const agents = [...new Set(nodes.flatMap((node) => [...node.agent ? [node.agent] : [], ...(node.agents ?? []).map((entry) => entry.agent).filter((name) => typeof name === "string")]))];
+	if (!(agents.length === 0 || agents.some((agent) => agentCanWrite(mirrorDir, agent)))) return [];
+	const text = nodes.map((node) => `${node.description ?? ""}\n${node.prompt ?? ""}`).join("\n");
+	if (/\bgh\s+pr\s+create\b|\bgit\s+(?:commit|push)\b|\bconventional commit\b/i.test(text)) return [
+		{
+			kind: "file",
+			path: HELLO_FILE,
+			equals: HELLO_CONTENT
+		},
+		{
+			kind: "gitCommit",
+			messageContains: "Add Hello World"
+		},
+		{
+			kind: "pullRequest",
+			titleContains: "Add Hello World"
+		}
+	];
+	return agents.length === 0 ? [{
+		kind: "file",
+		path: HELLO_FILE,
+		equals: HELLO_CONTENT
+	}] : [];
+};
+var sandboxScenario = (runId, stage, workflow, mirrorDir, files) => ({
+	id: `${runId}-${stage}`,
+	workflow,
+	goal: FIXTURE_GOAL,
+	fixture: {
+		assetsFrom: mirrorDir,
+		files
+	},
+	answers: {},
+	model: { driver: "hello-world" },
+	gateway: { repository: "sandbox/project" },
+	checks: sandboxChecks(workflow, mirrorDir),
+	timeoutMs: STAGE_TIMEOUT_MS
+});
+var stageSpec = (state, stage, runDir, audit, files) => {
+	const mirrorDir = path.join(runDir, stage);
+	fs.rmSync(mirrorDir, {
+		recursive: true,
+		force: true
+	});
+	mirrorProject(state.projectDir, mirrorDir);
+	const applied = stage === "baseline" ? null : applyStep(stage, mirrorDir, audit);
+	return {
+		spec: {
+			name: containerName(state.projectId, state.runId, stage),
+			logFile: path.join(mirrorDir, CONTAINER_LOG),
+			mirrorDir,
+			stage,
+			runId: state.runId,
+			projectId: state.projectId,
+			scenario: sandboxScenario(state.runId, stage, state.workflow, mirrorDir, files)
+		},
+		note: applied?.note ?? null
+	};
+};
 var stageAudit = (projectDir, workflow) => auditOpenCode({
 	projectDir,
 	workflow,
@@ -2657,85 +4799,166 @@ var removeRunDir = (state) => {
 		force: true
 	});
 };
-var runStages = async (state) => {
+var tokensOf = (measurement) => measurement.tokens ?? charToTokens(measurement.systemChars);
+var recordRunningStage = (state, stage) => {
+	appendStage(state.projectDir, {
+		runId: state.runId,
+		stage,
+		status: "running"
+	});
+};
+var recordUnapprovedStage = (state, stage, note) => {
+	appendStage(state.projectDir, {
+		runId: state.runId,
+		stage,
+		status: "unapproved",
+		note
+	});
+};
+var missingApprovalNote = (stage) => `${stage} has no recorded approval; apply the step first.`;
+var recordFailedStage = (state, stage, message, logFile) => {
+	updateStage(state.projectDir, state.runId, stage, {
+		status: "failed",
+		note: `${message} (log ${logFile})`,
+		finishedAt: (/* @__PURE__ */ new Date()).toISOString()
+	});
+};
+var completedStagePatch = (measurement, deltaVsBaseline, note) => ({
+	status: "completed",
+	capturedTokens: tokensOf(measurement),
+	systemChars: measurement.systemChars,
+	toolCount: measurement.toolCount,
+	requestBytes: measurement.requestBytes,
+	deltaVsBaseline,
+	note,
+	finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+	...measurement.requests !== void 0 ? { requests: measurement.requests } : {},
+	...measurement.workflowStatus !== void 0 ? { workflowStatus: measurement.workflowStatus } : {},
+	...measurement.checksPassed !== void 0 ? { checksPassed: measurement.checksPassed } : {},
+	...measurement.evidence !== void 0 ? { evidence: measurement.evidence } : {}
+});
+var runParallelStages = async (state, plannedStages, approved, audit, files) => {
+	const projectDir = state.projectDir;
+	const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
+	const runnable = [];
+	for (const planned of plannedStages) {
+		if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+			recordUnapprovedStage(state, planned.stage, missingApprovalNote(planned.stage));
+			continue;
+		}
+		recordRunningStage(state, planned.stage);
+		runnable.push(planned);
+		state.activeStages.add(planned.stage);
+	}
+	state.stage = runnable[0]?.stage ?? null;
+	const outcomes = await Promise.all(runnable.map(async (planned) => {
+		const logFile = path.join(runDir, planned.stage, CONTAINER_LOG);
+		try {
+			const { spec, note } = stageSpec(state, planned.stage, runDir, audit, files);
+			return {
+				planned,
+				logFile,
+				measurement: await state.runner.runStage(spec),
+				note
+			};
+		} catch (error) {
+			return {
+				planned,
+				logFile,
+				note: null,
+				error: errorMessage(error)
+			};
+		}
+	}));
+	if (state.cancelled) return {
+		baselineTokens: null,
+		failure: null
+	};
+	for (const outcome of outcomes) state.activeStages.delete(outcome.planned.stage);
+	const baseline = outcomes.find((outcome) => outcome.planned.kind === "baseline" && outcome.measurement);
+	const baselineTokens = baseline?.measurement ? tokensOf(baseline.measurement) : null;
+	let failure = null;
+	for (const outcome of outcomes) {
+		if (!outcome.measurement || outcome.error) {
+			const message = outcome.error ?? "stage failed";
+			failure ??= message;
+			recordFailedStage(state, outcome.planned.stage, message, outcome.logFile);
+			continue;
+		}
+		const tokens = tokensOf(outcome.measurement);
+		const delta = outcome.planned.kind === "baseline" ? 0 : tokens - (baselineTokens ?? tokens);
+		updateStage(projectDir, state.runId, outcome.planned.stage, completedStagePatch(outcome.measurement, delta, outcome.note));
+	}
+	state.stage = null;
+	return {
+		baselineTokens,
+		failure
+	};
+};
+var runSequentialStages = async (state, plannedStages, approved, audit, files) => {
 	const projectDir = state.projectDir;
 	const runDir = path.join(projectDir, ".factory", "analysis", state.runId);
 	let baselineTokens = null;
 	let failure = null;
+	for (const planned of plannedStages) {
+		if (state.cancelled) return {
+			baselineTokens,
+			failure
+		};
+		if (failure) {
+			recordUnapprovedStage(state, planned.stage, `not run: ${failure}`);
+			continue;
+		}
+		if (planned.kind === "prefix" && !approved.has(planned.stage)) {
+			recordUnapprovedStage(state, planned.stage, missingApprovalNote(planned.stage));
+			continue;
+		}
+		recordRunningStage(state, planned.stage);
+		state.stage = planned.stage;
+		state.activeStages.add(planned.stage);
+		const logFile = path.join(runDir, planned.stage, CONTAINER_LOG);
+		try {
+			const { spec, note } = stageSpec(state, planned.stage, runDir, audit, files);
+			const measurement = await state.runner.runStage(spec);
+			if (state.cancelled) return {
+				baselineTokens,
+				failure
+			};
+			const tokens = tokensOf(measurement);
+			const delta = planned.kind === "baseline" ? 0 : tokens - (baselineTokens ?? tokens);
+			if (planned.kind === "baseline") baselineTokens = tokens;
+			updateStage(projectDir, state.runId, planned.stage, completedStagePatch(measurement, delta, note));
+		} catch (error) {
+			if (state.cancelled) return {
+				baselineTokens,
+				failure
+			};
+			failure = errorMessage(error);
+			recordFailedStage(state, planned.stage, failure, logFile);
+		} finally {
+			state.activeStages.delete(planned.stage);
+			state.stage = null;
+		}
+	}
+	return {
+		baselineTokens,
+		failure
+	};
+};
+var runStages = async (state) => {
+	const projectDir = state.projectDir;
+	const files = fixtureFiles(crypto.randomBytes(6).toString("hex"));
 	try {
 		const audit = stageAudit(projectDir, state.workflow);
+		const plannedStages = stagePlan(state.workflow);
 		const approved = approvedSteps$1(projectDir, state.workflow);
-		for (const planned of stagePlan(state.workflow)) {
-			if (state.cancelled) return;
-			if (failure) {
-				appendStage(projectDir, {
-					runId: state.runId,
-					stage: planned.stage,
-					status: "unapproved",
-					note: `not run: ${failure}`
-				});
-				continue;
-			}
-			if (planned.kind === "prefix" && !approved.has(planned.stage)) {
-				appendStage(projectDir, {
-					runId: state.runId,
-					stage: planned.stage,
-					status: "unapproved",
-					note: `${planned.stage} has no recorded approval; apply the step first.`
-				});
-				continue;
-			}
-			appendStage(projectDir, {
-				runId: state.runId,
-				stage: planned.stage,
-				status: "running"
-			});
-			state.stage = planned.stage;
-			const logFile = path.join(runDir, planned.stage, "container.log");
-			try {
-				const { spec, note } = await stageSpecFor({
-					projectDir,
-					projectId: state.projectId,
-					runId: state.runId,
-					stage: planned.stage,
-					runDir,
-					opencodeBin: state.binary.path,
-					agent: state.agent,
-					audit
-				});
-				const measurement = await state.runner.runStage(spec);
-				if (state.cancelled) return;
-				const capturedTokens = charToTokens(measurement.systemChars);
-				const deltaVsBaseline = planned.kind === "baseline" ? 0 : capturedTokens - (baselineTokens ?? capturedTokens);
-				if (planned.kind === "baseline") baselineTokens = capturedTokens;
-				updateStage(projectDir, state.runId, planned.stage, {
-					status: "completed",
-					capturedTokens,
-					systemChars: measurement.systemChars,
-					toolCount: measurement.toolCount,
-					requestBytes: measurement.requestBytes,
-					deltaVsBaseline,
-					note,
-					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-				});
-			} catch (error) {
-				if (state.cancelled) return;
-				failure = errorMessage(error);
-				updateStage(projectDir, state.runId, planned.stage, {
-					status: "failed",
-					note: `${failure} (log ${logFile})`,
-					finishedAt: (/* @__PURE__ */ new Date()).toISOString()
-				});
-			} finally {
-				state.stage = null;
-			}
-		}
+		const outcome = state.runner.parallelStages ? await runParallelStages(state, plannedStages, approved, audit, files) : await runSequentialStages(state, plannedStages, approved, audit, files);
 		if (state.cancelled) return;
-		if (failure) finishFailure(state, failure);
+		if (outcome.failure) finishFailure(state, outcome.failure);
 		else finishRun(projectDir, state.runId, {
 			status: "completed",
 			finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
-			...baselineTokens === null ? {} : { baselineTokens },
+			...outcome.baselineTokens === null ? {} : { baselineTokens: outcome.baselineTokens },
 			fingerprint: state.fingerprint
 		});
 	} catch (error) {
@@ -2743,6 +4966,7 @@ var runStages = async (state) => {
 		finishFailure(state, errorMessage(error));
 	} finally {
 		if (state.cancelled) return;
+		state.activeStages.clear();
 		removeRunDir(state);
 		liveRuns.delete(state.runId);
 	}
@@ -2781,6 +5005,7 @@ var startAnalysis = async (input, runner = defaultAnalysisRunner()) => {
 		binary,
 		runner,
 		stage: null,
+		activeStages: /* @__PURE__ */ new Set(),
 		cancelled: false,
 		fingerprint: resolved
 	};
@@ -2792,17 +5017,16 @@ var stopAnalysis = async (runId) => {
 	const state = liveRuns.get(runId);
 	if (!state) return;
 	state.cancelled = true;
-	const running = state.stage;
+	const stages = state.activeStages.size > 0 ? [...state.activeStages] : state.stage ? [state.stage] : [];
 	const finishedAt = (/* @__PURE__ */ new Date()).toISOString();
-	if (running) {
-		const stages = [running];
+	if (stages.length > 0) {
 		if (state.runner.stopRun) await state.runner.stopRun({
 			projectId: state.projectId,
 			runId,
 			stages
 		});
-		else await state.runner.remove?.(containerName(state.projectId, runId, running));
-		updateStage(state.projectDir, runId, running, {
+		else for (const stage of stages) await state.runner.remove?.(containerName(state.projectId, runId, stage));
+		for (const stage of stages) updateStage(state.projectDir, runId, stage, {
 			status: "stopped",
 			finishedAt,
 			note: "stopped from the viewer"
