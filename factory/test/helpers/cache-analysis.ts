@@ -8,7 +8,6 @@ import { tempDir } from "./temp.ts";
 
 export const WORKFLOW = "olko-review";
 export const AGENT = "olko-review-orchestrator";
-export const PINNED_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
 export const PREFIX_STEPS = ["m1-scope", "m2-skills", "m3-mcp", "m4-memory", "m5-optimizer"];
 
 const opencodeStub = path.join(tempDir("analysis-opencode-bin-"), "opencode");
@@ -17,25 +16,37 @@ process.env.OPENCODE_BIN = opencodeStub;
 
 interface StageSpec {
   name: string;
-  args: string[];
   logFile: string;
   mirrorDir: string;
-  stateDir: string;
   stage: string;
   runId: string;
-  agent: string;
+  projectId: string;
+  scenario: {
+    id?: string;
+    workflow: string;
+    goal: string;
+    fixture: { assetsFrom?: string; files?: Record<string, string> };
+    checks?: unknown[];
+    model: { driver?: string };
+  };
 }
 
 interface StageCapture {
   systemChars: number;
   toolCount: number;
   requestBytes: number;
+  tokens?: number;
+  requests?: number;
+  workflowStatus?: string;
+  checksPassed?: boolean;
+  evidence?: Record<string, unknown>;
 }
 
 interface AnalysisRunner {
   imageComponent: () => Promise<string> | string;
   pull: () => Promise<void> | void;
   runStage: (spec: StageSpec) => Promise<StageCapture> | StageCapture;
+  parallelStages?: boolean;
   remove: (name: string) => Promise<void> | void;
   recover: (projectId: string, liveRunIds: string[]) => Promise<string[]> | string[];
 }
@@ -47,35 +58,10 @@ interface StartInput {
   consent: string;
 }
 
-interface DockerStageInput {
-  projectId: string;
-  runId: string;
-  stage: string;
-  runDir: string;
-  cacheDir: string;
-  opencodeBin: string;
-  uid: number;
-  gid: number;
-  agent: string;
-  model: string;
-  mcpPaths: string[];
-  port?: number;
-  mcpServers?: number;
-}
-
-interface DockerStage {
-  name: string;
-  args: string[];
-  logFile: string;
-  mirrorDir: string;
-  stateDir: string;
-}
-
 interface CacheAnalysisModule {
   startAnalysis: (input: StartInput, runner?: AnalysisRunner) => Promise<unknown>;
   stopAnalysis: (runId: string) => Promise<void>;
   applyStep: (stepId: string, mirrorDir: string, audit: unknown) => unknown;
-  dockerStageArgs: (input: DockerStageInput) => DockerStage;
   recoverAnalysis: (input: { projectDir: string; projectId: string }, runner?: AnalysisRunner) => Promise<{ removed?: string[] } | void>;
 }
 
@@ -104,6 +90,10 @@ interface StageRow {
   deltaVsBaseline?: number | null;
   note?: string | null;
   finishedAt?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: Record<string, unknown> | null;
 }
 
 interface HistoryModule {
@@ -115,7 +105,7 @@ interface HistoryModule {
 
 export const loadAnalysis = async (): Promise<CacheAnalysisModule> => {
   const loaded = (await import("../../src/cache-analysis.ts")) as CacheAnalysisModule;
-  for (const name of ["startAnalysis", "stopAnalysis", "applyStep", "dockerStageArgs", "recoverAnalysis"] as const) {
+  for (const name of ["startAnalysis", "stopAnalysis", "applyStep", "recoverAnalysis"] as const) {
     assert.equal(typeof loaded[name], "function", `cache-analysis.ts exports ${name}`);
   }
   return loaded;
@@ -192,6 +182,7 @@ interface FakeOptions {
   image?: string;
   resolvedImage?: string;
   recovered?: string[];
+  parallelStages?: boolean;
 }
 
 interface FakeRunner extends AnalysisRunner {
@@ -214,6 +205,7 @@ export const fakeRunner = (options: FakeOptions = {}): FakeRunner => {
     get pulls() {
       return pulls;
     },
+    ...(options.parallelStages ? { parallelStages: true } : {}),
     imageComponent: () => image,
     pull: () => {
       pulls += 1;
@@ -224,7 +216,21 @@ export const fakeRunner = (options: FakeOptions = {}): FakeRunner => {
       await options.gate?.(spec);
       const failure = options.failures?.[spec.stage];
       if (failure) throw new Error(failure);
-      return { systemChars: options.systemChars?.[spec.stage] ?? 4_000, toolCount: 3, requestBytes: 8_000 };
+      return {
+        systemChars: options.systemChars?.[spec.stage] ?? 4_000,
+        toolCount: 3,
+        requestBytes: 8_000,
+        requests: 2,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: {
+          workflowStatus: "done",
+          requests: 2,
+          checksPassed: true,
+          changes: ["hello.txt"],
+          gitActions: [{ action: "push", accepted: true, repo: "project.git" }],
+        },
+      };
     },
     remove: (name) => {
       removed.push(name);
