@@ -1,5 +1,6 @@
-import { a as defaultSessionAdapters, b as loadFactoryConfig, f as cliExecutor, h as Factory, m as hostExec, n as failRequest, o as startSessionIngest, r as viewerHandler, s as listProjects, t as allowedHostsFor, v as marketplaceDir, x as homeEnvNote } from "./viewer-routes.mjs";
-import { At as writeFileAtomic, N as mustache, St as defaultDataDir, kt as viewerOptions, xt as VIEWER_HEALTH } from "./opencode-audit.mjs";
+import { a as Factory, r as hostExec, t as cliExecutor, v as marketplaceDir, w as homeEnvNote, x as loadFactoryConfig } from "./cli-backend.mjs";
+import { a as defaultSessionAdapters, n as failRequest, o as startSessionIngest, r as viewerHandler, s as listProjects, t as allowedHostsFor } from "./viewer-routes.mjs";
+import { St as writeFileAtomic, T as mustache, mt as defaultDataDir, pt as VIEWER_HEALTH, xt as viewerOptions } from "./workflows.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";

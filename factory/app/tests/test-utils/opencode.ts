@@ -55,8 +55,8 @@ export const audit = {
   upstream: null,
 };
 
-export const MEASURED_STAGE = { runId: "an-1", stage: "m2-skills", status: "completed", capturedTokens: 3424, systemChars: 13696, toolCount: 10, deltaVsBaseline: -394, note: "deny + allow list" };
-export const BASELINE_STAGE = { runId: "an-1", stage: "baseline", status: "completed", capturedTokens: 3818, systemChars: 15272, toolCount: 10, deltaVsBaseline: 0, note: "installed state" };
+export const MEASURED_STAGE = { runId: "an-1", stage: "m2-skills", status: "completed", metrics: { capturedTokens: 3424, systemChars: 13696, toolCount: 10, deltaVsBaseline: -394 }, completion: { note: "deny + allow list" }, sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null } };
+export const BASELINE_STAGE = { runId: "an-1", stage: "baseline", status: "completed", metrics: { capturedTokens: 3818, systemChars: 15272, toolCount: 10, deltaVsBaseline: 0 }, completion: { note: "installed state" }, sandbox: { requests: null, workflowStatus: null, checksPassed: null, evidence: null } };
 
 export const analysisRun = {
   id: "an-1",
@@ -96,7 +96,7 @@ export const comparison = { beforeTokens: 820, afterTokens: 340, savedTokens: 48
 export const UPSTREAM = "run olko-marketplace-upstream on agents/opencode/olko-cache-writer.md";
 export const STARTED = { runId: RUN_ID, status: "running", reused: false, workflow: OPTIMIZER_WORKFLOW, goal: "Optimize main" };
 export const CONSENT_NOT_RECORDED = { fingerprint: "9f3c2a1b", consented: false, commands: { mcpServer: "node /opt/factory/dist/stdio.mjs", plugin: "opencode-agent-memory@0.2.0" } };
-export const LIVE_STAGE = { ...BASELINE_STAGE, status: "running", capturedTokens: null, systemChars: null, toolCount: null, deltaVsBaseline: null };
+export const LIVE_STAGE = { ...BASELINE_STAGE, status: "running", metrics: { capturedTokens: null, systemChars: null, toolCount: null, deltaVsBaseline: null } };
 
 export const serveInstalled = (): void => {
   server.use(
