@@ -45,7 +45,7 @@ const workflowAgents = (audit: StepAudit): string[] => {
   return [...agents].sort();
 };
 
-const splitHeader = (text: string): { fields: Record<string, unknown>; body: string } | null => {
+export const splitHeader = (text: string): { fields: Record<string, unknown>; body: string } | null => {
   const normalized = text.replace(/\r\n/g, "\n");
   const header = normalized.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!header) return null;
