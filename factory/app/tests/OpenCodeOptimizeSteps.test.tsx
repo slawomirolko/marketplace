@@ -1,6 +1,24 @@
 import { http, HttpResponse } from "msw";
 import { App } from "../src/App.tsx";
-import { API, chooseProject, dismissButton, fireEvent, openSteps, openTab, render, SANDBOX_EVIDENCE_RUN, screen, serveAudit, serveInstalled, server, STEPS, stepsTable, userEvent, waitFor, within } from "./test-utils/index.ts";
+import {
+  API,
+  chooseProject,
+  dismissButton,
+  fireEvent,
+  openSteps,
+  openTab,
+  render,
+  SANDBOX_EVIDENCE_RUN,
+  screen,
+  serveAudit,
+  serveInstalled,
+  server,
+  STEPS,
+  stepsTable,
+  userEvent,
+  waitFor,
+  within,
+} from "./test-utils/index.ts";
 
 describe("OpenCode optimize steps", () => {
   beforeEach(() => {
@@ -40,7 +58,11 @@ describe("OpenCode optimize steps", () => {
     await waitFor(() => expect(panel).toHaveTextContent(/\b6 steps\b[\s\S]{0,20}\bimproved 0\b[\s\S]{0,20}\bunchanged 1\b[\s\S]{0,20}\bworse 0\b/));
     const first = within(panel).getByRole("row", { name: /m1-scope/ });
 
-    expect(within(first).getAllByRole("cell").some((cell) => cell.textContent?.trim() === "—")).toBe(true);
+    expect(
+      within(first)
+        .getAllByRole("cell")
+        .some((cell) => cell.textContent?.trim() === "—"),
+    ).toBe(true);
   });
 
   test("the Steps button opens a dialog outside the tab with the same steps and a State column", async () => {

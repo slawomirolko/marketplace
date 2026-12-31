@@ -1,6 +1,30 @@
 import { http, HttpResponse } from "msw";
 import { App } from "../src/App.tsx";
-import { API, analysisRun, BASELINE_STAGE, chooseProject, confirmButton, CONSENT_NOT_RECORDED, MEASURED_STAGE, openSteps, openTab, render, SANDBOX_EVIDENCE_RUN, screen, serveAnalysis, serveAudit, serveHistory, serveInstalled, server, stoppedRun, STEPS, stepsTable, userEvent, waitFor, within } from "./test-utils/index.ts";
+import {
+  API,
+  analysisRun,
+  BASELINE_STAGE,
+  chooseProject,
+  confirmButton,
+  CONSENT_NOT_RECORDED,
+  MEASURED_STAGE,
+  openSteps,
+  openTab,
+  render,
+  SANDBOX_EVIDENCE_RUN,
+  screen,
+  serveAnalysis,
+  serveAudit,
+  serveHistory,
+  serveInstalled,
+  server,
+  stoppedRun,
+  STEPS,
+  stepsTable,
+  userEvent,
+  waitFor,
+  within,
+} from "./test-utils/index.ts";
 
 describe("OpenCode analysis", () => {
   beforeEach(() => {
@@ -220,7 +244,9 @@ describe("OpenCode analysis", () => {
   test("a step row names the audit estimate and the measured delta of the newest analysis", async () => {
     serveInstalled();
     serveAudit({
-      steps: STEPS.map((row) => (row.step === "m2-skills" ? { ...row, state: "applied", status: "applied", totalTokens: 11564, total: 11564, deltaTokens: -1576, delta: -1576, verdict: "improved" } : row)),
+      steps: STEPS.map((row) =>
+        row.step === "m2-skills" ? { ...row, state: "applied", status: "applied", totalTokens: 11564, total: 11564, deltaTokens: -1576, delta: -1576, verdict: "improved" } : row,
+      ),
     });
     server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [analysisRun], lastRun: { ...analysisRun, stale: false, changedFiles: [] } })));
     const user = userEvent.setup();

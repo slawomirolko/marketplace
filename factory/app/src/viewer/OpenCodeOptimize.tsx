@@ -27,10 +27,6 @@ export { OPTIMIZER_WORKFLOW, optimizerAvailable } from "./optimizer.ts";
 
 const BASELINE_STAGE = "baseline";
 
-interface RunStart {
-  runId: string;
-}
-
 export interface OpenCodeOptimizeProps {
   workflow: string;
   projects: string[];
@@ -52,10 +48,17 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
   const selection = useRef(0);
   const lastStatus = useRef<string | null>(null);
 
-  const project = projects.includes(chosenProject) ? chosenProject : projects[0] ?? "";
+  const project = projects.includes(chosenProject) ? chosenProject : (projects[0] ?? "");
   const { audit, fetchError, startError, starting, awaitingRunId, stalled, refresh, start } = useOpenCodeAudit(project, workflow, liveRefreshMs);
 
-  useEffect(() => {
+  const chooseProject = (next: string): void => {
+    if (next === project) {
+      return;
+    }
+    runToken.current += 1;
+    selection.current += 1;
+    lastStatus.current = null;
+    setChosenProject(next);
     setConsent(null);
     setConsentPrompt(null);
     setStepsOpen(false);
@@ -63,10 +66,7 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
     setHistory(null);
     setHistoryLoaded(false);
     setAnalysisError(null);
-    runToken.current += 1;
-    selection.current += 1;
-    lastStatus.current = null;
-  }, [project, workflow]);
+  };
 
   const fetchRun = useCallback(async (id: string): Promise<void> => {
     const at = selection.current;
@@ -136,46 +136,39 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
       return;
     }
     let live = true;
-    setHistoryLoaded(false);
-    setAnalysisError(null);
-    setAnalysis(null);
     const base = `projectId=${encodeURIComponent(project)}`;
-    Promise.allSettled([
-      getJson<AnalysisConsent>(`/analysis/consent?${base}`),
-      getJson<AnalysisHistory>(`/analysis/history?${base}&workflow=${encodeURIComponent(workflow)}`),
-    ]).then(([consentResult, historyResult]) => {
-      if (!live) {
-        return;
-      }
-      if (consentResult.status === "fulfilled") {
-        setConsent(consentResult.value);
-      } else {
-        setConsent(null);
-      }
-      if (historyResult.status === "fulfilled") {
-        setHistory(historyResult.value);
-        const last = historyResult.value.lastRun;
-        const id = runIdOf(last);
-        if (last && runIsRunning(last) && id) {
-          void fetchRun(id);
-        } else {
-          setAnalysis(null);
+    Promise.allSettled([getJson<AnalysisConsent>(`/analysis/consent?${base}`), getJson<AnalysisHistory>(`/analysis/history?${base}&workflow=${encodeURIComponent(workflow)}`)]).then(
+      ([consentResult, historyResult]) => {
+        if (!live) {
+          return;
         }
-      } else {
-        setHistory(null);
-        setAnalysisError(messageOf(historyResult.reason));
-      }
-      setHistoryLoaded(true);
-    });
+        if (consentResult.status === "fulfilled") {
+          setConsent(consentResult.value);
+        } else {
+          setConsent(null);
+        }
+        if (historyResult.status === "fulfilled") {
+          setHistory(historyResult.value);
+          const last = historyResult.value.lastRun;
+          const id = runIdOf(last);
+          if (last && runIsRunning(last) && id) {
+            void fetchRun(id);
+          } else {
+            setAnalysis(null);
+          }
+        } else {
+          setHistory(null);
+          setAnalysisError(messageOf(historyResult.reason));
+        }
+        setHistoryLoaded(true);
+      },
+    );
     return () => {
       live = false;
     };
   }, [project, workflow, fetchRun]);
 
-  const loadConsent = useCallback(
-    (): Promise<AnalysisConsent> => getJson<AnalysisConsent>(`/analysis/consent?projectId=${encodeURIComponent(project)}`),
-    [project],
-  );
+  const loadConsent = useCallback((): Promise<AnalysisConsent> => getJson<AnalysisConsent>(`/analysis/consent?projectId=${encodeURIComponent(project)}`), [project]);
 
   const postStart = async (fingerprint: string): Promise<void> => {
     const at = selection.current;
@@ -299,7 +292,7 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
       <h2>OpenCode prefix for {workflow}</h2>
       <label>
         Project{" "}
-        <select data-testid="optimize-project" value={project} onChange={(event) => setChosenProject(event.target.value)}>
+        <select data-testid="optimize-project" value={project} onChange={(event) => chooseProject(event.target.value)}>
           {projects.map((id) => (
             <option key={id} value={id}>
               {id}
@@ -317,16 +310,7 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
           </button>
         </div>
       )}
-      {audit && (
-        <OpenCodeAuditSummary
-          audit={audit}
-          starting={starting}
-          startError={startError}
-          awaitingRunId={awaitingRunId}
-          stalled={stalled}
-          onStart={() => void start()}
-        />
-      )}
+      {audit && <OpenCodeAuditSummary audit={audit} starting={starting} startError={startError} awaitingRunId={awaitingRunId} stalled={stalled} onStart={() => void start()} />}
       <OpenCodeAnalysisPanel
         analysisError={analysisError}
         running={running}
@@ -343,14 +327,7 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
       {stepsOpen && audit && historyLoaded && (
         <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} details={stageDetails} onClose={() => setStepsOpen(false)} onApprove={approveStep} />
       )}
-      {consentPrompt && (
-        <OpenCodeConsentDialog
-          consentPrompt={consentPrompt}
-          startingAnalysis={startingAnalysis}
-          onClose={() => setConsentPrompt(null)}
-          onConfirm={confirmAnalysis}
-        />
-      )}
+      {consentPrompt && <OpenCodeConsentDialog consentPrompt={consentPrompt} startingAnalysis={startingAnalysis} onClose={() => setConsentPrompt(null)} onConfirm={confirmAnalysis} />}
     </section>
   );
 };

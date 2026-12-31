@@ -85,13 +85,7 @@ export const StepsDialog = ({ title, steps, measured, details, onClose, onApprov
             {rowViews.map(({ row, measurement }) => (
               <tr key={row.id}>
                 <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`select ${row.id}`}
-                    disabled={row.state !== "suggested" || applying}
-                    checked={selected.includes(row.id)}
-                    onChange={() => toggle(row.id)}
-                  />
+                  <input type="checkbox" aria-label={`select ${row.id}`} disabled={row.state !== "suggested" || applying} checked={selected.includes(row.id)} onChange={() => toggle(row.id)} />
                 </td>
                 <td>
                   <code>{row.id}</code>
