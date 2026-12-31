@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { messageOf } from "../api.ts";
 import { formatCount } from "../format.ts";
+import type { AnalysisStage } from "../types.ts";
 import type { StepRow } from "./analysis.ts";
-import { measurementOf, stateCounts, verdictCounts, verdictText } from "./analysis.ts";
+import { measurementOf, stageRequestsText, stageWorkflowText, stateCounts, verdictCounts, verdictText } from "./analysis.ts";
 import { Modal } from "./Modal.tsx";
 
 export interface StepsDialogProps {
   title: string;
   steps: StepRow[];
   measured: Map<string, number | null>;
+  details?: Map<string, AnalysisStage>;
   onClose: () => void;
   onApprove: (step: StepRow) => Promise<StepRow[]>;
 }
 
-export const StepsDialog = ({ title, steps, measured, onClose, onApprove }: StepsDialogProps) => {
+export const StepsDialog = ({ title, steps, measured, details, onClose, onApprove }: StepsDialogProps) => {
   const [rows, setRows] = useState<StepRow[]>(steps);
   const [selected, setSelected] = useState<string[]>([]);
   const [approved, setApproved] = useState<string[]>([]);
@@ -73,6 +75,8 @@ export const StepsDialog = ({ title, steps, measured, onClose, onApprove }: Step
               <th>Total</th>
               <th>Delta</th>
               <th>Verdict</th>
+              <th>Requests</th>
+              <th>Workflow</th>
               <th>State</th>
               <th>Test</th>
             </tr>
@@ -112,6 +116,8 @@ export const StepsDialog = ({ title, steps, measured, onClose, onApprove }: Step
                   {verdictText(measurement.verdict)}
                   {measurement.measured && <span className="muted"> measured</span>}
                 </td>
+                <td>{stageRequestsText(details?.get(row.id))}</td>
+                <td>{stageWorkflowText(details?.get(row.id))}</td>
                 <td>
                   {row.state}
                   {row.state === "suggested" && <span className="spinner" aria-label="suggested, waiting" />}

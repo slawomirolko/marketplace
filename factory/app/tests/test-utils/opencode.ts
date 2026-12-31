@@ -75,6 +75,31 @@ export const analysisRun = {
   stages: [BASELINE_STAGE, MEASURED_STAGE],
 };
 
+export const SANDBOX_EVIDENCE_RUN = {
+  ...analysisRun,
+  stages: [
+    {
+      ...BASELINE_STAGE,
+      sandbox: {
+        requests: 43,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: { changes: ["hello.txt"], pullRequests: [{ number: 1, title: "Add Hello World", url: "https://github.com/sandbox/project/pull/1" }] },
+      },
+    },
+    {
+      ...MEASURED_STAGE,
+      stage: "m2-skills",
+      sandbox: {
+        requests: 39,
+        workflowStatus: "done",
+        checksPassed: true,
+        evidence: { changes: ["hello.txt"], pullRequests: [] },
+      },
+    },
+  ],
+};
+
 export const stoppedRun = {
   id: "an-0",
   runId: "an-0",

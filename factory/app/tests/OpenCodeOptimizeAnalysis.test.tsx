@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { App } from "../src/App.tsx";
-import { API, analysisRun, BASELINE_STAGE, chooseProject, confirmButton, CONSENT_NOT_RECORDED, MEASURED_STAGE, openSteps, openTab, render, screen, serveAnalysis, serveAudit, serveHistory, serveInstalled, server, stoppedRun, STEPS, stepsTable, userEvent, waitFor, within } from "./test-utils/index.ts";
+import { API, analysisRun, BASELINE_STAGE, chooseProject, confirmButton, CONSENT_NOT_RECORDED, MEASURED_STAGE, openSteps, openTab, render, SANDBOX_EVIDENCE_RUN, screen, serveAnalysis, serveAudit, serveHistory, serveInstalled, server, stoppedRun, STEPS, stepsTable, userEvent, waitFor, within } from "./test-utils/index.ts";
 
 describe("OpenCode analysis", () => {
   beforeEach(() => {
@@ -188,6 +188,33 @@ describe("OpenCode analysis", () => {
     const row = within(dialog).getByRole("row", { name: /m4-memory/ });
     expect(row).toHaveTextContent(/382/);
     expect(row).toHaveTextContent(/worse measured/);
+  });
+
+  test("the measured stages surface their sandbox requests, workflow status and checks", async () => {
+    serveInstalled();
+    serveAudit();
+    const measuredRun = SANDBOX_EVIDENCE_RUN;
+    server.use(http.get(API.analysisHistory, () => HttpResponse.json({ runs: [measuredRun], lastRun: { ...measuredRun, stale: false, changedFiles: [] } })));
+    const user = userEvent.setup();
+    render(<App />);
+    const panel = await openTab(user);
+    await chooseProject(user, panel);
+
+    const evidence = await within(panel).findByRole("list", { name: /sandbox evidence/i });
+    await waitFor(() => expect(evidence).toHaveTextContent(/baseline done · checks passed · 43 requests/));
+    expect(evidence).toHaveTextContent(/m2-skills done · checks passed · 39 requests/);
+    expect(evidence).toHaveTextContent(/changes hello\.txt/);
+    expect(evidence).toHaveTextContent(/PR #1 Add Hello World/);
+    const table = stepsTable(panel);
+    expect(within(table).getByRole("columnheader", { name: /^requests$/i })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /^workflow$/i })).toBeInTheDocument();
+    const row = within(table).getByRole("row", { name: /m2-skills/ });
+    expect(row).toHaveTextContent(/39/);
+    expect(row).toHaveTextContent(/done · checks passed/);
+    const dialog = await openSteps(user, panel);
+    const dialogRow = within(dialog).getByRole("row", { name: /m2-skills/ });
+    expect(dialogRow).toHaveTextContent(/39/);
+    expect(dialogRow).toHaveTextContent(/done · checks passed/);
   });
 
   test("a step row names the audit estimate and the measured delta of the newest analysis", async () => {

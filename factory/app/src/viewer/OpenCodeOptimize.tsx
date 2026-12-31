@@ -5,6 +5,7 @@ import {
   ANALYSIS_TOOL,
   analysisConsentRecorded,
   currentStage,
+  measuredStageDetails,
   measuredStages,
   normalizeSteps,
   runIdOf,
@@ -282,6 +283,10 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
 
   const baseStepRows = normalizeSteps(audit?.steps);
   const measured = measuredStages(history);
+  const stageDetails = measuredStageDetails(history);
+  const measuredEvidence = [...stageDetails.entries()].filter(
+    ([, detail]) => detail.status === "completed" && (detail.sandbox?.workflowStatus != null || detail.sandbox?.requests != null || detail.sandbox?.checksPassed != null),
+  );
   const stepRows = withMeasuredStages(baseStepRows, measured);
   const verdicts = verdictCounts(stepRows);
   const running = runIsRunning(analysis);
@@ -333,9 +338,11 @@ export const OpenCodeOptimize = ({ workflow, projects, liveRefreshMs }: OpenCode
         onStart={() => void beginAnalysis()}
         onStop={() => void stopAnalysis()}
       />
-      <OpenCodeStepsPanel stepRows={stepRows} verdicts={verdicts} onOpenSteps={() => setStepsOpen(true)} />
+      <OpenCodeStepsPanel stepRows={stepRows} verdicts={verdicts} details={stageDetails} evidence={measuredEvidence} onOpenSteps={() => setStepsOpen(true)} />
       {audit && <OpenCodeAuditDetails audit={audit} />}
-      {stepsOpen && audit && historyLoaded && <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} onClose={() => setStepsOpen(false)} onApprove={approveStep} />}
+      {stepsOpen && audit && historyLoaded && (
+        <StepsDialog title={`${workflow} measurement steps`} steps={baseStepRows} measured={measured} details={stageDetails} onClose={() => setStepsOpen(false)} onApprove={approveStep} />
+      )}
       {consentPrompt && (
         <OpenCodeConsentDialog
           consentPrompt={consentPrompt}

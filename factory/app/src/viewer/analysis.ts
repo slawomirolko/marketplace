@@ -1,3 +1,4 @@
+import { formatCount } from "../format.ts";
 import type { AnalysisConsent, AnalysisHistory, AnalysisRun, AnalysisStage, OpenCodeAuditStep } from "../types.ts";
 
 export const ANALYSIS_TOOL = "opencode";
@@ -148,11 +149,41 @@ export const runsNewestFirst = (runs: AnalysisRun[]): AnalysisRun[] =>
     return rightAt - leftAt;
   });
 
-export const measuredStages = (history: AnalysisHistory | null): Map<string, number | null> => {
+export const measuredStageDetails = (history: AnalysisHistory | null): Map<string, AnalysisStage> => {
   if (!history) {
     return new Map();
   }
   const completed = runsNewestFirst(history.runs.filter((run) => run.status === "completed"));
   const newest = completed[0] ?? (history.lastRun?.status === "completed" ? history.lastRun : null);
-  return new Map((newest?.stages ?? []).map((stage) => [stage.stage, stage.metrics?.deltaVsBaseline ?? null]));
+  return new Map((newest?.stages ?? []).map((stage) => [stage.stage, stage]));
+};
+
+export const measuredStages = (history: AnalysisHistory | null): Map<string, number | null> =>
+  new Map([...measuredStageDetails(history).entries()].map(([stage, detail]) => [stage, detail.metrics?.deltaVsBaseline ?? null]));
+
+const checksText = (checksPassed: boolean | null | undefined): string => {
+  if (checksPassed === true) {
+    return "checks passed";
+  }
+  if (checksPassed === false) {
+    return "checks failed";
+  }
+  return "checks unknown";
+};
+
+export const stageWorkflowText = (stage: AnalysisStage | undefined): string => {
+  const status = stage?.sandbox?.workflowStatus ?? null;
+  const checksPassed = stage?.sandbox?.checksPassed;
+  if (!stage || (status === null && (checksPassed === undefined || checksPassed === null))) {
+    return "—";
+  }
+  return `${status ?? "unknown"} · ${checksText(checksPassed)}`;
+};
+
+export const stageRequestsText = (stage: AnalysisStage | undefined): string => {
+  const requests = stage?.sandbox?.requests;
+  if (requests === null || requests === undefined) {
+    return "—";
+  }
+  return formatCount(requests);
 };
