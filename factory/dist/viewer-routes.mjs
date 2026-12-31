@@ -4491,7 +4491,7 @@ function openCodeVersion() {
 		return "opencode: absent";
 	}
 }
-var systemText = (content) => {
+var contentText = (content) => {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
 	return content.map((part) => typeof part === "string" ? part : String(part?.text ?? "")).join("\n");
@@ -4585,7 +4585,7 @@ function capturedRequest(requests) {
 	if (!last) return null;
 	const system = last.parsed.messages?.find((message) => message.role === "system")?.content;
 	return {
-		systemChars: systemText(system).length,
+		systemChars: contentText(system).length,
 		toolCount: last.parsed.tools?.length ?? 0,
 		requestBytes: Buffer.byteLength(last.request.body, "utf8")
 	};
@@ -4615,7 +4615,7 @@ function writeStubProvider(mirrorDir, port) {
 /** The image every analysis stage runs: the digest of `node:24-bookworm-slim` the runner was approved with. */
 var ANALYSIS_IMAGE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202";
 var RUNS_SCHEMA = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, projectId TEXT, workflow TEXT, tool TEXT, agent TEXT, status TEXT, startedAt TEXT, finishedAt TEXT, baselineTokens INTEGER, fingerprint TEXT, error TEXT)";
-var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT)";
+var STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
 var FILES_SCHEMA = "CREATE TABLE IF NOT EXISTS runFiles (runId TEXT, path TEXT, hash TEXT)";
 var RUN_STATUSES = /* @__PURE__ */ new Set([
 	"running",
@@ -4655,6 +4655,16 @@ function ensureStageRequestBytes(db) {
 		return;
 	}
 }
+function ensureStageEvidenceColumns(db) {
+	for (const sql of [
+		"ALTER TABLE stages ADD COLUMN requests INTEGER",
+		"ALTER TABLE stages ADD COLUMN workflowStatus TEXT",
+		"ALTER TABLE stages ADD COLUMN checksPassed INTEGER",
+		"ALTER TABLE stages ADD COLUMN evidence TEXT"
+	]) try {
+		db.exec(sql);
+	} catch {}
+}
 /** Opens the history of one project, creating the empty tables on first use and naming the file when it cannot open it. */
 function withDatabase(projectDir, read) {
 	const file = historyFile(projectDir);
@@ -4665,6 +4675,7 @@ function withDatabase(projectDir, read) {
 		db.exec(`${RUNS_SCHEMA}; ${STAGES_SCHEMA}; ${FILES_SCHEMA};`);
 		ensureStageFinishedAt(db);
 		ensureStageRequestBytes(db);
+		ensureStageEvidenceColumns(db);
 		return read(db);
 	} catch (error) {
 		throw new Error(`${file} cannot be used as the analysis history: ${errorMessage(error)}`);
@@ -4685,6 +4696,15 @@ var runRowOf = (row) => ({
 	fingerprint: nullableText(row.fingerprint),
 	error: nullableText(row.error)
 });
+function evidenceOf(value) {
+	if (typeof value !== "string" || value.length === 0) return null;
+	try {
+		const parsed = JSON.parse(value);
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
 var stageRowOf = (row) => ({
 	runId: text(row.runId),
 	stage: text(row.stage),
@@ -4695,7 +4715,11 @@ var stageRowOf = (row) => ({
 	requestBytes: nullableNumber(row.requestBytes),
 	deltaVsBaseline: nullableNumber(row.deltaVsBaseline),
 	note: nullableText(row.note),
-	finishedAt: nullableText(row.finishedAt)
+	finishedAt: nullableText(row.finishedAt),
+	requests: nullableNumber(row.requests),
+	workflowStatus: nullableText(row.workflowStatus),
+	checksPassed: nullableNumber(row.checksPassed) === null ? null : nullableNumber(row.checksPassed) === 1,
+	evidence: evidenceOf(row.evidence)
 });
 /** The stored runs, newest first, and every stage in the order the run recorded it. */
 function history(projectDir) {
@@ -4753,7 +4777,7 @@ function recordRun(projectDir, row) {
 /** Adds one stage row; the caller updates it as the stage runs. */
 function appendStage(projectDir, row) {
 	withDatabase(projectDir, (db) => {
-		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt));
+		db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(text(row.runId), text(row.stage), nullableText(row.status), row.capturedTokens ?? null, row.systemChars ?? null, row.toolCount ?? null, row.requestBytes ?? null, row.deltaVsBaseline ?? null, nullableText(row.note), nullableText(row.finishedAt), row.requests ?? null, nullableText(row.workflowStatus), row.checksPassed === void 0 || row.checksPassed === null ? null : row.checksPassed ? 1 : 0, row.evidence === void 0 || row.evidence === null ? null : JSON.stringify(row.evidence));
 	});
 }
 var STAGE_COLUMNS = [
@@ -4764,8 +4788,17 @@ var STAGE_COLUMNS = [
 	"requestBytes",
 	"deltaVsBaseline",
 	"note",
-	"finishedAt"
+	"finishedAt",
+	"requests",
+	"workflowStatus",
+	"checksPassed",
+	"evidence"
 ];
+function stageColumnValue(column, value) {
+	if (column === "checksPassed") return value === void 0 || value === null ? null : value ? 1 : 0;
+	if (column === "evidence") return value === void 0 || value === null ? null : JSON.stringify(value);
+	return value;
+}
 /** Updates the fields the patch carries on one stage of one run. */
 function updateStage(projectDir, runId, stage, patch) {
 	const set = [];
@@ -4773,7 +4806,7 @@ function updateStage(projectDir, runId, stage, patch) {
 	for (const column of STAGE_COLUMNS) {
 		if (patch[column] === void 0) continue;
 		set.push(`${column} = ?`);
-		values.push(patch[column]);
+		values.push(stageColumnValue(column, patch[column]));
 	}
 	if (set.length === 0) return;
 	withDatabase(projectDir, (db) => {

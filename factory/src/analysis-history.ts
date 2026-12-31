@@ -24,6 +24,20 @@ export interface RunRow {
   error?: string | null;
 }
 
+/** The sandbox evidence one measured stage records beside its request metrics. */
+export interface StageEvidence {
+  workflowStatus?: string;
+  requests?: number;
+  modelRequests?: number;
+  checksPassed?: boolean;
+  changes?: string[];
+  checks?: { ok: boolean; detail: string }[];
+  gitActions?: { action: string; accepted: boolean; repo: string }[];
+  pullRequests?: { number: number; title: string; url: string }[];
+  denied?: number;
+  answers?: Record<string, string>;
+}
+
 /** One measured stage of a run: the baseline or one applied prefix step, with its captured request. */
 export interface StageRow {
   runId: string;
@@ -36,6 +50,10 @@ export interface StageRow {
   deltaVsBaseline?: number | null;
   note?: string | null;
   finishedAt?: string | null;
+  requests?: number | null;
+  workflowStatus?: string | null;
+  checksPassed?: boolean | null;
+  evidence?: StageEvidence | null;
 }
 
 /** The newest run of a workflow, whether the project moved since and which files did. */
@@ -46,7 +64,7 @@ export interface LastRun {
 }
 
 const RUNS_SCHEMA = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, projectId TEXT, workflow TEXT, tool TEXT, agent TEXT, status TEXT, startedAt TEXT, finishedAt TEXT, baselineTokens INTEGER, fingerprint TEXT, error TEXT)";
-const STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT)";
+const STAGES_SCHEMA = "CREATE TABLE IF NOT EXISTS stages (runId TEXT, stage TEXT, status TEXT, capturedTokens INTEGER, systemChars INTEGER, toolCount INTEGER, requestBytes INTEGER, deltaVsBaseline INTEGER, note TEXT, requests INTEGER, workflowStatus TEXT, checksPassed INTEGER, evidence TEXT)";
 const FILES_SCHEMA = "CREATE TABLE IF NOT EXISTS runFiles (runId TEXT, path TEXT, hash TEXT)";
 
 const RUN_STATUSES = new Set(["running", "completed", "failed", "stopped"]);
@@ -83,6 +101,21 @@ function ensureStageRequestBytes(db: DatabaseSync): void {
   }
 }
 
+function ensureStageEvidenceColumns(db: DatabaseSync): void {
+  for (const sql of [
+    "ALTER TABLE stages ADD COLUMN requests INTEGER",
+    "ALTER TABLE stages ADD COLUMN workflowStatus TEXT",
+    "ALTER TABLE stages ADD COLUMN checksPassed INTEGER",
+    "ALTER TABLE stages ADD COLUMN evidence TEXT",
+  ]) {
+    try {
+      db.exec(sql);
+    } catch {
+      // The column already exists on a database created after this schema.
+    }
+  }
+}
+
 /** Opens the history of one project, creating the empty tables on first use and naming the file when it cannot open it. */
 function withDatabase<T>(projectDir: string, read: (db: DatabaseSync) => T): T {
   const file = historyFile(projectDir);
@@ -93,6 +126,7 @@ function withDatabase<T>(projectDir: string, read: (db: DatabaseSync) => T): T {
     db.exec(`${RUNS_SCHEMA}; ${STAGES_SCHEMA}; ${FILES_SCHEMA};`);
     ensureStageFinishedAt(db);
     ensureStageRequestBytes(db);
+    ensureStageEvidenceColumns(db);
     return read(db);
   } catch (error) {
     throw new Error(`${file} cannot be used as the analysis history: ${errorMessage(error)}`);
@@ -115,6 +149,16 @@ const runRowOf = (row: Row): RunRow => ({
   error: nullableText(row.error),
 });
 
+function evidenceOf(value: unknown): StageEvidence | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as StageEvidence : null;
+  } catch {
+    return null;
+  }
+}
+
 const stageRowOf = (row: Row): StageRow => ({
   runId: text(row.runId),
   stage: text(row.stage),
@@ -126,6 +170,10 @@ const stageRowOf = (row: Row): StageRow => ({
   deltaVsBaseline: nullableNumber(row.deltaVsBaseline),
   note: nullableText(row.note),
   finishedAt: nullableText(row.finishedAt),
+  requests: nullableNumber(row.requests),
+  workflowStatus: nullableText(row.workflowStatus),
+  checksPassed: nullableNumber(row.checksPassed) === null ? null : nullableNumber(row.checksPassed) === 1,
+  evidence: evidenceOf(row.evidence),
 });
 
 /** The stored runs, newest first, and every stage in the order the run recorded it. */
@@ -200,7 +248,7 @@ export function recordRun(projectDir: string, row: Partial<RunRow>): void {
 /** Adds one stage row; the caller updates it as the stage runs. */
 export function appendStage(projectDir: string, row: Partial<StageRow>): void {
   withDatabase(projectDir, (db) => {
-    db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO stages (runId, stage, status, capturedTokens, systemChars, toolCount, requestBytes, deltaVsBaseline, note, finishedAt, requests, workflowStatus, checksPassed, evidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       text(row.runId),
       text(row.stage),
       nullableText(row.status),
@@ -211,11 +259,21 @@ export function appendStage(projectDir: string, row: Partial<StageRow>): void {
       row.deltaVsBaseline ?? null,
       nullableText(row.note),
       nullableText(row.finishedAt),
+      row.requests ?? null,
+      nullableText(row.workflowStatus),
+      row.checksPassed === undefined || row.checksPassed === null ? null : row.checksPassed ? 1 : 0,
+      row.evidence === undefined || row.evidence === null ? null : JSON.stringify(row.evidence),
     );
   });
 }
 
-const STAGE_COLUMNS = ["status", "capturedTokens", "systemChars", "toolCount", "requestBytes", "deltaVsBaseline", "note", "finishedAt"] as const;
+const STAGE_COLUMNS = ["status", "capturedTokens", "systemChars", "toolCount", "requestBytes", "deltaVsBaseline", "note", "finishedAt", "requests", "workflowStatus", "checksPassed", "evidence"] as const;
+
+function stageColumnValue(column: (typeof STAGE_COLUMNS)[number], value: unknown): string | number | null {
+  if (column === "checksPassed") return value === undefined || value === null ? null : value ? 1 : 0;
+  if (column === "evidence") return value === undefined || value === null ? null : JSON.stringify(value);
+  return value as string | number | null;
+}
 
 /** Updates the fields the patch carries on one stage of one run. */
 export function updateStage(projectDir: string, runId: string, stage: string, patch: Partial<StageRow>): void {
@@ -224,7 +282,7 @@ export function updateStage(projectDir: string, runId: string, stage: string, pa
   for (const column of STAGE_COLUMNS) {
     if (patch[column] === undefined) continue;
     set.push(`${column} = ?`);
-    values.push(patch[column] as string | number | null);
+    values.push(stageColumnValue(column, patch[column]));
   }
   if (set.length === 0) return;
   withDatabase(projectDir, (db) => {
