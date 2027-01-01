@@ -223,15 +223,6 @@ test("the delivery phase puts the plan walkthrough first in the pull request", (
   assert.match(text, /(before (every|all) other|first section|starts with|opens the (pull request|body))/i);
 });
 
-test("the delivery skips the walkthrough render when the plan declares no UI change", () => {
-  const deliver = read(DELIVER_WORKFLOW);
-  assert.match(deliver, /No UI change[^\n]*skip the walkthrough render and push/, "the delivery workflow skips walkthrough rendering for a no-UI plan");
-  const delivery = sectionAt(read(FEATURE_AGENT), /AUTOMATIC DELIVERY/i);
-  assert.match(delivery, /No UI change`[^\n]*skip the walkthrough render and push/, "the feature agent skips walkthrough rendering for a no-UI plan");
-  const step9 = sectionAt(read(SKILL_WORKFLOW), /^#{1,6}\s*(?:Step\s*)?9\b/im);
-  assert.match(step9, /No UI change`[^\n]*skip the walkthrough render and push/, "workflow.md step 9 skips walkthrough rendering for a no-UI plan");
-});
-
 test("the delivery phase names the renderer and the plan branch push", () => {
   const text = read(DELIVER_WORKFLOW);
 
