@@ -28,9 +28,9 @@ Check only changed files plus directly related project files. Common checks:
 - missing `// Arrange` / `// Act` / `// Assert` markers (one line joining ADJACENT markers with `&` covers both it names; `// Arrange & Assert` is not a valid join), or assertions placed in Arrange/Act
 - a local test-only record, class, or constant that mirrors a production wire type or contract value
 - a per-test duplicated object graph where a shared builder exists
-- test names that do not use `MethodUnderTest_Scenario_ExpectedResult`
+- test names that do not use `MethodUnderTest_Scenario_ExpectedResult` (evaluator rule `test-name-shape`: exactly three non-empty underscore-separated segments, PascalCase first segment)
 - mixed naming styles inside one touched test file
-- invalid `InternalsVisibleTo` location or target
+- invalid `InternalsVisibleTo` location or target, including `DynamicProxyGenAssembly2` (evaluator rule `dynamic-proxy-internals-visible-to`)
 - reflection access to non-public members outside architecture tests
 - missing smart enum coverage when a smart enum changes
 - tests that assert flattened `ErrorOr<T>` JSON where wrapper shape is required
@@ -89,6 +89,7 @@ Apply these defaults unless config, adapter, or project docs override them.
 - Grant internals only to the specific test project that requires access.
 - Do not expose internals to non-test projects.
 - Do not declare `[assembly: InternalsVisibleTo(...)]` in `.cs` files.
+- Never add `DynamicProxyGenAssembly2` to `InternalsVisibleTo` (evaluator rule `dynamic-proxy-internals-visible-to`): it exists only to let a mocking proxy reach internals. Declare `InternalsVisibleTo` for the real test project only, and observe or silence logs from an internal production type with `FakeLogger<T>`/`NullLogger<T>` instead of `Substitute.For<ILogger<InternalType>>()`.
 - Prefer reading the real internal production type through `InternalsVisibleTo` over re-declaring an equivalent type in the test project.
 
 ### Reflection ban
@@ -191,11 +192,12 @@ Owner directives; they apply to every project that uses this skill.
 - Name the builder `<Type>TestBuilder` and its entry point `Create` (for example `WeatherMemoryFeedbackTestBuilder.Create(regionId, ruleId, MarketReactionHorizon.OneHour)`); a `private static` helper in a test class that builds an entity or DTO is a violation even when only one test uses it.
 
 ### Test naming and organization
-- Name tests after one behavior using `MethodUnderTest_Scenario_ExpectedResult` with one underscore between the method under test, the scenario and the expected result.
+- Name tests after one behavior using `MethodUnderTest_Scenario_ExpectedResult` with exactly three non-empty underscore-separated segments: the method under test, the scenario, and the expected result (for example `Start_revisionsPresent_copiesRevisionsOntoStartedMessage`).
 - Use the real production entry point as the method under test, never `Test` or `Should`.
 - Rename an existing test to this shape whenever you touch it; a full-suite rename needs separate approval.
 - Never mix naming styles inside one touched test file: convert every test name in the file you edit.
-- Do not use a double underscore between method and scenario; the evaluator rule `test-name-double-underscore` fails the build.
+- Never copy a legacy sibling test name verbatim: `Start_copies_revisions_onto_started_message` and `Serialize_revisions_pins_key_with_empty_default` are violations, not templates.
+- The evaluator rule `test-name-shape` rejects any test method name that is not exactly three non-empty underscore-separated segments with a PascalCase first segment; it fails double underscores, missing separators, and snake_case.
 - Do not use `Or` or `And` in test names.
 - Do not combine multiple outcomes in one test name, such as `returnsSuccessOrBlocked` or `createsAndPublishes`.
 - If two outcomes must be covered, write two separate tests.

@@ -46,6 +46,7 @@ HARD RULE — PERSISTENCE BOUNDARIES AND DB-NATIVE WRITES (owner directive, stri
 - ❌ NEVER manipulate EF entity state (`context.Entry(entity).State = …`, `ChangeTracker` surgery) to escape a failed write.
 - ❌ NEVER reach a table through a table-name string compared at runtime; use the mapped `DbSet<TEntity>`.
 - ✅ A multi-row batch owns one transaction when the caller has none.
+- ✅ Change a loaded tracked entity through its domain mutator and let `IUnitOfWork.SaveChangesAsync` persist it; never use `ExecuteUpdateAsync`/`SetProperty` for a single-entity flag or field change (reserve them for bulk set-based updates of rows the use case does not load).
 
 HARD RULE — STRUCTURE OF NEW AND CHANGED CODE (owner directive):
 - ✅ Put transport-to-domain and domain-to-read-model conversion in extension methods on a dedicated `<Thing>MappingExtensions` or `<Thing>ReadModelExtensions` type. NEVER inline a mapping lambda, projection, or DTO construction block in an endpoint, handler, or service body.
@@ -113,16 +114,17 @@ HARD RULE — DTO SIZE, NESTING AND MAPPER PURITY (owner directive):
 - ❌ NEVER keep a private/internal helper method outside the extension block in a mapper: keep every helper inside the C# 14 extension block or inline it. Evaluator rule `extension-helper-outside` fails the build.
 
 HARD RULE — RUN THE MARKETPLACE SOURCE-RULE EVALUATOR BEFORE REPORTING (owner directive):
-- ✅ Apply this rule set by inspection to EVERY changed or new `.cs` file before reporting. This project ships NO local copy of the checker; the rules live in the marketplace agent and skill inputs.
+- ✅ Apply this rule set by inspection to EVERY changed or new `.cs` and `.csproj` file before reporting. This project ships NO local copy of the checker; the rules live in the marketplace agent and skill inputs.
 - ✅ When the marketplace checkout that provides `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and report its `PASS <file>` lines. A non-zero exit is a failed gate: fix the source, never re-run with an exemption.
 - ❌ NEVER add a project-local copy of the checker or claim it ran when it was not reachable; report "rules applied manually" instead.
 
 HARD RULE — TESTS USE PRODUCTION TYPES AND SHARED BUILDERS:
 - ✅ Assert on the real response DTO / contract record the host emits, including internal production types reachable through `InternalsVisibleTo`. NEVER re-declare a local record, class, or constant that mirrors a production wire type or contract value.
+- ❌ NEVER add `DynamicProxyGenAssembly2` to `InternalsVisibleTo` (evaluator rule `dynamic-proxy-internals-visible-to`): declare only the real test project. In tests, use `FakeLogger<T>`/`NullLogger<T>` instead of `Substitute.For<ILogger<InternalType>>()`.
 - ✅ Build every entity/DTO input ONLY with a shared `<Type>TestBuilder`, every parameter a named default, e.g. `WeatherMemoryFeedbackTestBuilder.Create(regionId, ruleId, MarketReactionHorizon.OneHour)`.
 - ❌ NEVER declare a `private static` factory/helper that constructs an entity or DTO (`BuildFeedback`, `BuildEvent`, `Snapshot`, `Computed`) inside a test class — not even when only one test class uses it.
 - ✅ Do not wrap a production factory that already exists (`MarketReactionResult.Unavailable`) — call it directly.
-- ✅ Name tests `MethodUnderTest_Scenario_ExpectedResult` (one underscore between method, scenario and expected result) and, when you touch a test file, convert every test name in it to that shape; the evaluator rule `test-name-double-underscore` fails the build on a double underscore.
+- ✅ Name tests `MethodUnderTest_Scenario_ExpectedResult` with exactly three non-empty underscore-separated segments (PascalCase method, scenario, expected result) and, when you touch a test file, convert every test name in it to that shape; never copy legacy snake_case sibling names such as `Start_copies_revisions_onto_started_message`. The evaluator rule `test-name-shape` fails the build on double underscores, missing underscores, or arbitrary snake_case.
 
 Load the `olko-dotnet-architecture` and `olko-dotnet-style` skills in that
 order through the `skill` tool. Implement only the caller's explicitly scoped

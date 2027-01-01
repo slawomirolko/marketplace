@@ -1,7 +1,7 @@
 ---
 name: olko-dotnet-testing
-version: 1.9.1
-description: "Check .NET test conventions for changed C# projects with marketplace defaults. Reads project docs/adapters, maps source changes to test projects, verifies InternalsVisibleTo usage, test visibility boundaries, required Arrange/Act/Assert markers, production-type reuse over local DTO duplicates, internal test-data builders, single-underscore naming, smart enum coverage, saga JSON/ErrorOr assertion conventions, performance validation expectations, and proves a production change green in an isolated copy when a test file does not compile; reports violations with rule sources. Use when validating .NET tests, before commit/test gates, or when olko-test delegates .NET test-convention checks."
+version: 1.10.0
+description: "Check .NET test conventions for changed C# projects with marketplace defaults. Reads project docs/adapters, maps source changes to test projects, verifies InternalsVisibleTo usage without DynamicProxyGenAssembly2, test visibility boundaries, required Arrange/Act/Assert markers, production-type reuse over local DTO duplicates, internal test-data builders, three-segment MethodUnderTest_Scenario_ExpectedResult naming under test-name-shape, smart enum coverage, saga JSON/ErrorOr assertion conventions, performance validation expectations, and proves a production change green in an isolated copy when a test file does not compile; reports violations with rule sources. Use when validating .NET tests, before commit/test gates, or when olko-test delegates .NET test-convention checks."
 ---
 
 # olko-dotnet-testing

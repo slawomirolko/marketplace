@@ -49,7 +49,7 @@ STORE DIGEST FIRST: when the prompt has a `Project store digest`, it is the bind
 MODES:
 
 `write`:
-1. Write ONE test per acceptance criterion. Name each test for the behavior it proves.
+1. Write ONE test per acceptance criterion. Name every test method `MethodUnderTest_Scenario_ExpectedResult` with exactly three non-empty underscore-separated segments: the real production member, the scenario, and the expected result (for example `Start_revisionsPresent_copiesRevisionsOntoStartedMessage`). Never copy a legacy sibling name such as `Start_copies_revisions_onto_started_message` or `Serialize_revisions_pins_key_with_empty_default`, never use double underscores or arbitrary snake_case, and convert every test name in a touched file; the evaluator rule `test-name-shape` rejects any other shape.
 2. When the planned change intentionally invalidates an existing test, update that test and list it.
 3. Run the new tests through `olko-test`. Every new test must FAIL, and fail for the reason the criterion describes (missing behavior), not because of a compile error in the test itself, a wrong import, or a broken fixture. Fix the test until it fails for the right reason.
 4. A criterion that you cannot turn into a test without guessing → do not guess; report it under `Unclear criteria` with the exact question.

@@ -12,8 +12,16 @@ const SETTINGS_UNSET_VALUE = /^(?:string\.Empty|\[\]|new\(\)|Array\.Empty<.+>\(\
 const EXTENSION_START = /^\s*extension\s*\(/;
 const PUBLIC_MEMBER = /^\s+public\s/;
 const TYPE_ACCESS = /^(public|internal|private|file)\b/;
-const DOUBLE_UNDERSCORE_TEST_METHOD =
-  /^\s*(?:public|private|internal|protected|file)\s+[^;=]*\b([A-Za-z][A-Za-z0-9]*__[A-Za-z0-9_]+)\s*\(/;
+const DYNAMIC_PROXY_INTERNALS_VISIBLE = /DynamicProxyGenAssembly2/;
+const TEST_FILE_NAME = /Tests?\.cs$/;
+const TEST_FILE_PATH = /(?:^|\/)(?:Tests|[^/]*\.Tests)\//;
+const TEST_ATTRIBUTE =
+  /^\s*\[(?:Fact|Theory|Test|TestCase|DataTestMethod|TestMethod|SkippableFact)\b/;
+const ATTRIBUTE_LINE = /^\s*\[/;
+const TEST_METHOD_DECLARATION =
+  /^\s*(?:(?:public|private|protected|internal|file|static|async|virtual|override|sealed|new|unsafe|extern|partial)\s+)*[^=;{]*?\b([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\(/;
+const TEST_NAME_SEGMENT = /^[A-Za-z][A-Za-z0-9]*$/;
+const RESERVED_TEST_SUBJECTS = new Set(["Test", "Should"]);
 
 const USING_NAMESPACE = /^\s*using\s+(?!static\b)([\w.]+)\s*;/;
 const NAMESPACE_DECLARATION = /^\s*namespace\s+([\w.]+)\s*(?:;|\{)/;
@@ -78,6 +86,27 @@ function isMapperFile(fileName) {
 
 function isDtoFile(fileName) {
   return /(?:Dto|Response)\.cs$/i.test(fileName);
+}
+
+function isTestFile(normalizedPath, fileName, explicitTest) {
+  return (
+    explicitTest === true ||
+    TEST_FILE_NAME.test(fileName) ||
+    TEST_FILE_PATH.test(normalizedPath)
+  );
+}
+
+function testNameProblem(name) {
+  const parts = name.split("_");
+  const shape =
+    "MethodUnderTest_Scenario_ExpectedResult: exactly three non-empty underscore-separated segments with a PascalCase first segment (the real production member, never Test or Should)";
+  if (parts.length !== 3 || parts.some((part) => !TEST_NAME_SEGMENT.test(part))) {
+    return `test name ${name} is not ${shape}`;
+  }
+  if (!/^[A-Z]/.test(parts[0]) || RESERVED_TEST_SUBJECTS.has(parts[0])) {
+    return `test name ${name} is not ${shape}`;
+  }
+  return null;
 }
 
 function collectNamespaceScope(lines) {
@@ -214,6 +243,7 @@ export function validateDotnetSource(source, context) {
   const lines = source.split(/\r?\n/);
   const normalizedPath = (context.file ?? "").replace(/\\/g, "/");
   const fileName = normalizedPath.split("/").pop() ?? "";
+  const testFile = isTestFile(normalizedPath, fileName, context.isTest);
   const settingsType = SETTINGS_TYPE.test(fileName);
   const endpointFile = isEndpointFile(normalizedPath, fileName);
   const mapperFile = isMapperFile(fileName);
@@ -228,6 +258,7 @@ export function validateDotnetSource(source, context) {
   let extensionDepth = null;
   let extensionOpening = false;
   let expectedTypeIndent = 0;
+  let pendingTestAttribute = false;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -266,7 +297,7 @@ export function validateDotnetSource(source, context) {
       });
     }
 
-    if (COMMENT.test(line) && !(context.isTest && AAA_MARKER.test(line))) {
+    if (COMMENT.test(line) && !(testFile && AAA_MARKER.test(line))) {
       violations.push({
         rule: "comment",
         line: lineNumber,
@@ -275,13 +306,30 @@ export function validateDotnetSource(source, context) {
       });
     }
 
-    if (context.isTest && DOUBLE_UNDERSCORE_TEST_METHOD.test(line)) {
+    if (DYNAMIC_PROXY_INTERNALS_VISIBLE.test(line)) {
       violations.push({
-        rule: "test-name-double-underscore",
+        rule: "dynamic-proxy-internals-visible-to",
         line: lineNumber,
         detail:
-          "double underscore in test name; use MethodUnderTest_Scenario_ExpectedResult with one underscore between method, scenario and expected result",
+          "DynamicProxyGenAssembly2 in InternalsVisibleTo is forbidden; expose internals only to the real test project and use FakeLogger<T>/NullLogger<T> instead of Substitute.For<ILogger<InternalType>>()",
       });
+    }
+
+    if (testFile && TEST_ATTRIBUTE.test(line)) {
+      pendingTestAttribute = true;
+    } else if (testFile && pendingTestAttribute && !ATTRIBUTE_LINE.test(line)) {
+      const methodMatch = TEST_METHOD_DECLARATION.exec(line);
+      if (methodMatch) {
+        pendingTestAttribute = false;
+        const problem = testNameProblem(methodMatch[1]);
+        if (problem) {
+          violations.push({
+            rule: "test-name-shape",
+            line: lineNumber,
+            detail: `${problem}; convert snake_case names such as Start_copies_revisions_onto_started_message to Start_revisionsPresent_copiesRevisionsOntoStartedMessage`,
+          });
+        }
+      }
     }
 
     if (WHILE_TRUE.test(line)) {
