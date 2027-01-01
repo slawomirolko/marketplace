@@ -1066,10 +1066,11 @@ function checkWorkflows(dir, agentExists = marketplaceAgentExists) {
 	};
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const dir = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workflows"));
+	const countMode = process.argv[2] === "--count";
+	const dir = path.resolve((countMode ? process.argv[3] : process.argv[2]) ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "workflows"));
 	const result = checkWorkflows(dir);
 	for (const error of result.errors) console.error(error);
-	console.log(result.ok ? `workflows ok: ${result.workflows} files in ${dir}` : `${result.errors.length} problems in ${dir}`);
+	console.log(countMode ? result.workflows : result.ok ? `workflows ok: ${result.workflows} files in ${dir}` : `${result.errors.length} problems in ${dir}`);
 	process.exitCode = result.ok ? 0 : 1;
 }
 // src/session-codex.ts
