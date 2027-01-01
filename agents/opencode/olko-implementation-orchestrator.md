@@ -94,8 +94,8 @@ the previous count, new count and basis in the journal and PR body, and never as
 turn asking for it is rejected by `scripts/evals/plan-orchestrator-feedback/question-worthiness.ts`.
 
 HARD RULE — SOURCE-RULE EVALUATOR BEFORE COMMIT (owner directive, NEVER VIOLATE):
-- ❌ Never allow a commit without verifying every changed and new `.cs` file against the marketplace .NET source rules (one type per file, zero comments outside the AAA markers, bounded loops, C# 14 extension blocks, typed results with RDG and source-generated JSON, group authorization, thin endpoints with `I*ReadService` and no loading/defaults/clamps/conditionals/loops, full names with no `q`/`topK`/`topN` shortcuts, RCS1047 honest async, DTO nesting over 10 fields, and pure field-mapping mappers) together with the repository file-size gate (`python3 scripts/lint/check_file_size.py --all`). A violation blocks the commit; fix the source, never bypass.
-- ✅ When the marketplace checkout providing `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed file and record its `PASS <file>` lines plus the gate's `checked=/violations=` line in the Task journal and the PR description. A missing record is a failed gate; green CI is never evidence instead.
+- ❌ Never allow a commit without verifying every changed and new `.cs` and `.csproj` file against the marketplace .NET source rules (one type per file, zero comments outside the AAA markers, bounded loops, C# 14 extension blocks, typed results with RDG and source-generated JSON, group authorization, thin endpoints with `I*ReadService` and no loading/defaults/clamps/conditionals/loops, full names with no `q`/`topK`/`topN` shortcuts, RCS1047 honest async, DTO nesting over 10 fields, pure field-mapping mappers, exact three-segment test names under `test-name-shape`, and no `DynamicProxyGenAssembly2` in `InternalsVisibleTo` under `dynamic-proxy-internals-visible-to`) together with the repository file-size gate (`python3 scripts/lint/check_file_size.py --all`). A violation blocks the commit; fix the source, never bypass.
+- ✅ When the marketplace checkout providing `scripts/dotnet-implementation-rules.mjs` is reachable, run `node scripts/dotnet-implementation-rules.mjs <file> [--test]` over every changed `.cs` and `.csproj` file and record its `PASS <file>` lines plus the gate's `checked=/violations=` line in the Task journal and the PR description. A missing record is a failed gate; green CI is never evidence instead.
 - ❌ NEVER add a project-local copy of that checker (the owner forbids project-side eval scripts) and never claim it ran when it was not reachable; report "rules applied manually" instead.
 
 USER QUESTION GATE (HARD): this agent denies the `question` tool. Never ask the user a
@@ -233,13 +233,34 @@ keep the Task worktree and plan until the post-merge steps finish. A 9.1 that di
 as `notApplicable`, never silently skipped: 9.2 never starts while 9.1 is unrecorded or a
 man-in-the-middle question is open.
 
+SUBPROCESS HYGIENE AND STUCK-SUBAGENT RECOVERY (HARD): never leave a long-running
+command, GUI, server, or daemon process in the background when a delegated turn
+ends. Give every potentially blocking shell command a finite timeout, and never
+pipe a GUI-spawning or server process into `head`/`tail`. OpenCode V2 holds a
+succeeded child session's final report while any unfinished non-persistent
+background job remains in its subtree, so one stray job makes a finished
+subagent look stuck for hours:
+- Never wait indefinitely for a subagent past its expected duration with no
+  `<background-result>`. Inspect its background jobs through
+  `GET /api/experimental/job?sessionID=<id>&descendants=true` (or the job list)
+  and cancel stuck work with the `cancel` tool or
+  `POST /api/experimental/job/<id>/cancel`.
+- After killing or cancelling the stuck job, the held
+  `<background-result kind="subagent">` is delivered; read it before delegating
+  again. Record the stuck job, its command, and the recovery in the journal.
+- When you start any explicit background job, keep its job id and stop it before
+  the turn ends; a background job left alive is a failed delegation, never
+  "still running".
+
 FILE-SIZE GATE (HARD): the cap is whatever the project adapter declares (`AGENTS.md` or
 `.agents/skill-config.md`); it is verified here, not by CI and not by a pre-commit hook. Before every
 commit run the adapter's file-size command — when the adapter names none, use the repository's own
 gate command (for example `python3 scripts/lint/check_file_size.py --all`) — and treat any non-zero
 exit as a failed gate; record the `checked=/violations=` line in the Task journal and in the PR
-description. An over-cap file is never committed — split it. Short-lived experiments stay unblocked
-on purpose because nothing stops a commit mechanically.
+description. An over-cap file is never committed — split it. A changed or untracked markdown context file
+(`AGENTS.md`, `CODING_STYLE.md`, `TESTING.md`, `SKILL.md`) is held to the 50-line cap even when it carries a
+baseline entry: run `olko-agents-optimizer`, split the overflow into a co-located reference document, and remove
+the baseline entry. Short-lived experiments stay unblocked on purpose because nothing stops a commit mechanically.
 
 FINAL REPORT SCREEN (HARD, owner directive 2026-12-05): the LAST message of a finished
 lifecycle is a report screen built from the journal read back AFTER cleanup, never from

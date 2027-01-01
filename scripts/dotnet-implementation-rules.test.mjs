@@ -89,7 +89,7 @@ for (const marker of acceptedMarkers) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void All_defines_the_three_states()",
+      "    public void All_exists_hasThreeStates()",
       "    {",
       `        ${marker}`,
       "        Service.All.Count.ShouldBe(3);",
@@ -121,7 +121,7 @@ for (const marker of rejectedMarkers) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void All_defines_the_three_states()",
+      "    public void All_exists_hasThreeStates()",
       "    {",
       `        ${marker}`,
       "        Service.All.Count.ShouldBe(3);",
@@ -146,7 +146,7 @@ for (const [shape, lines] of Object.entries(combinedBodyShapes)) {
       "public sealed class ServiceTests",
       "{",
       "    [Fact]",
-      "    public void Create_returns_the_value()",
+      "    public void Create_validInput_returnsValue()",
       "    {",
       ...lines.map((line) => `        ${line}`),
       "    }",
@@ -164,7 +164,7 @@ test("names the adjacent-merge rule in the comment violation detail", () => {
     "public sealed class ServiceTests",
     "{",
     "    [Fact]",
-    "    public void All_defines_the_three_states()",
+    "    public void All_exists_hasThreeStates()",
     "    {",
     "        // Arrange & Assert",
     "        Service.All.Count.ShouldBe(3);",
@@ -591,7 +591,7 @@ test("flags a double-underscore test name in a test file", () => {
   const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
   assert.deepEqual(
     violations.map((v) => v.rule),
-    ["test-name-double-underscore"],
+    ["test-name-shape"],
   );
   assert.equal(violations[0].line, 4);
 });
@@ -612,8 +612,78 @@ test("flags a double-underscore async test name in a test file", () => {
   const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
   assert.deepEqual(
     violations.map((v) => v.rule),
-    ["test-name-double-underscore"],
+    ["test-name-shape"],
   );
+});
+
+test("flags a snake_case test name with more than three segments", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void Start_copies_revisions_onto_started_message()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true });
+  assert.deepEqual(
+    violations.map((v) => v.rule),
+    ["test-name-shape"],
+  );
+});
+
+test("flags a test name without underscores and a reserved subject prefix", () => {
+  for (const name of ["CreateWorks", "Create_only", "Test_case_passes", "Should_pass_whenReady"]) {
+    const source = [
+      "public sealed class ServiceTests",
+      "{",
+      "    [Fact]",
+      `    public void ${name}()`,
+      "    {",
+      "        // Arrange",
+      "        // Act",
+      "        // Assert",
+      "    }",
+      "}",
+    ].join("\n");
+    assert.deepEqual(
+      validateDotnetSource(source, { file: "ServiceTests.cs" }).map((v) => v.rule),
+      ["test-name-shape"],
+      name,
+    );
+  }
+});
+
+test("auto-detects a test file by name and allows exactly three segments", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    [Fact]",
+    "    public void Create_validInput_returnsValue()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "ServiceTests.cs" }), []);
+});
+
+test("does not apply the test-name rule to an unattributed helper in a test file", () => {
+  const source = [
+    "public sealed class ServiceTests",
+    "{",
+    "    private static void Build_value()",
+    "    {",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(validateDotnetSource(source, { file: "ServiceTests.cs", isTest: true }), []);
 });
 
 test("does not apply the test-name rule to a production file", () => {
@@ -628,13 +698,47 @@ test("does not apply the test-name rule to a production file", () => {
   assert.deepEqual(validateDotnetSource(source, { file: "Service.cs" }), []);
 });
 
-test("test naming rule uses one underscore and is documented across dotnet agents and the testing skill", () => {
+test("flags DynamicProxyGenAssembly2 in InternalsVisibleTo", () => {
+  const source = [
+    "<Project>",
+    "  <ItemGroup>",
+    '    <InternalsVisibleTo Include="DynamicProxyGenAssembly2, PublicKey=abc" />',
+    '    <InternalsVisibleTo Include="PricePredictor.Tests.Weather" />',
+    "  </ItemGroup>",
+    "</Project>",
+  ].join("\n");
+  const violations = validateDotnetSource(source, { file: "PricePredictor.Application.Weather.csproj" });
+  assert.deepEqual(
+    violations.map((v) => [v.rule, v.line]),
+    [["dynamic-proxy-internals-visible-to", 3]],
+  );
+});
+
+test("accepts InternalsVisibleTo for a real test project", () => {
+  const source = [
+    "<Project>",
+    "  <ItemGroup>",
+    '    <InternalsVisibleTo Include="PricePredictor.Tests.Weather" />',
+    "  </ItemGroup>",
+    "</Project>",
+  ].join("\n");
+  assert.deepEqual(
+    validateDotnetSource(source, { file: "PricePredictor.Application.Weather.csproj" }),
+    [],
+  );
+});
+
+test("test naming and visibility rules are documented across dotnet agents and the testing skill", () => {
   assert.match(implementer, /MethodUnderTest_Scenario_ExpectedResult/);
-  assert.match(implementer, /test-name-double-underscore/);
+  assert.match(implementer, /test-name-shape/);
+  assert.match(implementer, /dynamic-proxy-internals-visible-to/);
   assert.match(auditor, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(auditor, /dynamic-proxy-internals-visible-to/);
   assert.match(testRunner, /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.match(testRunner, /dynamic-proxy-internals-visible-to/);
   assert.match(testingWorkflow, /MethodUnderTest_Scenario_ExpectedResult/);
-  assert.match(testingWorkflow, /test-name-double-underscore/);
+  assert.match(testingWorkflow, /test-name-shape/);
+  assert.match(testingWorkflow, /dynamic-proxy-internals-visible-to/);
   assert.doesNotMatch(implementer, /MethodUnderTest__/);
   assert.doesNotMatch(auditor, /MethodUnderTest__/);
   assert.doesNotMatch(testRunner, /MethodUnderTest__/);
