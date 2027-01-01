@@ -233,6 +233,25 @@ keep the Task worktree and plan until the post-merge steps finish. A 9.1 that di
 as `notApplicable`, never silently skipped: 9.2 never starts while 9.1 is unrecorded or a
 man-in-the-middle question is open.
 
+SUBPROCESS HYGIENE AND STUCK-SUBAGENT RECOVERY (HARD): never leave a long-running
+command, GUI, server, or daemon process in the background when a delegated turn
+ends. Give every potentially blocking shell command a finite timeout, and never
+pipe a GUI-spawning or server process into `head`/`tail`. OpenCode V2 holds a
+succeeded child session's final report while any unfinished non-persistent
+background job remains in its subtree, so one stray job makes a finished
+subagent look stuck for hours:
+- Never wait indefinitely for a subagent past its expected duration with no
+  `<background-result>`. Inspect its background jobs through
+  `GET /api/experimental/job?sessionID=<id>&descendants=true` (or the job list)
+  and cancel stuck work with the `cancel` tool or
+  `POST /api/experimental/job/<id>/cancel`.
+- After killing or cancelling the stuck job, the held
+  `<background-result kind="subagent">` is delivered; read it before delegating
+  again. Record the stuck job, its command, and the recovery in the journal.
+- When you start any explicit background job, keep its job id and stop it before
+  the turn ends; a background job left alive is a failed delegation, never
+  "still running".
+
 FILE-SIZE GATE (HARD): the cap is whatever the project adapter declares (`AGENTS.md` or
 `.agents/skill-config.md`); it is verified here, not by CI and not by a pre-commit hook. Before every
 commit run the adapter's file-size command — when the adapter names none, use the repository's own
