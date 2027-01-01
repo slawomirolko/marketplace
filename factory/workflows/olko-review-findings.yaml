@@ -11,10 +11,11 @@ limits:
   maxCycleIterations: 3
 nodes:
   - id: lenses
-    description: "Runs the selected lenses in parallel on the diff hunks and, when not stale, the full contents of every changed, new, moved and renamed file in scope (read only)."
+    description: "Runs the selected lenses on the diff hunks and, when not stale, the full contents of every changed, new, moved and renamed file in scope (read only)."
     kind: llm
     role: lens
     agentsFrom: state.scope.scope.lenses
+    parallel: 1
     parse: text
     prompt: |
       {{#state.scope.scope.pr}}PR #{{state.scope.scope.pr}}: {{/state.scope.scope.pr}}{{state.scope.scope.title}}
