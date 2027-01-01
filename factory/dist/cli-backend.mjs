@@ -2361,16 +2361,27 @@ function opencodeConfigDir(agent, tools = ["read"], dirs = [], limitDirs = []) {
 		};
 		fs.writeFileSync(target, `---\n${JSON.stringify(front)}\n---\n\n${definition.prompt}\n`);
 	} else if (limitDirs.length > 0) fs.writeFileSync(target, `---\n${JSON.stringify(limitedFrontmatter(definition.frontmatter, tools, limitDirs))}\n---\n\n${definition.prompt}\n`);
-	else fs.writeFileSync(target, `---\n${definition.frontmatter}\n---\n\n${definition.prompt}\n`);
+	else fs.writeFileSync(target, `---\n${JSON.stringify(workflowFrontmatter(definition.frontmatter))}\n---\n\n${definition.prompt}\n`);
 	return dir;
 }
 /**
 * An agent's front matter with `external_directory` limited to `dirs` and the temp folder, and `edit` and `bash` denied
 * when the step does not give that tool (as the Claude backend allows only the step's tools); its other fields stay as written.
 */
-function limitedFrontmatter(frontmatter, tools, dirs) {
+function workflowFrontmatter(frontmatter) {
 	const front = (0, import_dist.parse)(frontmatter) ?? {};
 	const permission = typeof front.permission === "object" && front.permission !== null ? front.permission : {};
+	return {
+		...front,
+		permission: {
+			...permission,
+			task: "deny"
+		}
+	};
+}
+function limitedFrontmatter(frontmatter, tools, dirs) {
+	const front = workflowFrontmatter(frontmatter);
+	const permission = front.permission;
 	const withheld = Object.fromEntries(["edit", "bash"].filter((tool) => !tools.includes(tool)).map((tool) => [tool, "deny"]));
 	return {
 		...front,
@@ -2488,7 +2499,13 @@ function cliWorkDir() {
 }
 /** The environment of every child process: no harness variables, no factory token and none of the settings loaded from the factory home's .env. */
 function cleanEnv() {
-	const withheld = /* @__PURE__ */ new Set(["FACTORY_TOKEN", ...homeEnv.loaded]);
+	const withheld = /* @__PURE__ */ new Set([
+		"FACTORY_TOKEN",
+		"FACTORY_TIER_MODELS",
+		"OPENCODE_CONFIG_DIR",
+		"OPENCODE_CONFIG_PROJECT_DISABLE",
+		...homeEnv.loaded
+	]);
 	const env = {};
 	for (const [name, value] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC)/.test(name) && !withheld.has(name)) env[name] = value;
 	return env;

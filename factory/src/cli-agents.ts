@@ -41,7 +41,7 @@ export function opencodeConfigDir(agent: string | AgentDefinition, tools: AgentT
   } else if (limitDirs.length > 0) {
     fs.writeFileSync(target, `---\n${JSON.stringify(limitedFrontmatter(definition.frontmatter, tools, limitDirs))}\n---\n\n${definition.prompt}\n`);
   } else {
-    fs.writeFileSync(target, `---\n${definition.frontmatter}\n---\n\n${definition.prompt}\n`);
+    fs.writeFileSync(target, `---\n${JSON.stringify(workflowFrontmatter(definition.frontmatter))}\n---\n\n${definition.prompt}\n`);
   }
   return dir;
 }
@@ -50,9 +50,15 @@ export function opencodeConfigDir(agent: string | AgentDefinition, tools: AgentT
  * An agent's front matter with `external_directory` limited to `dirs` and the temp folder, and `edit` and `bash` denied
  * when the step does not give that tool (as the Claude backend allows only the step's tools); its other fields stay as written.
  */
-function limitedFrontmatter(frontmatter: string, tools: AgentTool[], dirs: string[]): Record<string, unknown> {
+function workflowFrontmatter(frontmatter: string): Record<string, unknown> {
   const front = (parseYaml(frontmatter) ?? {}) as Record<string, unknown>;
   const permission = typeof front.permission === "object" && front.permission !== null ? (front.permission as Record<string, unknown>) : {};
+  return { ...front, permission: { ...permission, task: "deny" } };
+}
+
+function limitedFrontmatter(frontmatter: string, tools: AgentTool[], dirs: string[]): Record<string, unknown> {
+  const front = workflowFrontmatter(frontmatter);
+  const permission = front.permission as Record<string, unknown>;
   const withheld = Object.fromEntries((["edit", "bash"] as const).filter((tool) => !tools.includes(tool)).map((tool) => [tool, "deny"]));
   return { ...front, permission: { ...permission, ...withheld, external_directory: externalDirectoryPermission([...new Set([...dirs, os.tmpdir()])]) } };
 }

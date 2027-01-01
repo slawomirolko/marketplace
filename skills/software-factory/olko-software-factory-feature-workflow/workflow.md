@@ -39,7 +39,7 @@ Question mediator: `grill-with-docs` composes every user question in the user's 
 - Split tests by area and dispatch only disjoint paths:
   - `factory/app/**` viewer tests → `olko-test-first-author` with stack `react`, the acceptance criteria, target test paths, and the approved plan excerpt.
   - Node/TypeScript backend, workflow, schema, or root script tests → `olko-software-factory-typescript-implementer` in `tests-first` mode.
-- Each writer creates one failing test per acceptance criterion where practical, runs it, and reports `criterion -> test name -> failing reason`. A test that fails for a compile error, bad import, or broken fixture is fixed until it fails for the missing behavior.
+- Each writer creates one test per acceptance criterion where practical, runs it, and reports `criterion -> test name -> failing reason`. A test for new or changed behavior that fails for a compile error, bad import or broken fixture is fixed until it fails for the missing behavior. A preservation criterion, one that only requires existing behavior to remain unchanged, is a regression guard whose test passes on the baseline.
 - If a criterion cannot be tested without guessing, stop and return it to the plan gate as an open decision; never invent behavior.
 
 ## Step 6 — Implementation

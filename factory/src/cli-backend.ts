@@ -92,7 +92,7 @@ function cliWorkDir(): string {
 
 /** The environment of every child process: no harness variables, no factory token and none of the settings loaded from the factory home's .env. */
 function cleanEnv(): Record<string, string | undefined> {
-  const withheld = new Set(["FACTORY_TOKEN", ...homeEnv.loaded]);
+  const withheld = new Set(["FACTORY_TOKEN", "FACTORY_TIER_MODELS", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE", ...homeEnv.loaded]);
   const env: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(process.env)) {
     if (!/^(CLAUDE|ANTHROPIC)/.test(name) && !withheld.has(name)) {
