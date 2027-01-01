@@ -5216,6 +5216,8 @@ var RUN_INPUT_KEYS = /* @__PURE__ */ new Set([
 	"switches",
 	"idea",
 	"route",
+	"feature",
+	"slug",
 	"featureId",
 	"base",
 	"taskId",
@@ -5239,6 +5241,8 @@ var RUN_INPUT_TEXT_KEYS = /* @__PURE__ */ new Set([
 	"stateDir",
 	"publishState",
 	"idea",
+	"feature",
+	"slug",
 	"featureId",
 	"base",
 	"taskId",
@@ -5274,6 +5278,7 @@ function inputFieldError(key, value) {
 		case "pr": return Number.isInteger(value) && value > 0 ? null : "input.pr must be a positive integer";
 		case "route": return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
 		case "workflow": return typeof value === "string" && WORKFLOW_NAME.test(value) ? null : "input.workflow must be a lowercase kebab-case workflow name";
+		case "slug": return typeof value === "string" && /^[a-z0-9-]+$/.test(value) ? null : "input.slug must be a kebab-case name";
 		case "fresh":
 		case "adopt": return typeof value === "boolean" ? null : `input.${key} must be true or false`;
 		case "session": return isSessionId(value) ? null : "input.session must be eight to sixty-four letters, digits, underscores or hyphens";

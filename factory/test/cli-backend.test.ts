@@ -22,7 +22,7 @@ interface Probe {
   env: Record<string, string | null>;
 }
 
-const PROBED_ENV = ["FACTORY_TOKEN", "FACTORY_HOME_SECRET_PROBE", "FACTORY_KEPT_PROBE"];
+const PROBED_ENV = ["FACTORY_TOKEN", "FACTORY_HOME_SECRET_PROBE", "FACTORY_KEPT_PROBE", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"];
 const fakeDir = tempDir("factory fake cli ");
 const probeScript = path.join(fakeDir, "fake-cli.js");
 fs.writeFileSync(
@@ -99,6 +99,14 @@ test("a folder with spaces and cmd.exe metacharacters reaches the CLI as one --a
   }
 });
 
+test("an OpenCode agent run disables project config so an installed agent copy cannot override the generated definition", async () => {
+  const result = await cliExecutor("opencode")({ model: "sonnet", prompt: "hi", definition });
+  assert.ok(result.ok, result.error ?? "the CLI failed");
+  const probe = probeOf(result.text);
+  assert.ok(probe.env.OPENCODE_CONFIG_DIR, "the generated config folder is passed");
+  assert.equal(probe.env.OPENCODE_CONFIG_PROJECT_DISABLE, "1");
+});
+
 test("a model name with characters outside the model alphabet is refused before any CLI starts", async () => {
   for (const cli of ["claude", "opencode"] as const) {
     const result = await cliExecutor(cli)({ model: "sonnet & echo injected", prompt: "hi" });
@@ -124,10 +132,10 @@ test("the factory token and the settings from the factory home's .env do not rea
       for (const cli of ["claude", "opencode"] as const) {
         const result = await cliExecutor(cli)({ model: "sonnet", prompt: "hi" });
         assert.ok(result.ok, result.error ?? "the CLI failed");
-        assert.deepEqual(probeOf(result.text).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept" }, cli);
+        assert.deepEqual(probeOf(result.text).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, cli);
       }
       const exec = await hostExec(process.execPath, [probeScript]);
-      assert.deepEqual(probeOf((JSON.parse(exec.stdout) as { result: string }).result).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept" }, "builtin.exec");
+      assert.deepEqual(probeOf((JSON.parse(exec.stdout) as { result: string }).result).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, "builtin.exec");
     });
   } finally {
     homeEnv.loaded = loaded;

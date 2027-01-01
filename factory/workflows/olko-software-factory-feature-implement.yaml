@@ -1,12 +1,14 @@
 name: olko-software-factory-feature-implement
-version: 0.1.0
-description: "Step 6: the feature agent splits the implementation into exclusive chunks with one writer per path and a disjoint generated-artifact owner, each chunk carrying only its relevant plan excerpt, its acceptance criteria, the tests from the tests-first step and its verification commands. The react implementer owns the viewer and the TypeScript implementer owns factory/src, factory/spec, factory/workflows and the required tests and scripts; a blocked chunk goes to the user as one question with the child's options and a recommendation, and a test dispute goes back to the test author."
-source: "agents/opencode/olko-software-factory-feature.md (IMPLEMENTATION, DELEGATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 6: implementation)"
+version: 0.2.0
+description: "Step 6: the feature agent splits the implementation into exclusive chunks with one writer per path and a disjoint generated-artifact owner, each chunk carrying only its relevant plan excerpt, its acceptance criteria, the tests from the tests-first step and its verification commands. The react implementer owns the viewer and the TypeScript implementer owns factory/src, factory/spec, factory/workflows and the required tests and scripts; a blocked chunk goes to the user through the question mediator (grill-with-docs composes the child's options with a recommendation and olko-question-reviewer checks through the project question gate), and a test dispute goes back to the test author."
+source: "agents/opencode/olko-software-factory-feature.md (IMPLEMENTATION, DELEGATION, USER QUESTION GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 6: implementation)"
 entry: chunk-plan
 roles:
   orchestrator: high
   implementer: medium
   author: medium
+  planner: medium
+  reviewer: medium
 limits:
   maxCycleIterations: 4
 nodes:
@@ -79,14 +81,56 @@ nodes:
       Record the chunk result and its files under the implementation section of the plan {{state.write-plan.write-plan.planFile}}.
       Verdicts: `fix` when a rule is broken (the same chunk runs again), `stop` when it is still broken after three tries on this chunk, `blocked` when the implementer returned `Blocked:`, `dispute` when it returned `Test dispute:`, `done` otherwise.
       End with one ```json block: {"verdict": "<done|fix|stop|blocked|dispute>", "violations": ["<broken rule with the file it is in>"], "report": "<one line for the plan>"}
+  - id: blocked-question-grill
+    description: "Step 6 mediator: grill-with-docs composes the one blocked-chunk question from the implementer's Blocked: report and verbatim options with the recommendation first in the user's response language, with the proposal fields the question reviewer requires; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 6
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE blocked-chunk question for chunk {{state.chunk-next.number}} of {{state.chunk-next.total}} ({{state.chunk-next.item.title}}) of feature `{{state.write-plan.write-plan.slug}}`. Delegate nothing, ask nothing, edit nothing: read only. The workflow puts your question to the user.
+      Blocked report from chunk check: {{state.chunk-check.chunk-check.report}}
+      Implementer output:
+      {{#each.state.chunk-write}}
+      {{key}}: {{value.text}}
+      {{/each.state.chunk-write}}
+      Keep the child's options verbatim with the recommendation first and add `stop` as the third legal option when the child offered fewer than three, so exactly three choices are offered. The answer is re-dispatched to the same implementer, or `stop` ends the run.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the chunk files and the plan file), kind `decision`, and exactly three options with label, semantics and effect for the two child options and stop.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: blocked-question-review
+    description: "Step 6 mediator: olko-question-reviewer checks the grill-with-docs blocked-chunk question against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 6
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE blocked-chunk decision question of feature `{{state.write-plan.write-plan.slug}}`, chunk {{state.chunk-next.number}} (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.blocked-question-grill.blocked-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. The question hands over the implementer's Blocked: options verbatim with the recommendation first, offers exactly three legal options including stop, and names the artifacts the answer changes. Approve it unless the registry already decides this choice, the question repeats an answered decision or an option is impossible against the repository; never reword, answer or add a question.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+  - id: stop-blocked-question
+    description: "Stops when the blocked-chunk question could not be composed or approved: nothing unapproved is shown to the user and the chunk is not re-dispatched."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}): the question mediator could not compose or approve the blocked decision question, so none was put to you:\n{{state.blocked-question-grill.blocked-question-grill.blocker}}{{state.blocked-question-review.blocked-question-review.detail}}" }
   - id: ask-blocked
-    description: "Step 6: a chunk returned `Blocked:` for a new dependency, convention or unresolved behavior, so the user gets the child's options with a recommendation, and the answer re-dispatches that chunk."
+    description: "Step 6: a chunk returned `Blocked:` for a new dependency, convention or unresolved behavior, so the mediator question with the child's options and a recommendation is put to the user, and the answer re-dispatches that chunk."
     kind: interrupt
-    askedBy: chunk-write
+    askedBy: [blocked-question-grill, blocked-question-review]
     maxVisits: 6
     question:
       id: q-feature-blocked
-      text: "Chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) is blocked: {{state.chunk-check.chunk-check.report}}\n\n{{#each.state.chunk-write}}{{value.text}}\n{{/each.state.chunk-write}}Answer with the option to take (or state your own decision); the chunk is re-dispatched with it, or answer stop."
+      text: "{{state.blocked-question-review.blocked-question-review.detail}}"
   - id: chunk-dispute
     description: "Step 6: the test author resolves a `Test dispute:` against the acceptance criterion, keeping a correct test correct and fixing only a wrong one; the chunk is re-dispatched after the resolution."
     kind: llm
@@ -112,7 +156,11 @@ edges:
   - { from: chunk-write, to: chunk-check }
   - { from: chunk-check, to: chunk-write, when: 'chunk-check.chunk-check.verdict == "fix"', description: "the chunk broke a delegation rule: the same implementer runs again with the violations" }
   - { from: chunk-check, to: stop-chunks, when: 'chunk-check.chunk-check.verdict == "stop"', description: "the rules are still broken after three tries on this chunk" }
-  - { from: chunk-check, to: ask-blocked, when: 'chunk-check.chunk-check.verdict == "blocked"', description: "the implementer needs a decision it must not take alone" }
+  - { from: chunk-check, to: blocked-question-grill, when: 'chunk-check.chunk-check.verdict == "blocked"', description: "the implementer needs a decision it must not take alone: grill-with-docs composes the blocked question" }
+  - { from: blocked-question-grill, to: stop-blocked-question, when: "blocked-question-grill.blocked-question-grill.blocker != null", description: "grill-with-docs could not be loaded: nothing is asked of the user" }
+  - { from: blocked-question-grill, to: blocked-question-review, description: "the composed blocked question goes to the question reviewer" }
+  - { from: blocked-question-review, to: stop-blocked-question, when: 'blocked-question-review.blocked-question-review.verdict != "ask"', description: "the question reviewer rejected the blocked question or is blocked: nothing is shown to the user" }
+  - { from: blocked-question-review, to: ask-blocked, description: "the approved blocked question is put to the user verbatim" }
   - { from: chunk-check, to: chunk-dispute, when: 'chunk-check.chunk-check.verdict == "dispute"', description: "the implementer disputes a test: the test author decides it against the criterion" }
   - { from: chunk-check, to: chunk-next, description: "the chunk is done" }
   - { from: ask-blocked, to: stop-chunks, when: 'ask-blocked.answer == "stop"', description: "you answered stop at the blocked chunk" }

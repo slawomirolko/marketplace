@@ -267,6 +267,31 @@ test("switches reach the run input", async () => {
   assert.equal(factory.cancel(started.runId).status, "cancelled");
 });
 
+test("the feature workflow input keeps its feature request and slug", async () => {
+  const { factory, call, release } = harness();
+
+  const response = await call("POST", "/api/workflows/run", {
+    headers,
+    body: { workflow: "olko-software-factory-feature", input: { feature: "Add JSON output to the workflow validator", slug: "validate-workflows-json" } },
+  });
+  assert.equal(response.status, 200);
+  const started = response.body as StartedBody;
+  const run = factory.get(started.runId);
+  assert.equal(run.input?.feature, "Add JSON output to the workflow validator");
+  assert.equal(run.input?.slug, "validate-workflows-json");
+
+  release();
+  assert.equal(factory.cancel(started.runId).status, "cancelled");
+});
+
+test("the feature workflow input refuses a slug that is not kebab-case", async () => {
+  const { call } = harness();
+
+  const response = await call("POST", "/api/workflows/run", { headers, body: { workflow: "olko-software-factory-feature", input: { feature: "x", slug: "Not Kebab" } } });
+  assert.equal(response.status, 400);
+  assert.equal((response.body as { error: string }).error, "input.slug must be a kebab-case name");
+});
+
 test("a criteria of the factory_start cap fits the body", async () => {
   const { factory, call, release } = harness();
   const criteria = "x".repeat(20000);

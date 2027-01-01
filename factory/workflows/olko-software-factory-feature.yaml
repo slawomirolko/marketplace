@@ -1,6 +1,6 @@
 name: olko-software-factory-feature
-version: 0.1.0
-description: "Plans and implements one new Software Factory feature end to end: scope gate and worktree first, four parallel read-only investigation workers, a plan written by the feature agent and reviewed until you approve it, failing tests before implementation, chunked implementation with one writer per path, deterministic verification and code review with at most three repair rounds each (asking you when a fix would change the approved scope), an automatic commit and pull request, the Visual Studio Code inspection with the single merge, leave or stop question, cleanup only when the user explicitly requests it after relocating live sessions, and a final report in Polish. The plan lives only under plans/features/<slug> of the worktree and is never committed; the feature agent writes only that plan and delegates every code, test, configuration and skill change."
+version: 0.2.0
+description: "Plans and implements one new Software Factory feature end to end: scope gate and worktree first, four parallel read-only investigation workers, a plan written by the feature agent and reviewed until you approve it, failing tests before implementation, chunked implementation with one writer per path, deterministic verification and code review with at most three repair rounds each (asking you when a fix would change the approved scope), an automatic commit and pull request, the Visual Studio Code inspection with the single merge, leave or stop question, cleanup only when the user explicitly requests it after relocating live sessions, and a final report in Polish. Every question to the user is composed by grill-with-docs and checked by olko-question-reviewer through the project question gate before the workflow puts it to the user; the workflow never asks directly. The plan lives only under plans/features/<slug> of the worktree and is never committed; the feature agent writes only that plan and delegates every code, test, configuration and skill change."
 source: "agents/opencode/olko-software-factory-feature.md (SCOPE GATE, WORKTREE FIRST, PLAN-FIRST GATE, DELEGATION, TESTS FIRST, IMPLEMENTATION, VERIFICATION, REVIEW, AUTOMATIC DELIVERY, VS CODE AND MERGE GATE, FINAL REPORT) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 0-11; each phase is a group file)"
 entry: intake
 roles:
@@ -18,7 +18,7 @@ nodes:
     kind: group
     workflow: olko-software-factory-feature-intake
   - id: plan
-    description: "Steps 2-4: four read-only workers investigate in parallel, the feature agent writes the plan under plans/features/<slug>, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed, then the user answers approve, revise or stop."
+    description: "Steps 2-4: four read-only workers investigate in parallel, the feature agent writes the plan under plans/features/<slug>, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed, then the question mediator (grill-with-docs composing and olko-question-reviewer checking through the project gate) puts approve, revise or stop to the user."
     kind: group
     workflow: olko-software-factory-feature-plan
   - id: tests
@@ -30,15 +30,15 @@ nodes:
     kind: script
     op: builtin.pass
   - id: implement
-    description: "Step 6: exclusive implementation chunks with one writer per path, the react implementer for the viewer and the TypeScript implementer for the backend, workflows and scripts; a blocked chunk goes to the user as a question and a test dispute goes back to the test author."
+    description: "Step 6: exclusive implementation chunks with one writer per path, the react implementer for the viewer and the TypeScript implementer for the backend, workflows and scripts; a blocked chunk goes to the user through the question mediator (grill-with-docs and olko-question-reviewer) and a test dispute goes back to the test author."
     kind: group
     workflow: olko-software-factory-feature-implement
   - id: verify
-    description: "Step 7: one question first asks whether the paid real-model tests run, then the verification matrix runs in the worktree against the final diff, always the factory typecheck and tests; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the mandatory Cypress browser E2E runs against the real running viewer-server on 127.0.0.1:7340 with the real data dir and real registered projects, never a temporary viewer or a seeded project; failures go to the owning implementer and verification repeats, and the run stops after three failed repair rounds."
+    description: "Step 7: one mediator question (grill-with-docs composed, olko-question-reviewer checked) first asks whether the paid real-model tests run, then the verification matrix runs in the worktree against the final diff, always the factory typecheck and tests; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the mandatory Cypress browser E2E runs against the real running viewer-server on 127.0.0.1:7340 with the real data dir and real registered projects, never a temporary viewer or a seeded project; failures go to the owning implementer and verification repeats, and the run stops after three failed repair rounds."
     kind: group
     workflow: olko-software-factory-feature-verify
   - id: review
-    description: "Step 8: olko-review on the local diff with the changed paths, the acceptance criteria and the verification results; blocking findings go to the owning implementer, affected verification and review run again, a failed re-verification returns to its owner, and the run stops after three repair rounds."
+    description: "Step 8: olko-review on the local diff with the changed paths, the acceptance criteria and the verification results; blocking findings go to the owning implementer, a scope change is put through the question mediator (grill-with-docs and olko-question-reviewer), affected verification and review run again, a failed re-verification returns to its owner, and the run stops after three repair rounds."
     kind: group
     workflow: olko-software-factory-feature-review
   - id: deliver
@@ -46,7 +46,7 @@ nodes:
     kind: group
     workflow: olko-software-factory-feature-deliver
   - id: merge
-    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window --disable-workspace-trust, asks exactly one question with merge, leave or stop, and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
+    description: "Step 10: opens the worktree in Visual Studio Code with code --new-window --disable-workspace-trust, puts exactly one question with merge, leave or stop through the question mediator (grill-with-docs and olko-question-reviewer), and merges the pull request only on an explicit merge; leave and stop keep the pull request open, every answer goes on to the final report, the worktree stays in place unless the user explicitly requested cleanup, and cleanup then relocates live sessions and requires the worktree lifecycle manager's relocation attestation before removal."
     kind: group
     workflow: olko-software-factory-feature-merge
   - id: report

@@ -9377,6 +9377,8 @@ function createFactoryTools(factory, publicUrl, options = {}) {
 						"planning",
 						"both"
 					]).optional(),
+					feature: string().min(1).max(MAX_TEXT_INPUT_CHARS).optional(),
+					slug: string().regex(/^[a-z0-9-]+$/).optional(),
 					featureId: string().regex(/^[a-z0-9-]+$/).optional(),
 					base: string().regex(/^[\w./-]+$/).optional(),
 					taskId: string().regex(/^[\w.-]+$/).optional(),

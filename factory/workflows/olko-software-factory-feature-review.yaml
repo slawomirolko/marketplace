@@ -1,12 +1,14 @@
 name: olko-software-factory-feature-review
-version: 0.1.0
-description: "Step 8: olko-review reviews the local diff of the worktree against the base branch with the local diff, the changed paths, the acceptance criteria and the verification results. The feature agent splits the confirmed findings into blocking (bug, security, missing or partial requirement, repository rule) and non-blocking, reports findings outside the feature scope as gaps without silent scope expansion, asks the user through a question when a fix would change the approved scope, sends each allowed blocking finding to the owning implementer, reruns the affected verification and reviews again, and stops after three repair rounds with the remaining blocker; a failed re-verification goes back to its owning implementer and reruns instead of moving on to delivery."
-source: "agents/opencode/olko-software-factory-feature.md (REVIEW: treat findings outside the feature scope as a report gap, not silent scope expansion; ask the user when the fix would change the approved scope) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 8: code review, scope-change question, gap report)"
+version: 0.2.0
+description: "Step 8: olko-review reviews the local diff of the worktree against the base branch with the local diff, the changed paths, the acceptance criteria and the verification results. The feature agent splits the confirmed findings into blocking (bug, security, missing or partial requirement, repository rule) and non-blocking, reports findings outside the feature scope as gaps without silent scope expansion, puts a scope-changing fix through the question mediator (grill-with-docs composes the scope-change question and olko-question-reviewer checks it through the project question gate) before any fix, sends each allowed blocking finding to the owning implementer, reruns the affected verification and reviews again, and stops after three repair rounds with the remaining blocker; a failed re-verification goes back to its owning implementer and reruns instead of moving on to delivery."
+source: "agents/opencode/olko-software-factory-feature.md (REVIEW: treat findings outside the feature scope as a report gap, not silent scope expansion; the scope-change question goes through the question mediator, USER QUESTION GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 8: code review, scope-change question, gap report)"
 entry: local-review
 roles:
   orchestrator: high
   implementer: medium
   author: medium
+  planner: medium
+  reviewer: medium
 limits:
   maxCycleIterations: 3
 nodes:
@@ -38,14 +40,56 @@ nodes:
       A confirmed bug, security, missing or partial requirement, or repository-rule finding is blocking. A finding outside the approved feature scope is never a reason to expand the scope silently: if fixing it would change the approved scope, put it in `scopeBlocking` and compose one concise `scopeQuestion` naming the required scope change and findings and asking whether to allow it or keep them as reported gaps. Set `blocking` only for in-scope blocking findings whose fix stays inside the approved scope; put other findings and out-of-scope gaps in `nonBlocking`. The user's earlier answer to a scope-change question in this feature: {{state.ask-scope.answer}}. When it is `keep`, do not put those same scope-changing findings in `scopeBlocking` again: record them as report gaps in `nonBlocking` so they are not asked twice. When it is `allow`, treat the scope change you asked about as part of the approved scope and put those findings in `blocking`.
       Record the review, its exact scope, its verdict and its file:line evidence under the implementation section of the plan {{state.write-plan.write-plan.planFile}}. Name the owner of each blocking and scope-changing finding in `owners`: olko-react-implementer for factory/app/**, olko-software-factory-typescript-implementer for factory/src, factory/spec, factory/workflows, the Node tests and scripts, and olko-test-first-author for a test that is itself wrong.
       End with one ```json block: {"blocking": ["<in-scope blocking finding line>"], "scopeBlocking": ["<blocking finding whose fix would change the approved scope>"], "scopeQuestion": "<one question naming the scope change and findings, or empty>", "nonBlocking": ["<other finding or out-of-scope gap>"], "owners": [{"id": "<stack>", "agentName": "<the implementer who owns a blocking finding>"}], "report": "<one line for the plan>"}
+  - id: scope-question-grill
+    description: "Step 8 mediator: grill-with-docs composes the one scope-change confirmation (allow or keep) from the review findings and the feature agent's scope question in the user's response language, naming the findings and the scope change, with the proposal fields the question reviewer requires; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 4
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE scope-change question of feature `{{state.write-plan.write-plan.slug}}`, review round {{state.review-round.count}}, worktree {{state.worktree.worktree.path}}. Delegate nothing, ask nothing, edit nothing: read only. The workflow puts your question to the user.
+      Feature agent's scope question: {{state.review-check.review-check.scopeQuestion}}
+      Scope-changing blocking findings:
+      {{#state.review-check.review-check.scopeBlocking}}
+      - {{.}}
+      {{/state.review-check.review-check.scopeBlocking}}
+      Name the required scope change and findings. Offer exactly the two legal options allow (expand the approved feature scope to fix the findings) and keep (keep the approved scope unchanged and record the findings as reported gaps), with the recommended one first when the facts support it. Nothing is fixed before the answer.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the plan file and the finding paths), kind `confirmation`, and the two legal options allow and keep with label, semantics and effect.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: scope-question-review
+    description: "Step 8 mediator: olko-question-reviewer checks the grill-with-docs scope-change confirmation against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 4
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE scope-change confirmation of feature `{{state.write-plan.write-plan.slug}}`, review round {{state.review-round.count}} (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.scope-question-grill.scope-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. This operational confirmation has exactly the two legal options allow and keep, as the tool displays them; approve it when it names the scope change and the findings, never reword it, never answer it and never add an option.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+  - id: stop-scope-question
+    description: "Stops when the scope-change question could not be composed or approved: nothing unapproved is shown to the user, no fix runs and the run stops with the blocker."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at the scope-change gate: the question mediator could not compose or approve the question, so none was put to you:\n{{state.scope-question-grill.scope-question-grill.blocker}}{{state.scope-question-review.scope-question-review.detail}}" }
   - id: ask-scope
-    description: "Step 8 scope-change gate: asks you whether a confirmed blocking finding may be fixed by changing the approved feature scope. Only `allow` expands the approved scope; `keep` records those findings as reported gaps and never expands the scope; nothing is fixed before your answer."
+    description: "Step 8 scope-change gate: asks the mediator-composed and reviewer-approved question whether a confirmed blocking finding may be fixed by changing the approved feature scope. Only `allow` expands the approved scope; `keep` records those findings as reported gaps and never expands the scope; nothing is fixed before your answer."
     kind: interrupt
-    askedBy: review-check
+    askedBy: [scope-question-grill, scope-question-review]
     maxVisits: 4
     question:
       id: "q-feature-scope-change-{{state.review-round.count}}"
-      text: "{{state.review-check.review-check.scopeQuestion}}"
+      text: "{{state.scope-question-review.scope-question-review.detail}}"
       allowed: [allow, keep]
   - id: review-round
     description: "Counts the code reviews of this feature."
@@ -115,9 +159,13 @@ nodes:
     with: { reason: "Feature stopped: blocking review findings remain after {{state.review-round.count}} reviews of {{state.write-plan.write-plan.slug}}. Remaining blocker:\n{{#state.review-check.review-check.blocking}}- {{.}}\n{{/state.review-check.review-check.blocking}}Last verification: {{state.reverify.reverify.failures}}" }
 edges:
   - { from: local-review, to: review-check }
-  - { from: review-check, to: ask-scope, when: "review-check.review-check.scopeBlocking != 0", description: "a blocking finding can be fixed only by changing the approved feature scope: ask the user before any fix, never expand the scope silently" }
+  - { from: review-check, to: scope-question-grill, when: "review-check.review-check.scopeBlocking != 0", description: "a blocking finding can be fixed only by changing the approved feature scope: grill-with-docs composes the scope-change question before any fix, never expand the scope silently" }
   - { from: review-check, to: END, when: "review-check.review-check.blocking == 0 && review-check.review-check.scopeBlocking == 0", description: "no blocking finding and no scope-changing finding: delivery may start" }
   - { from: review-check, to: review-round, description: "in-scope blocking findings remain: count the review round before the fix" }
+  - { from: scope-question-grill, to: stop-scope-question, when: "scope-question-grill.scope-question-grill.blocker != null", description: "grill-with-docs could not be loaded: nothing is asked of the user" }
+  - { from: scope-question-grill, to: scope-question-review, description: "the composed scope-change question goes to the question reviewer" }
+  - { from: scope-question-review, to: stop-scope-question, when: 'scope-question-review.scope-question-review.verdict != "ask"', description: "the question reviewer rejected the scope-change question or is blocked: nothing is shown to the user" }
+  - { from: scope-question-review, to: ask-scope, description: "the approved scope-change question is put to the user verbatim" }
   - { from: ask-scope, to: review-round, when: 'ask-scope.answer == "allow" || review-check.review-check.blocking != 0', description: "you allowed the scope change, or in-scope blocking findings still need a fix: the approved scope-changing findings (only on allow) and the in-scope blocking findings are fixed; on keep the scope-changing findings stay reported gaps" }
   - { from: ask-scope, to: END, when: "review-check.review-check.blocking == 0 && review-check.review-check.scopeBlocking != 0", description: "you kept the scope unchanged and no in-scope blocking finding remains: delivery may start with the scope-changing findings recorded as gaps" }
   - { from: review-round, to: stop-review, when: "review-round.count > 3", description: "blocking findings remain after three repair rounds: stop and report the blocker" }

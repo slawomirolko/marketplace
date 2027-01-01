@@ -39,6 +39,25 @@ test("factory_start names no workflow itself and lists the inputs each workflow 
   assert.match(perWorkflow.join(""), /^- olko-claude-sync: target and targetName/m);
 });
 
+test("factory_start accepts the feature request and slug of the feature workflow", async () => {
+  const factory = new Factory(tempDir("factory-tools-"), { backend: "delegate" });
+  const server = createFactoryTools(factory, "http://127.0.0.1:7340").buildServer();
+  const client = new Client({ name: "tools-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({ name: "factory_start", arguments: { goal: "Add JSON output", workflow: "olko-software-factory-feature", input: { feature: "Add JSON output to the validator", slug: "validate-workflows-json" } } });
+    assert.notEqual(result.isError, true);
+    const runId = JSON.parse(String((result.content as { text?: string }[])[0]?.text)).runId as string;
+    const run = factory.get(runId);
+    assert.equal(run.input?.feature, "Add JSON output to the validator");
+    assert.equal(run.input?.slug, "validate-workflows-json");
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test("a tool call that fails is counted in the metrics and logged with the tool name", async () => {
   const factory = new Factory(tempDir("factory-tools-"), { backend: "delegate" });
   const tools = createFactoryTools(factory, "http://127.0.0.1:7340");

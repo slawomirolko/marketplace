@@ -2713,7 +2713,10 @@ async function runOpencode(model, prompt, { agent: named, definition, cwd, confi
 			cwd: cwd ?? cliWorkDir(),
 			env: {
 				...env,
-				...agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}
+				...agentDir ? {
+					OPENCODE_CONFIG_DIR: agentDir,
+					OPENCODE_CONFIG_PROJECT_DISABLE: "1"
+				} : {}
 			},
 			signal
 		});

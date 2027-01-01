@@ -110,6 +110,8 @@ export interface RunInput {
   switches?: Record<string, boolean>;
   idea?: string;
   route?: string;
+  feature?: string;
+  slug?: string;
   featureId?: string;
   path?: string;
   label?: string;

@@ -265,7 +265,7 @@ async function runOpencode(model: string, prompt: string, { agent: named, defini
    * nothing; that run is retried once, because it says nothing about the prompt or the agent.
    */
   const attempt = async (): Promise<{ result: CliResult; retriable: boolean }> => {
-    const res = await spawnCli("opencode", args, prompt, { cwd: cwd ?? cliWorkDir(), env: { ...env, ...(agentDir ? { OPENCODE_CONFIG_DIR: agentDir } : {}) }, signal });
+    const res = await spawnCli("opencode", args, prompt, { cwd: cwd ?? cliWorkDir(), env: { ...env, ...(agentDir ? { OPENCODE_CONFIG_DIR: agentDir, OPENCODE_CONFIG_PROJECT_DISABLE: "1" } : {}) }, signal });
     const { events, malformedLines } = parseEvents(res.stdout);
     const error = events.find((event) => event.type === "error");
     const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, reasoning: 0 };
