@@ -41,7 +41,7 @@ nodes:
       Visual Studio Code: {{state.open-editor.open-editor.detail}}
       Offer exactly the three legal options merge (merge the pull request), leave (keep the pull request open) and stop (stop here), with the recommended one first. Merging happens only on an explicit merge; leave and stop keep the pull request open, and the worktree stays in place unless the user explicitly asked for cleanup.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
-      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the pull request, branch and plan file), kind `confirmation`, and exactly three options with label, semantics and effect for merge, leave and stop.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the pull request, branch and plan file), kind `confirmation`, and exactly three option objects for merge, leave and stop, each with label, a unique semantics tag and effect exactly "advance" (never descriptive prose).
       End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
       If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
   - id: merge-question-review
@@ -58,8 +58,8 @@ nodes:
       Batch from grill-with-docs:
       {{state.merge-question-grill.merge-question-grill.text}}
       Run your PROCEDURE on the proposal it carries. It asks whether to merge the pull request and offers exactly merge, leave and stop; a confirmation never reopens a settled decision. Approve it unless it misstates the pull request, names no artifact or offers illegal options; never reword, answer or add a question.
-      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
-      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+      When .agents/skill-config.md is absent or sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: skip the registry and gate command, approve the question with the reason `gate off` and copy its text verbatim.
+      Write your table, then end with one final line as the very last line of your reply, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`. Your reply is parsed only from that last line; never omit it.
   - id: stop-merge-question
     description: "Stops when the merge-gate question could not be composed or approved: nothing unapproved is shown to the user and the pull request is not merged."
     kind: script

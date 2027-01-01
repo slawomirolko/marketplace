@@ -22,7 +22,7 @@ interface Probe {
   env: Record<string, string | null>;
 }
 
-const PROBED_ENV = ["FACTORY_TOKEN", "FACTORY_HOME_SECRET_PROBE", "FACTORY_KEPT_PROBE", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"];
+const PROBED_ENV = ["FACTORY_TOKEN", "FACTORY_HOME_SECRET_PROBE", "FACTORY_KEPT_PROBE", "FACTORY_TIER_MODELS", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"];
 const fakeDir = tempDir("factory fake cli ");
 const probeScript = path.join(fakeDir, "fake-cli.js");
 fs.writeFileSync(
@@ -128,14 +128,14 @@ test("the factory token and the settings from the factory home's .env do not rea
   const loaded = homeEnv.loaded;
   homeEnv.loaded = [...loaded, "FACTORY_HOME_SECRET_PROBE"];
   try {
-    await withEnv({ FACTORY_TOKEN: "token-probe", FACTORY_HOME_SECRET_PROBE: "home-secret", FACTORY_KEPT_PROBE: "kept" }, async () => {
+    await withEnv({ FACTORY_TOKEN: "token-probe", FACTORY_HOME_SECRET_PROBE: "home-secret", FACTORY_KEPT_PROBE: "kept", FACTORY_TIER_MODELS: "low=opencode/leaked", OPENCODE_CONFIG_DIR: "/tmp/leaked", OPENCODE_CONFIG_PROJECT_DISABLE: "1" }, async () => {
       for (const cli of ["claude", "opencode"] as const) {
         const result = await cliExecutor(cli)({ model: "sonnet", prompt: "hi" });
         assert.ok(result.ok, result.error ?? "the CLI failed");
-        assert.deepEqual(probeOf(result.text).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, cli);
+        assert.deepEqual(probeOf(result.text).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", FACTORY_TIER_MODELS: null, OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, cli);
       }
       const exec = await hostExec(process.execPath, [probeScript]);
-      assert.deepEqual(probeOf((JSON.parse(exec.stdout) as { result: string }).result).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, "builtin.exec");
+      assert.deepEqual(probeOf((JSON.parse(exec.stdout) as { result: string }).result).env, { FACTORY_TOKEN: null, FACTORY_HOME_SECRET_PROBE: null, FACTORY_KEPT_PROBE: "kept", FACTORY_TIER_MODELS: null, OPENCODE_CONFIG_DIR: null, OPENCODE_CONFIG_PROJECT_DISABLE: null }, "builtin.exec");
     });
   } finally {
     homeEnv.loaded = loaded;
@@ -172,7 +172,11 @@ test("a marketplace agent with its own permissions may leave its workspace only 
   const readOnly = JSON.parse(frontOf(opencodeConfigDir(agent, ["read"], [work], [work]))) as { permission: Record<string, unknown> };
   assert.equal(readOnly.permission.edit, "deny", "a limited step without the edit tool cannot edit");
   assert.ok(limited.model, "the agent's other front matter stays");
-  assert.equal(frontOf(opencodeConfigDir(agent, ["read"], agent.dirs)), agent.frontmatter, "a node without its own directories keeps the agent's front matter as written");
+  assert.equal(limited.permission.task, "deny", "a workflow node never delegates through the task tool");
+  const plain = JSON.parse(frontOf(opencodeConfigDir(agent, ["read"], agent.dirs))) as { model?: string; permission: Record<string, unknown> };
+  assert.equal(plain.model, (parseYaml(agent.frontmatter) as { model?: string }).model, "a node without its own directories keeps the agent's model");
+  assert.equal(plain.permission.task, "deny", "a node without its own directories cannot delegate through the task tool");
+  assert.deepEqual(plain.permission.external_directory, (parseYaml(agent.frontmatter) as { permission: { external_directory: unknown } }).permission.external_directory, "a node without its own directories keeps its external directory rules");
 });
 
 test("the shared CLI work folder comes back after the temp cleaner removed it", async () => {

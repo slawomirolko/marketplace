@@ -25,9 +25,10 @@ nodes:
       Approved plan: {{state.write-plan.write-plan.planFile}}
       Acceptance criteria: {{state.write-plan.write-plan.criteria}}
       Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
-      One phase, mechanism or file slice per chunk; give each file to exactly one chunk; parallel work only when file, fixture and generated-artifact ownership are disjoint. `factory/app/**` goes to olko-react-implementer, `factory/src/**`, `factory/spec/**`, `factory/workflows/**` and the required Node tests and root scripts to olko-software-factory-typescript-implementer in `implement` mode. Implementers must not modify the tests from the tests-first step, commit, push, or change an agent or skill file. A brief never asks for comments, plan ids or PR ids in code.
+      One phase, mechanism or file slice per chunk; give each file to exactly one chunk; parallel work only when file, fixture and generated-artifact ownership are disjoint. `factory/app/**` goes to `olko-react-implementer`; `factory/src/**`, `factory/spec/**`, `factory/workflows/**` and required root scripts go to `olko-software-factory-typescript-implementer`. Set `agentName` to exactly that agent name, never with a mode or suffix. The tests from the tests-first step already exist: never assign their files to an implementer or create a test chunk. Implementers must not modify those tests, commit, push or change an agent or skill file. A brief never asks for comments, plan ids or PR ids in code.
+      Each chunk also carries `disputeAgents` naming the test author of its stack: `olko-test-first-author` for `factory/app/**`, `olko-software-factory-typescript-implementer` for Node/TypeScript tests. Set `agentName` to exactly that agent name, never with a mode or suffix.
       Keep each chunk brief to its relevant plan excerpt, its criteria and its verification commands; never give a child the whole plan.
-      End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "", "files": ["<path>"], "artifacts": ["<generated artifact this chunk rebuilds, or empty>"], "criteria": ["<acceptance criterion>"], "brief": "<the relevant plan excerpt and what to change>", "commands": ["<verification command>"], "agents": [{"id": "<stack>", "agentName": "<the implementer of that stack>"}]}]}
+      End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "", "files": ["<path>"], "artifacts": ["<generated artifact this chunk rebuilds, or empty>"], "criteria": ["<acceptance criterion>"], "brief": "<the relevant plan excerpt and what to change>", "commands": ["<verification command>"], "agents": [{"id": "<stack>", "agentName": "<the implementer of that stack>"}], "disputeAgents": [{"id": "<stack>", "agentName": "<the test author of that stack>"}]}]}
   - id: chunk-next
     description: "Takes the next implementation chunk; when every chunk is done the implementation step is complete."
     kind: script
@@ -99,7 +100,7 @@ nodes:
       {{/each.state.chunk-write}}
       Keep the child's options verbatim with the recommendation first and add `stop` as the third legal option when the child offered fewer than three, so exactly three choices are offered. The answer is re-dispatched to the same implementer, or `stop` ends the run.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
-      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the chunk files and the plan file), kind `decision`, and exactly three options with label, semantics and effect for the two child options and stop.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the chunk files and the plan file), kind `decision`, and exactly three option objects for the two child options and stop, each with label, a unique semantics tag and effect exactly "advance" (never descriptive prose).
       End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
       If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
   - id: blocked-question-review
@@ -116,8 +117,8 @@ nodes:
       Batch from grill-with-docs:
       {{state.blocked-question-grill.blocked-question-grill.text}}
       Run your PROCEDURE on the proposal it carries. The question hands over the implementer's Blocked: options verbatim with the recommendation first, offers exactly three legal options including stop, and names the artifacts the answer changes. Approve it unless the registry already decides this choice, the question repeats an answered decision or an option is impossible against the repository; never reword, answer or add a question.
-      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
-      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+      When .agents/skill-config.md is absent or sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: skip the registry and gate command, approve the question with the reason `gate off` and copy its text verbatim.
+      Write your table, then end with one final line as the very last line of your reply, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`. Your reply is parsed only from that last line; never omit it.
   - id: stop-blocked-question
     description: "Stops when the blocked-chunk question could not be composed or approved: nothing unapproved is shown to the user and the chunk is not re-dispatched."
     kind: script
@@ -132,15 +133,17 @@ nodes:
       id: q-feature-blocked
       text: "{{state.blocked-question-review.blocked-question-review.detail}}"
   - id: chunk-dispute
-    description: "Step 6: the test author resolves a `Test dispute:` against the acceptance criterion, keeping a correct test correct and fixing only a wrong one; the chunk is re-dispatched after the resolution."
+    description: "Step 6: the test author of the chunk's stack resolves a `Test dispute:` against the acceptance criterion, keeping a correct test correct and fixing only a wrong one; the chunk is re-dispatched after the resolution."
     kind: llm
     role: author
-    agent: olko-test-first-author
+    agentsFrom: state.chunk-next.item.disputeAgents
     tools: [read, edit, bash]
     maxVisits: 6
     parse: { line: [dispute, verdict, detail] }
     prompt: |
-      Step 6: resolve the test dispute of chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) in the worktree {{state.worktree.worktree.path}}, against the acceptance criterion it proves. Never weaken a correct test to make the implementation pass; fix the test only when the criterion says the test is wrong. Change no production code, change no agent or skill file and do not commit or push.
+      Step 6: resolve the test dispute of chunk {{state.chunk-next.number}} ({{state.chunk-next.item.title}}) in the worktree {{state.worktree.worktree.path}}, against the acceptance criterion it proves. Act in tests-first mode for `olko-software-factory-typescript-implementer`, or in dispute mode for `olko-test-first-author`; never load a testing skill of another stack. Never weaken a correct test to make the implementation pass; fix the test only when the criterion says the test is wrong. Change no production code, change no agent or skill file and do not commit or push.
+      Test-author contract: {{#each.state.test-check.test-check.tests}}{{.}}; {{/each.state.test-check.test-check.tests}}
+      If the stack has no testing skill for these tests, do not guess or block when the existing tests and repository conventions settle the change; report a `Blocked:` only for an undecided dependency or convention.
       Criteria: {{#state.chunk-next.item.criteria}}{{.}}; {{/state.chunk-next.item.criteria}}
       Dispute: {{state.chunk-check.chunk-check.report}}
       End with one line: `dispute | <kept|fixed> | <one-line reason>`
