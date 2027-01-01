@@ -1,11 +1,13 @@
 name: olko-software-factory-feature-plan
-version: 0.2.0
-description: "Steps 2-4: the four read-only investigation workers report file:line evidence in parallel, the feature agent writes the only plan file under plans/features/<slug>/ from the workflow template, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed when it changed, the plan opens in Visual Studio Code, its architecture diagrams, UI section, preview link, click-path mockup and dependency diagram are checked, then you answer approve, revise or stop. A revision updates the plan and repeats the review and the question; a criterion that cannot be tested without guessing returns here as an open decision."
-source: "agents/opencode/olko-software-factory-feature.md (PLAN-FIRST GATE, DELEGATION, TESTS FIRST) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 2-4: parallel investigation, write the plan, plan review and approval)"
+version: 0.3.0
+description: "Steps 2-4: the four read-only investigation workers report file:line evidence in parallel, the feature agent writes the only plan file under plans/features/<slug>/ from the workflow template, olko-review checks it in PLAN route, confirmed findings are folded in and the plan is re-reviewed when it changed, the plan opens in Visual Studio Code, its architecture diagrams, UI section, preview link, click-path mockup and dependency diagram are checked, then the question mediator (grill-with-docs composes the approval question and olko-question-reviewer checks it through the project question gate) asks approve, revise or stop. A revision updates the plan and repeats the review and the mediator question; a criterion that cannot be tested without guessing returns here as an open decision. No question is ever put to the user directly by the feature agent."
+source: "agents/opencode/olko-software-factory-feature.md (PLAN-FIRST GATE, DELEGATION, TESTS FIRST, USER QUESTION GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md steps 2-4: parallel investigation, write the plan, plan review and approval)"
 entry: plan-enter
 roles:
   orchestrator: high
   investigator: medium
+  planner: medium
+  reviewer: medium
 limits:
   maxCycleIterations: 4
 nodes:
@@ -106,23 +108,95 @@ nodes:
     workflow: olko-review
     maxVisits: 8
     input: { plan: "{{state.write-plan.write-plan.planFile}}", criteria: "{{state.write-plan.write-plan.criteria}}", paths: "{{state.write-plan.write-plan.affectedPaths}}" }
+  - id: plan-question-grill
+    description: "Step 4 mediator: grill-with-docs composes the one plan approval question (approve, revise, stop; recommendation first) from the plan path, summary and acceptance criteria in the user's response language, with the proposal fields the question reviewer requires; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 6
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE plan approval question for feature `{{state.write-plan.write-plan.slug}}` and plan {{state.write-plan.write-plan.planFile}} (worktree {{state.worktree.worktree.path}}). Delegate nothing, ask nothing, edit nothing: read only. The workflow puts your question to the user; you never ask directly.
+      Plan summary: {{state.fold-plan.fold-plan.summary}} {{state.write-plan.write-plan.summary}}
+      Acceptance criteria: {{state.write-plan.write-plan.criteria}}
+      The user answers with exactly one of: approve, revise, stop. Name the plan path and a concise summary of scope and verification, offer all three choices with the recommended one first. This is a `kind: confirmation` gate on starting implementation; name the plan file as the artifact the answer changes.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it. Write the question concisely in that language.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty), kind `confirmation`, and exactly three options with label, semantics and effect for approve, revise and stop.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: plan-question-review
+    description: "Step 4 mediator: olko-question-reviewer checks the grill-with-docs plan approval confirmation against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 6
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE plan approval confirmation question of feature `{{state.write-plan.write-plan.slug}}` (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.plan-question-grill.plan-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. It asks whether to start implementation on that plan and offers exactly approve, revise and stop. A confirmation never reopens a settled decision; approve it unless it misstates the plan, names no artifact or offers illegal options; never reword, answer or add a question.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+  - id: plan-question-blocked
+    description: "Stops when the question mediator could not compose or approve the plan approval question: nothing unapproved is put to the user and the plan is not approved."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at the plan approval gate: the question mediator could not compose or approve a question, so none was put to you:\n{{state.plan-question-grill.plan-question-grill.blocker}}{{state.plan-question-review.plan-question-review.detail}}" }
   - id: ask-plan
-    description: "Step 4 gate: asks exactly one question with approve, revise or stop, presenting the plan path and a concise summary of scope and verification; implementation never starts without an explicit approve."
+    description: "Step 4 gate: asks exactly one mediator-composed and reviewer-approved question with approve, revise or stop, presenting the plan path and a concise summary of scope and verification; implementation never starts without an explicit approve."
     kind: interrupt
-    askedBy: [write-plan, fold-plan]
+    askedBy: [plan-question-grill, plan-question-review]
     maxVisits: 6
     question:
       id: q-feature-approve
-      text: "Plan of the feature `{{state.write-plan.write-plan.slug}}`: {{state.write-plan.write-plan.planFile}}\n\n{{state.fold-plan.fold-plan.summary}}\n\nApprove it, ask for a revision, or stop?"
+      text: "{{state.plan-question-review.plan-question-review.detail}}"
       allowed: [approve, revise, stop]
+  - id: revision-question-grill
+    description: "Step 4 revision mediator: grill-with-docs composes the one free-text revision question for the plan in the user's response language; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 5
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE open revision question after the user chose `revise` at the plan approval gate of feature `{{state.write-plan.write-plan.slug}}`.
+      Plan: {{state.write-plan.write-plan.planFile}}
+      Ask what should change in the plan, naming the section and the change; the answer is free text and the workflow puts your question to the user. Do not ask the user yourself.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement (the requested plan revision is applied after review), artifacts (never empty: the plan file), kind `confirmation`, and exactly three options with label, semantics and effect for describing the section to revise, describing the concrete change, and cancelling the revision.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: revision-question-review
+    description: "Step 4 revision mediator: olko-question-reviewer checks the grill-with-docs revision question against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 5
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE free-text plan revision question of feature `{{state.write-plan.write-plan.slug}}` (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.revision-question-grill.revision-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. It is the open request for what the owner wants changed after choosing `revise`; approve it unless it repeats an already decided rule, names no artifact or asks for a decision the artifacts already settle; never reword, answer or add a question.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
   - id: ask-revision
-    description: "Step 4: on revise, one free-text question collects what should change in the plan, so the revision is your request and never the agent's guess."
+    description: "Step 4: on revise, one mediator-composed and reviewer-approved free-text question collects what should change in the plan, so the revision is your request and never the agent's guess."
     kind: interrupt
-    askedBy: write-plan
+    askedBy: [revision-question-grill, revision-question-review]
     maxVisits: 5
     question:
       id: q-feature-revision
-      text: "What should change in the plan {{state.write-plan.write-plan.planFile}}? Name the section and the change; the revised plan is reviewed and put to you again."
+      text: "{{state.revision-question-review.revision-question-review.detail}}"
   - id: revision-round
     description: "Counts the revision rounds; the edge after it stops before a fourth round."
     kind: script
@@ -164,10 +238,18 @@ edges:
   - { from: fold-plan, to: plan-rereview, when: "fold-plan.fold-plan.changed == true", description: "a confirmed finding changed the plan: review the changed plan again before asking" }
   - { from: fold-plan, to: open-plan-editor, description: "the plan stayed as the review left it: open it in Visual Studio Code before the approval question" }
   - { from: open-plan-editor, to: plan-files }
-  - { from: plan-files, to: ask-plan }
+  - { from: plan-files, to: plan-question-grill, description: "the plan passed its shape gate: grill-with-docs composes the approval question in the user's language" }
+  - { from: plan-question-grill, to: plan-question-blocked, when: "plan-question-grill.plan-question-grill.blocker != null", description: "grill-with-docs could not be loaded: nothing is asked of the user" }
+  - { from: plan-question-grill, to: plan-question-review, description: "the composed approval question goes to the question reviewer" }
+  - { from: plan-question-review, to: plan-question-blocked, when: 'plan-question-review.plan-question-review.verdict != "ask"', description: "the question reviewer rejected the approval question or is blocked: nothing is shown to the user" }
+  - { from: plan-question-review, to: ask-plan, description: "the approved approval question is put to the user verbatim" }
   - { from: ask-plan, to: END, when: 'ask-plan.answer == "approve"', description: "you approved the plan: tests first may start" }
   - { from: ask-plan, to: plan-not-approved, when: 'ask-plan.answer == "stop"', description: "you stopped at the plan gate: nothing is implemented" }
-  - { from: ask-plan, to: ask-revision, description: "you asked for a revision: one question collects the change" }
+  - { from: ask-plan, to: revision-question-grill, description: "you asked for a revision: grill-with-docs composes the revision question" }
+  - { from: revision-question-grill, to: plan-question-blocked, when: "revision-question-grill.revision-question-grill.blocker != null", description: "grill-with-docs could not be loaded: the revision question is not asked" }
+  - { from: revision-question-grill, to: revision-question-review, description: "the composed revision question goes to the question reviewer" }
+  - { from: revision-question-review, to: plan-question-blocked, when: 'revision-question-review.revision-question-review.verdict != "ask"', description: "the question reviewer rejected the revision question or is blocked: nothing is shown to the user" }
+  - { from: revision-question-review, to: ask-revision, description: "the approved revision question is put to the user verbatim" }
   - { from: ask-revision, to: revision-round }
   - { from: revision-round, to: plan-not-approved, when: "revision-round.count >= 4", description: "the revision loop hit its fourth round without an approval: the run stops with the plan unapproved" }
   - { from: revision-round, to: revise-plan, description: "a revision round is left: apply the requested change" }

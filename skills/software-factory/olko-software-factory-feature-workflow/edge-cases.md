@@ -10,7 +10,7 @@ When the runtime cannot move the session to the worktree, do not delete the work
 Unrelated modified or untracked files in the main checkout are not part of the feature. Never copy them into the worktree, stage them, or discard them. Stage only explicit feature paths.
 
 ## Blocked child
-A child returns `Blocked:` for a new dependency, a new convention, or a decision not settled by docs or code. Present the child's options with a recommendation through the `question` tool, then re-dispatch only the blocked chunk. Never let a child choose alone.
+A child returns `Blocked:` for a new dependency, a new convention, or a decision not settled by docs or code. Present the child's options with a recommendation through the question mediator, then re-dispatch only the blocked chunk. Never let a child choose alone or ask directly with the `question` tool.
 
 ## Test disputes and unclear criteria
 - `Test dispute:`: resolve between the failing-test author and implementer using the acceptance criterion. Never weaken a correct test to make code pass; escalate to the user only when the ambiguity changes the approved scope.
@@ -20,7 +20,7 @@ A child returns `Blocked:` for a new dependency, a new convention, or a decision
 Loop the exact failure to the owning implementer, rerun the affected commands, and stop after three rounds. A missing tool, unavailable dependency, or skipped check is a reported blocker, not a pass. Paid real-model tests (`test:contract`, `test:smoke`, `test:full`) run only with explicit user consent.
 
 ## Review findings outside scope
-Report them as gaps in the final report. Expand scope only after the user approves an updated plan; never silently widen the diff.
+Report them as gaps in the final report. Expand scope only after the user approves the scope change through the question mediator; never silently widen the diff.
 
 ## `gh` or `code` unavailable
 - `gh` missing or unauthenticated: stop before PR creation, report the exact error, branch, and commit state.

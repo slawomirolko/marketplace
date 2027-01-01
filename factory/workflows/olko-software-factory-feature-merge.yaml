@@ -1,11 +1,13 @@
 name: olko-software-factory-feature-merge
-version: 0.1.0
-description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window --disable-workspace-trust <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then asks exactly one question with merge, leave or stop. Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place unless the user explicitly asks for cleanup; then live sessions are relocated to the main checkout and the worktree lifecycle manager verifies the relocation attestation before removing the worktree, and otherwise nothing is removed."
-source: "agents/opencode/olko-software-factory-feature.md (VS CODE AND MERGE GATE: leave the worktree in place unless the user explicitly asks for cleanup, any cleanup relocates live sessions before removal) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 10 and edge-cases Cleanup after merge: explicit cleanup request, relocate every live session, worktree lifecycle manager relocation attestation before removal)"
+version: 0.2.0
+description: "Step 10: opens the worktree in Visual Studio Code with a direct `code --new-window --disable-workspace-trust <absolute worktree path>` (never --wait, never the main checkout, never another editor), records the exact error when code is absent or fails and asks the question anyway, then puts exactly one question with merge, leave or stop through the question mediator (grill-with-docs composes and olko-question-reviewer checks through the project question gate). Only an explicit merge runs `gh pr merge` for that pull request; force-push and admin override are never used and a failing required check keeps the pull request open. The worktree stays in place unless the user explicitly asks for cleanup; then live sessions are relocated to the main checkout and the worktree lifecycle manager verifies the relocation attestation before removing the worktree, and otherwise nothing is removed."
+source: "agents/opencode/olko-software-factory-feature.md (VS CODE AND MERGE GATE: leave the worktree in place unless the user explicitly asks for cleanup, any cleanup relocates live sessions before removal; USER QUESTION GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 10 and edge-cases Cleanup after merge: explicit request, relocate every live session, worktree lifecycle manager relocation attestation before removal)"
 entry: open-editor
 roles:
   orchestrator: high
   publisher: medium
+  planner: medium
+  reviewer: medium
 limits:
   maxCycleIterations: 2
 nodes:
@@ -22,13 +24,54 @@ nodes:
       Run `code --new-window --disable-workspace-trust {{state.worktree.worktree.path}}` directly. Never target the main checkout {{input.project}}.
       When `code` is absent or the command fails, record the exact error and still report it; the merge question is asked anyway and no inspection is claimed.
       End with one ```json block: {"opened": <true|false>, "worktreePath": "{{state.worktree.worktree.path}}", "detail": "<the code result, or the exact error>"}
+  - id: merge-question-grill
+    description: "Step 10 mediator: grill-with-docs composes the one merge confirmation (merge, leave or stop; recommendation first) from the plan, worktree, pull request and editor result in the user's response language, with the proposal fields the question reviewer requires; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 2
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE merge-gate question for feature `{{state.write-plan.write-plan.slug}}`. Delegate nothing, ask nothing, edit nothing: read only. The workflow puts your question to the user.
+      Plan: {{state.write-plan.write-plan.planFile}}
+      Worktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}
+      Pull request: {{state.delivery-pr.delivery-pr.prUrl}}
+      Visual Studio Code: {{state.open-editor.open-editor.detail}}
+      Offer exactly the three legal options merge (merge the pull request), leave (keep the pull request open) and stop (stop here), with the recommended one first. Merging happens only on an explicit merge; leave and stop keep the pull request open, and the worktree stays in place unless the user explicitly asked for cleanup.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the pull request, branch and plan file), kind `confirmation`, and exactly three options with label, semantics and effect for merge, leave and stop.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: merge-question-review
+    description: "Step 10 mediator: olko-question-reviewer checks the grill-with-docs merge confirmation against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 2
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE merge-gate confirmation of feature `{{state.write-plan.write-plan.slug}}` (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.merge-question-grill.merge-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. It asks whether to merge the pull request and offers exactly merge, leave and stop; a confirmation never reopens a settled decision. Approve it unless it misstates the pull request, names no artifact or offers illegal options; never reword, answer or add a question.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+  - id: stop-merge-question
+    description: "Stops when the merge-gate question could not be composed or approved: nothing unapproved is shown to the user and the pull request is not merged."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at the merge gate: the question mediator could not compose or approve the merge question, so none was put to you and nothing was merged:\n{{state.merge-question-grill.merge-question-grill.blocker}}{{state.merge-question-review.merge-question-review.detail}}" }
   - id: ask-merge
-    description: "Step 10 gate: asks exactly one question with merge, leave or stop, after the pull request exists and the worktree is open in Visual Studio Code; this is the only delivery question."
+    description: "Step 10 gate: asks the mediator-composed and reviewer-approved question with merge, leave or stop, after the pull request exists and the worktree is open in Visual Studio Code; this is the only delivery question."
     kind: interrupt
-    askedBy: open-editor
+    askedBy: [merge-question-grill, merge-question-review]
     question:
       id: q-feature-merge
-      text: "Feature `{{state.write-plan.write-plan.slug}}` is delivered.\nPlan: {{state.write-plan.write-plan.planFile}}\nWorktree: {{state.worktree.worktree.path}} on branch {{state.worktree.worktree.branch}}\nPull request: {{state.delivery-pr.delivery-pr.prUrl}}\nVisual Studio Code: {{state.open-editor.open-editor.detail}}\n\nMerge the pull request, leave it open, or stop?"
+      text: "{{state.merge-question-review.merge-question-review.detail}}"
       allowed: [merge, leave, stop]
   - id: merge-pr
     description: "Step 10: on an explicit merge, runs `gh pr merge` for that pull request; never force-push, never use the admin override and never merge while a required check fails, and a failing merge keeps the pull request open."
@@ -82,7 +125,11 @@ nodes:
       First verify both facts and the relocation attestation: your own current working directory resolves to {{input.project}} and not to the worktree; the relocation verdict is pass; and no live session still resolves the worktree as its project root. If any check fails, remove nothing, keep the worktree and report cleanup-ready with the exact worktree path, branch and removal command for the user to run from a session opened in the main checkout. Only after verified relocation, remove exactly the worktree {{state.worktree.worktree.path}} as the final action (for example `git -C {{input.project}} worktree remove <worktreePath>`), touch nothing else in the main checkout, and remove no other worktree, branch or file.
       End with one line, the verdict in lowercase: `cleanup | <pass|cleanup-ready|fail> | <the removed worktree path, or the worktree path, branch and removal command>`
 edges:
-  - { from: open-editor, to: ask-merge }
+  - { from: open-editor, to: merge-question-grill, description: "the editor step ended: grill-with-docs composes the one merge-gate question" }
+  - { from: merge-question-grill, to: stop-merge-question, when: "merge-question-grill.merge-question-grill.blocker != null", description: "grill-with-docs could not be loaded: nothing is asked of the user and nothing is merged" }
+  - { from: merge-question-grill, to: merge-question-review, description: "the composed merge question goes to the question reviewer" }
+  - { from: merge-question-review, to: stop-merge-question, when: 'merge-question-review.merge-question-review.verdict != "ask"', description: "the question reviewer rejected the merge question or is blocked: nothing is shown to the user and nothing is merged" }
+  - { from: merge-question-review, to: ask-merge, description: "the approved merge question is put to the user verbatim" }
   - { from: ask-merge, to: merge-pr, when: 'ask-merge.answer == "merge"', description: "you answered merge: this pull request is merged, never with a force-push or an admin override" }
   - { from: ask-merge, to: cleanup-request, description: "you answered leave or stop: nothing is merged and the pull request stays open; cleanup runs only if the user explicitly asked for it" }
   - { from: merge-pr, to: cleanup-request, description: "the merge step ended: check whether the user explicitly asked for cleanup before ending; the worktree stays in place by default" }

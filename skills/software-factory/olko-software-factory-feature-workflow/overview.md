@@ -4,7 +4,7 @@
 Plan and implement one new feature in the Software Factory repository through OpenCode. The workflow keeps the quality gates that matter for Software Factory and leaves out the multi-project machinery that does not apply: no YouTrack, backlog publishing, Obsidian, E2E matrix, memory merge gates, Docker Compose isolation, marketplace promotion, or factory YAML workflow authoring.
 
 ## Scope
-- In scope: new functionality in the Software Factory repository (`factory/src`, `factory/app`, `factory/spec`, `factory/workflows`, `factory/test`, `factory/app/tests`, `factory/py` only when the feature requires it, and root `scripts` only when the marketplace registry requires it).
+- In scope: new functionality in the Software Factory repository, the repository that contains `factory/` — the Marketplace repository in this project (`factory/src`, `factory/app`, `factory/spec`, `factory/workflows`, `factory/test`, `factory/app/tests`, `factory/py` only when required, and root `scripts` only when the marketplace registry requires it). A checkout or worktree path containing `marketplace` is that repository, not another project.
 - Out of scope: bug fixes, refactors, documentation-only changes, marketplace skill sync, and other projects. Stop and report when the request is not a new feature.
 
 ## Artifacts
@@ -16,11 +16,11 @@ Plan and implement one new feature in the Software Factory repository through Op
 - VS Code opened on the worktree and one merge decision from the user.
 
 ## Gates
-1. Plan approved by the user after `olko-review-orchestrator` PLAN ROUTE.
+1. Plan approved by the user after `olko-review-orchestrator` PLAN ROUTE, asked through the question mediator (`grill-with-docs`, checked by `olko-question-reviewer` through the project question gate when configured).
 2. Tests fail for the right reason before implementation starts.
-3. Deterministic verification passes with no skipped or substituted command.
-4. Review has no blocking findings.
-5. Commit and pull request run without asking; merge runs only after the explicit merge answer following VS Code inspection.
+3. Deterministic verification passes with no skipped or substituted command; paid tests run only after explicit consent through the mediator.
+4. Review has no blocking findings; any scope-change question goes through the mediator before a code change.
+5. Commit and pull request run without asking; merge runs only after the explicit merge answer through the mediator following VS Code inspection.
 
 ## Default verification commands
 Run from the worktree. Resolve overrides from the project adapter first; use repository-documented commands from `factory/package.json` and `AGENTS.md` when they differ.

@@ -422,6 +422,39 @@ test("the skill workflow and the feature agent require the Architecture section 
   }
 });
 
+test("every user question of the feature workflow goes through grill-with-docs and the question reviewer", () => {
+  const workflowsDir = path.join(root, "factory", "workflows");
+  const files = fs.readdirSync(workflowsDir).filter((name) => /^olko-software-factory-feature.*\.ya?ml$/.test(name));
+  assert.ok(files.length > 0, "the feature workflow files exist");
+  let questions = 0;
+  for (const name of files) {
+    const text = read(path.join(workflowsDir, name));
+    const starts = [...text.matchAll(/^  - id: ([\w-]+)\s*$/gm)];
+    const nodes = starts.map((match, index) => ({
+      id: match[1],
+      body: text.slice(match.index, starts[index + 1]?.index ?? text.length),
+    }));
+    for (const node of nodes.filter((candidate) => /^    kind: interrupt\s*$/m.test(candidate.body))) {
+      questions += 1;
+      const asked = node.body.match(/^\s+askedBy:\s*\[([^\]]*)\]/m) ?? node.body.match(/^\s+askedBy:\s*([\w-]+)\s*$/m);
+      assert.ok(asked, `${name} node ${node.id} names its mediator through askedBy`);
+      const askedIds = [...asked[1].matchAll(/[\w-]+/g)].map((match) => match[0]);
+      const mediators = nodes.filter((candidate) => askedIds.includes(candidate.id));
+      assert.ok(mediators.some((candidate) => /^    skill: grill-with-docs\s*$/m.test(candidate.body)), `${name} node ${node.id} is asked by a grill-with-docs node`);
+      assert.ok(mediators.some((candidate) => /^    agent: olko-question-reviewer\s*$/m.test(candidate.body)), `${name} node ${node.id} is asked by an olko-question-reviewer node`);
+    }
+  }
+  assert.ok(questions >= 6, "the feature workflow asks its approval, revision, blocked, paid-test, scope-change and merge questions");
+  const rootWorkflow = read(FEATURE_WORKFLOW);
+  const version = rootWorkflow.match(/^version:\s*(\d+)\.(\d+)\.(\d+)/m);
+  assert.ok(version, "the root feature workflow carries a semantic version");
+  assert.ok(Number(version[1]) > 0 || Number(version[2]) >= 2, `the root feature workflow version is bumped past 0.1.0 (got ${version[0]})`);
+  const agent = read(FEATURE_AGENT);
+  assert.match(agent, /^\s+question: deny\s*$/m, "the feature agent cannot ask the question tool directly");
+  assert.match(agent, /^\s+grill-with-docs: allow\s*$/m, "the feature agent may load grill-with-docs");
+  assert.match(agent, /USER QUESTION GATE \(HARD\)/, "the feature agent states the question mediator gate");
+});
+
 test("the plan gate rejects a plan whose Architecture section carries no diagram", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plan-eval-architecture-"));
   fs.mkdirSync(path.join(dir, "ui"), { recursive: true });

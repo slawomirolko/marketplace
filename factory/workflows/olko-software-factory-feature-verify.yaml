@@ -1,21 +1,60 @@
 name: olko-software-factory-feature-verify
-version: 0.1.0
-description: "Step 7: before the matrix runs, one question asks whether to run the paid real-model tests, which cost money and run only with your explicit consent; skipping them is recorded as skipped by your choice and never as PASS. The feature agent then runs the verification matrix from the workflow skill in the worktree against the final diff, always the factory typecheck and tests and the viewer tests, workflow validation, build, root script tests or integration tests whose paths changed; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the Cypress browser E2E `cd factory && pnpm --dir app test:e2e` is mandatory and runs against the real running viewer-server on `127.0.0.1:7340` (FACTORY_VIEWER_PORT) with the real data dir (`FACTORY_DATA_DIR` or `~/.skill-factory`) and real registered projects, never a spawned temporary viewer, a seeded `e2e-project` or a skipped spec; its command and outcome go into `commands`, and a failure blocks verification with olko-react-implementer as the owner; a missing or wrong viewer, data dir, real project, browser or measured session is a failure, not a skip. A failed or unavailable command is recorded with its exit code and first actionable failure, never skipped and never reported as PASS. Failures go to the owning implementers and verification repeats, and the run stops after three failed repair rounds."
-source: "agents/opencode/olko-software-factory-feature.md (VERIFICATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 7: deterministic verification)"
-entry: ask-paid-tests
+version: 0.2.0
+description: "Step 7: before the matrix runs, the question mediator (grill-with-docs composing and olko-question-reviewer checking through the project question gate) asks whether to run the paid real-model tests, which cost money and run only with your explicit consent; skipping them is recorded as skipped by your choice and never as PASS. The feature agent then runs the verification matrix from the workflow skill in the worktree against the final diff, always the factory typecheck and tests and the viewer tests, workflow validation, build, root script tests or integration tests whose paths changed; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the Cypress browser E2E `cd factory && pnpm --dir app test:e2e` is mandatory and runs against the real running viewer-server on `127.0.0.1:7340` (FACTORY_VIEWER_PORT) with the real data dir (`FACTORY_DATA_DIR` or `~/.skill-factory`) and real registered projects, never a spawned temporary viewer, a seeded `e2e-project` or a skipped spec; its command and outcome go into `commands`, and a failure blocks verification with olko-react-implementer as the owner; a missing or wrong viewer, data dir, real project, browser or measured session is a failure, not a skip. A failed or unavailable command is recorded with its exit code and first actionable failure, never skipped and never reported as PASS. Failures go to the owning implementers and verification repeats, and the run stops after three failed repair rounds."
+source: "agents/opencode/olko-software-factory-feature.md (VERIFICATION, USER QUESTION GATE) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 7: deterministic verification)"
+entry: paid-question-grill
 roles:
   orchestrator: high
   implementer: medium
+  planner: medium
+  reviewer: medium
 limits:
   maxCycleIterations: 4
 nodes:
+  - id: paid-question-grill
+    description: "Step 7 mediator: grill-with-docs composes the one paid-test consent question (run or skip, cost and explicit consent named) in the user's response language with the proposal fields the question reviewer requires; it edits nothing and asks nothing itself."
+    kind: llm
+    role: planner
+    skill: grill-with-docs
+    tools: [read]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 4
+    parse: { json: ["question?", "proposal?", "blocker?"] }
+    prompt: |
+      Compose the ONE paid-test consent question for feature `{{state.write-plan.write-plan.slug}}` in worktree {{state.worktree.worktree.path}}. Delegate nothing, ask nothing, edit nothing: read only. The workflow puts your question to the user.
+      The matrix always runs `cd factory && pnpm typecheck` and `cd factory && pnpm test`, plus the free commands whose paths changed; the paid real-model tests cost money and run only with the user's explicit consent. Offer the two legal options run and skip, naming that skipping is recorded as skipped by the user's choice and never as PASS.
+      Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty: the verification report and plan file), kind `confirmation`, and the two legal options run and skip with label, semantics and effect.
+      End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
+      If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
+  - id: paid-question-review
+    description: "Step 7 mediator: olko-question-reviewer checks the grill-with-docs paid-test consent confirmation against the decision registry before the user sees it; when the project adapter configures no gate it approves with reason gate off, and it never rewords, answers or adds a question."
+    kind: llm
+    role: reviewer
+    agent: olko-question-reviewer
+    tools: [read, bash]
+    dirs: ["{{input.project}}", "{{state.worktree.worktree.path}}"]
+    maxVisits: 4
+    parse: { line: [gate, verdict, detail] }
+    prompt: |
+      Review this ONE paid-test consent confirmation of feature `{{state.write-plan.write-plan.slug}}` (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default plans/features/{{state.write-plan.write-plan.slug}}/questions.json); plan: {{state.write-plan.write-plan.planFile}}.
+      Batch from grill-with-docs:
+      {{state.paid-question-grill.paid-question-grill.text}}
+      Run your PROCEDURE on the proposal it carries. This operational confirmation has exactly the two legal options run and skip, as the tool displays them; approve it when it names the cost, the explicit consent and both choices, never reword it, never answer it and never add an option.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
+  - id: stop-paid-question
+    description: "Stops when the paid-test consent question could not be composed or approved: nothing unapproved is shown to the user and the verification matrix does not run."
+    kind: script
+    op: builtin.stop
+    with: { reason: "Feature stopped at verification: the question mediator could not compose or approve the paid-test consent question, so none was put to you:\n{{state.paid-question-grill.paid-question-grill.blocker}}{{state.paid-question-review.paid-question-review.detail}}" }
   - id: ask-paid-tests
-    description: "Step 7 gate: asks one question before the matrix runs, whether this verification runs the paid real-model tests, because they cost money and run only with your explicit consent; the answer is the only permission the matrix has for those commands."
+    description: "Step 7 gate: asks the mediator-composed and reviewer-approved question before the matrix runs, whether this verification runs the paid real-model tests, because they cost money and run only with your explicit consent; the answer is the only permission the matrix has for those commands."
     kind: interrupt
-    askedBy: [verify-matrix]
+    askedBy: [paid-question-grill, paid-question-review]
     question:
       id: q-feature-paid-tests
-      text: "Verification of the feature `{{state.write-plan.write-plan.slug}}` in the worktree {{state.worktree.worktree.path}}.\nThe matrix always runs `cd factory && pnpm typecheck` and `cd factory && pnpm test`, plus the free commands whose paths changed; the paid real-model tests run only with your explicit consent.\nRun the paid real-model tests, or skip them?"
+      text: "{{state.paid-question-review.paid-question-review.detail}}"
       allowed: [run, skip]
   - id: verify-matrix
     description: "Step 7: runs the verification matrix in the worktree against the final diff, records the exact command, exit code and first actionable failure of each one, and names the implementers who own the failures; when the diff touches factory/app/src/**, factory/app/dist/**, factory/app/e2e/** or factory/app/cypress/** the Cypress browser E2E runs as a mandatory gate against the real running viewer-server on 127.0.0.1:7340 (FACTORY_VIEWER_PORT) with the real data dir (FACTORY_DATA_DIR or ~/.skill-factory) and real registered projects, never a temporary viewer, a seeded e2e-project or a skipped spec; its command and outcome go into commands, and a failure or a missing real viewer/data/project/browser/measured session blocks verification with olko-react-implementer as the owner; the paid real-model tests run only when your consent answer was run."
@@ -58,6 +97,10 @@ nodes:
     op: builtin.stop
     with: { reason: "Feature stopped: the verification matrix of {{state.write-plan.write-plan.slug}} still fails after {{state.repair-round.count}} repair rounds. Blocking failures:\n{{#state.verify-matrix.verify-matrix.failures}}- {{.}}\n{{/state.verify-matrix.verify-matrix.failures}}" }
 edges:
+  - { from: paid-question-grill, to: stop-paid-question, when: "paid-question-grill.paid-question-grill.blocker != null", description: "grill-with-docs could not be loaded: nothing is asked of the user" }
+  - { from: paid-question-grill, to: paid-question-review, description: "the composed consent question goes to the question reviewer" }
+  - { from: paid-question-review, to: stop-paid-question, when: 'paid-question-review.paid-question-review.verdict != "ask"', description: "the question reviewer rejected the consent question or is blocked: nothing is shown to the user" }
+  - { from: paid-question-review, to: ask-paid-tests, description: "the approved consent question is put to the user verbatim" }
   - { from: ask-paid-tests, to: verify-matrix, description: "the consent question is answered: the matrix runs and the paid real-model tests follow the answer" }
   - { from: verify-matrix, to: END, when: 'verify-matrix.verify-matrix.verdict == "pass"', description: "every command of the matrix passed on the final diff: the code review follows" }
   - { from: verify-matrix, to: stop-verify, when: "repair-round.count >= 3", description: "still failing after three repair rounds: the run stops with the blocker" }

@@ -45,7 +45,7 @@ The directory `plans/features/` is listed in `.gitignore`; the plan is local wor
 ```
 
 ## One-question merge gate
-After opening VS Code on the worktree, ask only:
+After opening VS Code on the worktree, the question mediator composes the question and the workflow asks only:
 
 ```text
 Otworzyłem worktree w VS Code. Co zrobić z PR #123?

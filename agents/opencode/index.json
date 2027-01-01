@@ -823,7 +823,8 @@
         "olko-software-factory-feature-workflow",
         "olko-software-factory-typescript",
         "olko-factory-workflow-yaml",
-        "olko-design-rules"
+        "olko-design-rules",
+        "grill-with-docs"
       ],
       "delegates": [
         "olko-worktree-lifecycle-manager",

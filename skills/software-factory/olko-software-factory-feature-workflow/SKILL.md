@@ -7,7 +7,7 @@ description: "End-to-end OpenCode workflow for one new Software Factory feature:
 # olko-software-factory-feature-workflow
 
 ## Routing Summary
-Guide one new Software Factory feature through planning and implementation in OpenCode. The workflow starts in a fresh worktree and branch, investigates the repository, writes and reviews a short plan in `plans/features/<slug>/plan.md`, implements tests-first, verifies with the repository commands, reviews the diff, commits and opens a pull request automatically, then opens VS Code and asks only whether to merge.
+Guide one new Software Factory feature through planning and implementation in OpenCode. The workflow starts in a fresh worktree and branch, investigates the repository, writes and reviews a short plan in `plans/features/<slug>/plan.md`, implements tests-first, verifies with the repository commands, reviews the diff, commits and opens a pull request automatically, then opens VS Code and asks only whether to merge. Every user question goes through the question mediator (`grill-with-docs`, checked by `olko-question-reviewer` through the project question gate when configured) before it is put to the user; the workflow never asks directly.
 
 ## Project adaptation
 Read `.agents/skill-config.md` and, when present, `.agents/skills/olko-software-factory-feature-workflow/project.md` before applying defaults. Precedence is configuration, project adapter, `AGENTS.md`, then this skill. This skill never loads another skill automatically; the calling agent loads only the skills it needs.

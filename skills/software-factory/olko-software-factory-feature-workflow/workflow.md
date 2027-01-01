@@ -2,8 +2,10 @@
 
 Follow these steps in order. All file reads, edits, test runs, and Git operations after step 1 use the worktree path returned by the worktree manager. When the runtime has a session-move capability, move the orchestrator session to the worktree and verify the resolved project directory before dispatching children.
 
+Question mediator: `grill-with-docs` composes every user question in the user's response language; when `.agents/skill-config.md` sets `questionReviewerAgent` and `questionGateCommand`, `olko-question-reviewer` checks it against the decision registry before the user sees it. Never call the `question` tool directly.
+
 ## Step 0 — Intake and scope gate
-- Confirm the request is a new feature in Software Factory. If it is a bug fix, refactor, documentation change, marketplace sync, or another project, stop and report the mismatch without creating a worktree.
+- Confirm the request is a new feature in Software Factory: the repository that contains `factory/`, which is this Marketplace repository, so a path containing `marketplace` is in scope when the feature targets `factory/**` or the root scripts the factory uses. If it is a bug fix, refactor, documentation change, marketplace catalog sync, or another project, stop and report the mismatch without creating a worktree.
 - Choose a short kebab-case slug and list the affected Software Factory areas.
 - Read `AGENTS.md`, the nearest scoped agent instructions, and `factory/package.json` plus `factory/tsconfig.json` when TypeScript is in scope.
 - Check `git status --short` in the main checkout and preserve existing unrelated changes.
@@ -30,8 +32,8 @@ Follow these steps in order. All file reads, edits, test runs, and Git operation
 - Require the plan's shape: `## Dependencies` with a Mermaid diagram; `## Architecture` with at least two fenced `mermaid` diagrams that show how the change works, the data flow and the module and route dependencies; `## Goal` as a list whose first item is a Markdown link to `ui/preview.html`; `## UI` naming the exact viewer view and component with an ASCII wireframe and the screenshots to capture, or exactly `No UI change`. Whenever the UI section declares a change, the plan agent creates `ui/preview.html` beside the plan as a click path with at least three `data-step` screens `1..n` in document order, exactly one `data-arrow="next"` between each consecutive pair, a `data-zoom="last"` on the last screen as a zoom on the new control and the `data-filter="step"` switch the renderer uses. The agent edits only `plans/**`.
 - Before the approval question, open the plan in Visual Studio Code with a direct `code --new-window --disable-workspace-trust <absolute plan path>`; never use `--wait` and never target the main checkout. A missing or failing `code` is recorded as the exact error, and the question still runs.
 - The plan gate `builtin.planFiles` reads the plan, its `## Architecture` diagrams and its preview before you are asked: a missing architecture section, fewer than two `mermaid` diagrams, or a missing preview path, link, step, zoom or filter stops the run with that exact gap, while a plan whose UI section says `No UI change` needs no preview file.
-- Ask the user through the `question` tool: approve, revise, or stop. Present the plan path and a concise summary of scope and verification.
-- On `revise`, update the plan and repeat review and the gate. On `stop`, report the plan path and stop. On `approve`, continue to step 5.
+- Ask through the question mediator: approve, revise, or stop, presenting the plan path and a concise summary of scope and verification.
+- On `revise`, the same mediator asks one free-text question for the requested plan change, then update the plan and repeat review and the gate. On `stop`, report the plan path and stop. On `approve`, continue to step 5.
 
 ## Step 5 — Tests first
 - Split tests by area and dispatch only disjoint paths:
@@ -45,10 +47,11 @@ Follow these steps in order. All file reads, edits, test runs, and Git operation
   - `factory/app/**` → `olko-react-implementer`.
   - `factory/src/**`, `factory/spec/**`, `factory/workflows/**`, Node tests, and root script changes required by the feature → `olko-software-factory-typescript-implementer` in `implement` mode.
 - Pass each implementer only its chunk, relevant plan excerpt, acceptance criteria, tests from step 5, and verification commands. Implementers must not edit the tests from step 5, commit, push, or change agent/skill files.
-- If a child returns `Blocked:` for a new dependency, convention, or unresolved behavior, stop that chunk and ask the user through the `question` tool with the child's options and a recommendation. Re-dispatch with the answer.
+- If a child returns `Blocked:` for a new dependency, convention, or unresolved behavior, stop that chunk and put the question through the mediator with the child's options and a recommendation. Re-dispatch with the answer.
 - If a child returns `Test dispute:`, resolve it with the test author using the acceptance criterion; never weaken a correct test to make implementation pass.
 
 ## Step 7 — Deterministic verification
+- Before the matrix runs, the question mediator asks whether to run the paid real-model tests; skipping them is recorded as skipped by the user's choice and never as PASS. Paid tests run only on explicit consent.
 - Run the commands selected from the verification matrix against the final diff in the worktree, including the build when `factory/src` or `factory/app` changed and the marketplace script tests when root scripts, registry, skills, or agents changed.
 - When the diff touches `factory/app/src/**`, `factory/app/dist/**`, `factory/app/e2e/**` or `factory/app/cypress/**`, run the Cypress browser E2E `cd factory && pnpm --dir app test:e2e` against the real running viewer-server on `127.0.0.1:7340` (FACTORY_VIEWER_PORT) with the real data dir (`FACTORY_DATA_DIR` or `~/.skill-factory`) and real registered projects; never a temporary viewer, a seeded `e2e-project` or a skipped spec.
 - Do not skip a failed or unavailable command. Record the exact command, exit code, and first actionable failure.
@@ -57,7 +60,7 @@ Follow these steps in order. All file reads, edits, test runs, and Git operation
 ## Step 8 — Code review
 - Delegate `olko-review-orchestrator` REVIEW ROUTE with the local diff range, changed paths, acceptance criteria, and verification results. It runs the read-only lenses and verifier.
 - Block delivery on confirmed bug, security, requirements, or repo-rule findings. Send each blocking finding to the owning implementer, then rerun affected verification and review. Stop after three repair rounds and report the remaining blocker.
-- Treat findings outside the feature scope as a report gap, not as silent scope expansion; ask the user only when the fix would change the approved scope.
+- Treat findings outside the feature scope as a report gap, not as silent scope expansion; when a fix would change the approved scope, put the allow/keep question through the mediator before changing any code.
 
 ## Step 9 — Automatic commit and pull request
 - Without asking the user, ensure generated artifacts are current: run `cd factory && pnpm build` when `factory/src/**` or `factory/app/**` changed, and include the rebuilt committed `factory/dist` or `factory/app/dist` files.
@@ -71,7 +74,7 @@ Follow these steps in order. All file reads, edits, test runs, and Git operation
 ## Step 10 — VS Code inspection and merge decision
 - Open the worktree in Visual Studio Code with `code --new-window --disable-workspace-trust <absolute worktree path>` by direct shell invocation. Never use `--wait`, never target the main checkout, and never substitute another editor.
 - If the `code` command is absent or fails, record the exact error and continue to ask the merge question without claiming inspection succeeded.
-- Ask exactly one `question`: `merge` (merge the PR), `leave` (keep the PR open), or `stop` (stop reporting). This is the only delivery question.
+- Put exactly one question through the mediator, never directly with the `question` tool: `merge` (merge the PR), `leave` (keep the PR open), or `stop` (stop reporting). This is the only delivery question.
 - On `merge`, run `gh pr merge` for the PR only after the answer; never force-push or use admin overrides. If required checks fail or the merge command fails, keep the PR open and report the failure. On `leave` or `stop`, do not merge.
 - Leave the worktree in place unless the user explicitly asks for cleanup. If cleanup is requested, relocate all live sessions out of the worktree before removal and follow the worktree lifecycle safety rules.
 

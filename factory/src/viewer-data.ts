@@ -396,8 +396,8 @@ const MAX_INPUT_KEYS = 30;
 const MAX_INPUT_TEXT = 20000;
 const MAX_INPUT_ITEMS = 50;
 const INPUT_PATH_KEYS = ["project", "marketplace", "factory", "target", "olko", "user", "workflowsDir"] as const;
-const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "featureId", "base", "taskId", "adopt", "workflowsDir", "workflow", "session", "sessionTool"]);
-const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "featureId", "base", "taskId", "workflowsDir", "workflow", "session"]);
+const RUN_INPUT_KEYS = new Set(["repo", "pr", "fresh", "plan", "criteria", "project", "marketplace", "factory", "artifacts", "target", "targetName", "olko", "user", "stateDir", "publishState", "switches", "idea", "route", "feature", "slug", "featureId", "base", "taskId", "adopt", "workflowsDir", "workflow", "session", "sessionTool"]);
+const RUN_INPUT_TEXT_KEYS = new Set(["repo", "plan", "criteria", "project", "marketplace", "factory", "target", "targetName", "olko", "user", "stateDir", "publishState", "idea", "feature", "slug", "featureId", "base", "taskId", "workflowsDir", "workflow", "session"]);
 const RUN_ROUTES = new Set(["discovery", "planning", "both"]);
 const SWITCH_NAME = /^[a-z][a-z0-9-]*$/;
 const ARTIFACT_NAME = /^[a-z0-9-]+$/;
@@ -431,6 +431,8 @@ function inputFieldError(key: string, value: unknown): string | null {
       return typeof value === "string" && RUN_ROUTES.has(value) ? null : "input.route must be discovery, planning or both";
     case "workflow":
       return typeof value === "string" && WORKFLOW_NAME.test(value) ? null : "input.workflow must be a lowercase kebab-case workflow name";
+    case "slug":
+      return typeof value === "string" && /^[a-z0-9-]+$/.test(value) ? null : "input.slug must be a kebab-case name";
     case "fresh":
     case "adopt":
       return typeof value === "boolean" ? null : `input.${key} must be true or false`;
