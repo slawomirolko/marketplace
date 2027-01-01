@@ -19,7 +19,6 @@ nodes:
     description: "Step 2: the flow, test, runtime and readiness workers investigate in parallel, read only, each in its own remit with real file:line evidence and a candidate file and test list; they never edit a file and never ask a plan question."
     kind: llm
     role: investigator
-    parallel: 1
     maxVisits: 3
     dirs: ["{{input.project}}"]
     agents:
@@ -124,7 +123,7 @@ nodes:
       Acceptance criteria: {{state.write-plan.write-plan.criteria}}
       The user answers with exactly one of: approve, revise, stop. Name the plan path and a concise summary of scope and verification, offer all three choices with the recommended one first. This is a `kind: confirmation` gate on starting implementation; name the plan file as the artifact the answer changes.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it. Write the question concisely in that language.
-      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty), kind `confirmation`, and exactly three option objects for approve, revise and stop, each with label, a unique semantics tag and effect exactly "advance" (never descriptive prose).
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement, artifacts (never empty), kind `confirmation`, and exactly three options with label, semantics and effect for approve, revise and stop.
       End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
       If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
   - id: plan-question-review
@@ -141,8 +140,8 @@ nodes:
       Batch from grill-with-docs:
       {{state.plan-question-grill.plan-question-grill.text}}
       Run your PROCEDURE on the proposal it carries. It asks whether to start implementation on that plan and offers exactly approve, revise and stop. A confirmation never reopens a settled decision; approve it unless it misstates the plan, names no artifact or offers illegal options; never reword, answer or add a question.
-      When .agents/skill-config.md is absent or sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: skip the registry and gate command, approve the question with the reason `gate off` and copy its text verbatim.
-      Write your table, then end with one final line as the very last line of your reply, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`. Your reply is parsed only from that last line; never omit it.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
   - id: plan-question-blocked
     description: "Stops when the question mediator could not compose or approve the plan approval question: nothing unapproved is put to the user and the plan is not approved."
     kind: script
@@ -171,7 +170,7 @@ nodes:
       Plan: {{state.write-plan.write-plan.planFile}}
       Ask what should change in the plan, naming the section and the change; the answer is free text and the workflow puts your question to the user. Do not ask the user yourself.
       Language: read userResponseLanguage from .agents/skill-config.md in {{input.project}} (unset: the language of the user's latest message). An explicit language request from the user in this conversation overrides it.
-      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement (the requested plan revision is applied after review), artifacts (never empty: the plan file), kind `confirmation`, and exactly three option objects for describing the section to revise, describing the concrete change and cancelling the revision, each with label, a unique semantics tag and effect exactly "advance" (never descriptive prose).
+      The proposal must carry the input contract of olko-question-reviewer: cluster, topic, topicTerms, questionText, decisionStatement (the requested plan revision is applied after review), artifacts (never empty: the plan file), kind `confirmation`, and exactly three options with label, semantics and effect for describing the section to revise, describing the concrete change, and cancelling the revision.
       End with one ```json block: {"question": "<the question text>", "proposal": "<the one proposal as JSON text>", "blocker": null}
       If the skill cannot be loaded, ask nothing and end with {"question": "", "proposal": "", "blocker": "grill-with-docs cannot be loaded"}.
   - id: revision-question-review
@@ -188,8 +187,8 @@ nodes:
       Batch from grill-with-docs:
       {{state.revision-question-grill.revision-question-grill.text}}
       Run your PROCEDURE on the proposal it carries. It is the open request for what the owner wants changed after choosing `revise`; approve it unless it repeats an already decided rule, names no artifact or asks for a decision the artifacts already settle; never reword, answer or add a question.
-      When .agents/skill-config.md is absent or sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: skip the registry and gate command, approve the question with the reason `gate off` and copy its text verbatim.
-      Write your table, then end with one final line as the very last line of your reply, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`. Your reply is parsed only from that last line; never omit it.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve the question with the reason `gate off` and copy its text verbatim.
+      Never present a rejected question. End with one line, the verdict in lowercase: `gate | <ask|none|blocked> | <ask: the approved question text verbatim; none: why it was rejected; blocked: the missing input or command>`
   - id: ask-revision
     description: "Step 4: on revise, one mediator-composed and reviewer-approved free-text question collects what should change in the plan, so the revision is your request and never the agent's guess."
     kind: interrupt

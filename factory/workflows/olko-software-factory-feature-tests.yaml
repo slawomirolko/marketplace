@@ -1,6 +1,6 @@
 name: olko-software-factory-feature-tests
 version: 0.1.0
-description: "Step 5: the feature agent splits the approved acceptance criteria into disjoint test chunks, names each chunk's author and its target test paths, and reports every criterion that cannot be tested without guessing. Each author writes one test per criterion and runs it: a test for new or changed behavior that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, a preservation test passes on the baseline as a regression guard, and the feature agent checks that against the criterion."
+description: "Step 5: the feature agent splits the approved acceptance criteria into disjoint test chunks, names each chunk's author and its target test paths, and reports every criterion that cannot be tested without guessing. Each author writes one failing test per criterion and runs it: a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, and the feature agent checks that against the criterion."
 source: "agents/opencode/olko-software-factory-feature.md (TESTS FIRST, DELEGATION) and skills/software-factory/olko-software-factory-feature-workflow/SKILL.md (workflow.md step 5: tests first)"
 entry: test-split
 roles:
@@ -22,7 +22,7 @@ nodes:
       Approved plan: {{state.write-plan.write-plan.planFile}}
       Acceptance criteria: {{state.write-plan.write-plan.criteria}}
       Affected paths: {{#state.write-plan.write-plan.affectedPaths}}{{.}} {{/state.write-plan.write-plan.affectedPaths}}
-      Each chunk owns exclusive test paths and carries only its own criteria; never give a chunk the whole plan. Choose the author of each chunk from your permission.task allowlist: `factory/app/**` viewer tests go to `olko-test-first-author` with stack react, Node/TypeScript backend, workflow, schema and root script tests to `olko-software-factory-typescript-implementer` in tests-first mode. Set `agentName` to exactly that agent name, never with a mode or suffix.
+      Each chunk owns exclusive test paths and carries only its own criteria; never give a chunk the whole plan. Choose the author of each chunk from your permission.task allowlist: `factory/app/**` viewer tests go to olko-test-first-author with stack react, Node/TypeScript backend, workflow, schema and root script tests to olko-software-factory-typescript-implementer in `tests-first` mode.
       A criterion that cannot be tested without guessing is never assigned: it goes to `untestable`, because it returns to the plan approval gate as an open decision.
       Require an evaluation test that fails when a component lacks its exported `<Name>Props` interface, when a comment sits above a function or inside a component, or when a `function` declaration is used where a `const` arrow function belongs; put it in the chunk that owns the changed source. A visual change also adds a Cypress spec under `factory/app/cypress/` that asserts the changed UI.
       End with one ```json block: {"chunks": [{"stack": "<react|node>", "title": "<what behavior this test proves>", "criteria": ["<acceptance criterion>"], "paths": ["<test path>"], "agents": [{"id": "<stack>", "agentName": "<the author of this chunk>"}]}], "untestable": ["<acceptance criterion that needs a decision>"]}
@@ -33,7 +33,7 @@ nodes:
     maxVisits: 60
     with: { over: test-split.test-split.chunks }
   - id: test-author
-    description: "Step 5: the chosen author writes the tests of this chunk, runs them, and reports criterion -> test name -> failing reason; a test for new or changed behavior that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, a preservation criterion's test passes on the baseline as a regression guard, and the chunk's convention evaluation test is proven to fail on a component without its exported `<Name>Props` interface, on a function comment and on a `function` declaration, with a Cypress spec for a visual change."
+    description: "Step 5: the chosen author writes the failing tests of this chunk, runs them, and reports criterion -> test name -> failing reason; a test that fails for a compile error, a bad import or a broken fixture is fixed until it fails for the missing behavior, and the chunk's convention evaluation test is proven to fail on a component without its exported `<Name>Props` interface, on a function comment and on a `function` declaration, with a Cypress spec for a visual change."
     kind: llm
     role: author
     agentsFrom: state.test-next.item.agents
@@ -46,7 +46,7 @@ nodes:
       Criteria this chunk proves: {{#state.test-next.item.criteria}}{{.}}; {{/state.test-next.item.criteria}}
       Test paths you own: {{#state.test-next.item.paths}}{{.}} {{/state.test-next.item.paths}}
       Approved plan excerpt: {{state.write-plan.write-plan.planFile}} (read only the sections you need)
-      Write one test per criterion, run each test, and report `criterion -> test name -> failing reason`. A test for new or changed behavior that fails for a compile error, a bad import or a broken fixture is not a failing test: fix it until it fails for the missing behavior. A preservation criterion, one that only requires existing behavior to remain unchanged, is a regression guard whose test passes on the baseline: report it as `passed baseline (preservation)` and never force it to fail. The convention evaluation test is a guard: it fails when a component lacks its exported `<Name>Props` interface, when a comment sits above a function or inside a component, or when a `function` declaration is used; prove it fails on that violation, then restore the source. A visual change also adds a Cypress spec under `factory/app/cypress/` that asserts the changed UI. Never write production code, never weaken a test, never commit or push, and change no agent or skill file.
+      Write one failing test per criterion where practical, run each test, and report `criterion -> test name -> failing reason`. A test that fails for a compile error, a bad import or a broken fixture is not a failing test: fix it until it fails for the missing behavior. The convention evaluation test is a guard: it fails when a component lacks its exported `<Name>Props` interface, when a comment sits above a function or inside a component, or when a `function` declaration is used; prove it fails on that violation, then restore the source. A visual change also adds a Cypress spec under `factory/app/cypress/` that asserts the changed UI. Never write production code, never weaken a test, never commit or push, and change no agent or skill file.
       {{#state.test-check.test-check.disputes.length}}
       The feature agent disputed these tests; resolve them against the acceptance criterion, keeping the test correct:
       {{/state.test-check.test-check.disputes.length}}
@@ -55,7 +55,7 @@ nodes:
       {{/state.test-check.test-check.disputes}}
       End with one line: `tests | <pass|fix> | <criterion -> test -> failing reason, or the first problem to fix>`
   - id: test-check
-    description: "Step 5: the feature agent reads the reported tests and their run output, confirms each test for new or changed behavior fails for the missing behavior and not for a compile error, bad import or broken fixture, while a preservation criterion's test passes on the baseline as a regression guard, and sends a dispute back to the author; after three tries on the same chunk it stops the run."
+    description: "Step 5: the feature agent reads the reported tests and their run output, confirms every test fails for the missing behavior and not for a compile error, bad import or broken fixture, and sends a dispute back to the author; after three tries on the same chunk it stops the run."
     kind: llm
     role: orchestrator
     agent: olko-software-factory-feature
@@ -69,20 +69,20 @@ nodes:
       {{#each.state.test-author}}
       {{key}}: {{value.verdict}} | {{value.detail}}
       {{/each.state.test-author}}
-      Check that every criterion of the chunk has a test. Each test for new or changed behavior must fail for the missing behavior, not for a compile error, a bad import or a broken fixture. A preservation criterion, one that only requires existing behavior to remain unchanged, is verified by its regression test passing on the baseline: never dispute it for passing. The worktree {{state.worktree.worktree.path}} already exists; do not delegate, create or resume any worktree. Run read-only checks with bash in that worktree and re-read the tests you need.
+      Check that every criterion of the chunk has a test and that each test fails for the missing behavior, not for a compile error, a bad import or a broken fixture. Run or re-read what you need in the worktree {{state.worktree.worktree.path}}.
       Set `fix` with the disputes when a test is wrong, and `stop` after three tries on this chunk (never weaken a correct test to make the implementation pass).
       End with one ```json block: {"verdict": "<pass|fix|stop>", "tests": ["<criterion -> test -> failing reason>"], "disputes": ["<test that does not fail for the missing behavior, and why>"]}
   - id: stop-tests
     description: "Stops: the tests of a chunk still do not fail for the missing behavior, so no implementation starts on them."
     kind: script
     op: builtin.stop
-    with: { reason: "Feature stopped: the tests of chunk {{state.test-next.number}} ({{state.test-next.item.title}}) still do not meet the tests-first rule after three tries. Disputes:\n{{#state.test-check.test-check.disputes}}- {{.}}\n{{/state.test-check.test-check.disputes}}Nothing was implemented." }
+    with: { reason: "Feature stopped: the tests of chunk {{state.test-next.number}} ({{state.test-next.item.title}}) still do not fail for the missing behavior after three tries. Disputes:\n{{#state.test-check.test-check.disputes}}- {{.}}\n{{/state.test-check.test-check.disputes}}Nothing was implemented." }
 edges:
   - { from: test-split, to: END, when: "test-split.test-split.untestable > 0", description: "an acceptance criterion cannot be tested without guessing: the plan gate runs again before any test is written" }
   - { from: test-split, to: test-next, description: "every criterion can be tested: write the failing tests chunk by chunk" }
   - { from: test-next, to: END, when: "test-next.done == true", description: "every test chunk is written and checked" }
   - { from: test-next, to: test-author, description: "a test chunk is left" }
   - { from: test-author, to: test-check }
-  - { from: test-check, to: test-next, when: 'test-check.test-check.verdict == "pass"', description: "new-behavior tests fail for the missing behavior and preservation tests pass on the baseline: take the next chunk" }
-  - { from: test-check, to: stop-tests, when: 'test-check.test-check.verdict == "stop"', description: "still not meeting the tests-first rule after three tries" }
+  - { from: test-check, to: test-next, when: 'test-check.test-check.verdict == "pass"', description: "the chunk fails for the missing behavior: take the next chunk" }
+  - { from: test-check, to: stop-tests, when: 'test-check.test-check.verdict == "stop"', description: "still not failing for the missing behavior after three tries" }
   - { from: test-check, to: test-author, description: "the author fixes the disputed tests against the criterion" }

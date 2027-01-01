@@ -51,7 +51,7 @@ nodes:
       Review this batch of grill questions for the Feature {{state.feature.feature.featureId}} (project {{input.project}}). Registry: questionRegistryPattern from .agents/skill-config.md (default {{state.feature.feature.featureDir}}/questions.json); tracker: {{state.feature.feature.featureDir}}/tracker.md. Follow your procedure; never reword, answer or add a question.
       Batch:
       {{state.grill.grill.text}}
-      When .agents/skill-config.md is absent or sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: skip the registry and gate command, approve every question with the reason `gate off`.
+      When .agents/skill-config.md sets neither questionReviewerAgent nor questionGateCommand, the gate does not apply: approve every question with the reason `gate off`.
       After your table, end with one ```json block that copies every APPROVED item of the batch unchanged: {"questions": [<approved items>]}
   - id: grill-next
     description: "Takes the next grill question of the batch."

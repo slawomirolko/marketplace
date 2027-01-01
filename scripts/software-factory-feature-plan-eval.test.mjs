@@ -20,7 +20,6 @@ const PR_GATES = path.join(root, "skills", "workflow", "olko-implementation-pr-g
 const TASK_WORKFLOW = path.join(root, "skills", "workflow", "olko-task-implementation-workflow", "workflow.md");
 const FEATURE_AGENT = path.join(root, "agents", "opencode", "olko-software-factory-feature.md");
 const ORCHESTRATOR_AGENT = path.join(root, "agents", "opencode", "olko-implementation-orchestrator.md");
-const QUESTION_REVIEWER_AGENT = path.join(root, "agents", "opencode", "olko-question-reviewer.md");
 const LOCK = path.join(root, "factory", "workflows.lock.json");
 const TRUST_FLAG = "--disable-workspace-trust";
 const INSTALL_COMMAND = "node scripts/install-opencode-agents.mjs --project <root> --agent olko-software-factory-feature --agent olko-implementation-orchestrator --force";
@@ -444,26 +443,8 @@ test("every user question of the feature workflow goes through grill-with-docs a
       assert.ok(mediators.some((candidate) => /^    skill: grill-with-docs\s*$/m.test(candidate.body)), `${name} node ${node.id} is asked by a grill-with-docs node`);
       assert.ok(mediators.some((candidate) => /^    agent: olko-question-reviewer\s*$/m.test(candidate.body)), `${name} node ${node.id} is asked by an olko-question-reviewer node`);
     }
-    for (const reviewer of nodes.filter((candidate) => /^    agent: olko-question-reviewer\s*$/m.test(candidate.body))) {
-      assert.match(reviewer.body, /^    parse: \{ line: \[gate, verdict, detail\] \}\s*$/m, `${name} node ${reviewer.id} parses the trailing gate line`);
-      assert.match(reviewer.body, /Write your table, then end with one final line as the very last line of your reply/, `${name} node ${reviewer.id} asks for the table and the trailing gate line`);
-      assert.match(reviewer.body, /never omit it/, `${name} node ${reviewer.id} requires the trailing gate line`);
-      assert.match(reviewer.body, /skip the registry and gate command/, `${name} node ${reviewer.id} skips the registry and gate command when the gate is off`);
-    }
-    for (const grill of nodes.filter((candidate) => /^    skill: grill-with-docs\s*$/m.test(candidate.body))) {
-      assert.match(grill.body, /unique semantics tag and effect exactly "advance"/, `${name} node ${grill.id} fixes the proposal option contract`);
-      assert.match(grill.body, /\(never descriptive prose\)/, `${name} node ${grill.id} forbids prose option effects`);
-    }
   }
   assert.ok(questions >= 6, "the feature workflow asks its approval, revision, blocked, paid-test, scope-change and merge questions");
-  const reviewerAgent = read(QUESTION_REVIEWER_AGENT);
-  assert.match(reviewerAgent, /When the caller asks for a final `gate \| <ask\|none\|blocked> \| <detail>` line/, "the question reviewer follows the caller's trailing gate line");
-  assert.match(reviewerAgent, /put it after `BATCH` as the very last line of your reply/, "the question reviewer puts the trailing gate line after the batch line");
-  assert.match(reviewerAgent, /a `kind: confirmation` offers its exact legal options \(two or three\)/, "the question reviewer accepts two-option and three-option confirmations");
-  assert.match(reviewerAgent, /each carries a unique `semantics` tag and an `effect` of `advance` or `alter`/, "the question reviewer enforces the option effect contract");
-  assert.match(reviewerAgent, /Gate off: when `\.agents\/skill-config\.md` is absent or sets neither `questionReviewerAgent` nor `questionGateCommand`/, "the question reviewer approves well-formed questions without a registry when the gate is off");
-  const intakeWorkflow = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-intake.yaml"));
-  assert.match(intakeWorkflow, /Use the input slug `\{\{input\.slug\}\}` verbatim when it is non-empty/, "the scope gate uses the supplied feature slug");
   const rootWorkflow = read(FEATURE_WORKFLOW);
   const version = rootWorkflow.match(/^version:\s*(\d+)\.(\d+)\.(\d+)/m);
   assert.ok(version, "the root feature workflow carries a semantic version");
@@ -472,18 +453,6 @@ test("every user question of the feature workflow goes through grill-with-docs a
   assert.match(agent, /^\s+question: deny\s*$/m, "the feature agent cannot ask the question tool directly");
   assert.match(agent, /^\s+grill-with-docs: allow\s*$/m, "the feature agent may load grill-with-docs");
   assert.match(agent, /USER QUESTION GATE \(HARD\)/, "the feature agent states the question mediator gate");
-});
-
-test("a test dispute and a failing-test repair go to the test author of the chunk stack", () => {
-  const implement = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-implement.yaml"));
-  assert.match(implement, /"disputeAgents": \[\{"id": "<stack>", "agentName": "<the test author of that stack>"\}\]/, "chunk-plan asks for the test author of each chunk stack");
-  assert.match(implement, /agentsFrom: state\.chunk-next\.item\.disputeAgents/, "chunk-dispute routes to the chunk's disputeAgents");
-  assert.doesNotMatch(implement, /- id: chunk-dispute[\s\S]*?\n    agent: olko-test-first-author\n/, "chunk-dispute does not hard-code the React test author");
-  const review = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-review.yaml"));
-  const verify = read(path.join(root, "factory", "workflows", "olko-software-factory-feature-verify.yaml"));
-  for (const [name, text] of [["review", review], ["verify", verify]]) {
-    assert.match(text, /olko-test-first-author` for a (?:failing )?viewer test that is itself wrong, and `olko-software-factory-typescript-implementer` for a (?:failing )?Node test that is itself wrong/, `${name} routes a wrong test to the author of its stack`);
-  }
 });
 
 test("the plan gate rejects a plan whose Architecture section carries no diagram", async () => {

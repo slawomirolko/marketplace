@@ -19,7 +19,7 @@ nodes:
       Do only the SCOPE GATE and intake of your workflow in the main checkout {{input.project}}. Delegate nothing, ask nothing and change no file.
       The request: {{input.feature}}
       Handle only a new feature in the Software Factory repository. A bug fix, a refactor, documentation-only work, marketplace sync or another project is out of scope: fail the gate and say why, so that no worktree is created.
-      Use the input slug `{{input.slug}}` verbatim when it is non-empty; otherwise choose a short kebab-case slug from the request. List the affected Software Factory areas (viewer, engine, ops and parsers, workflows, spec and schema, scripts, agents and skills), and read AGENTS.md, the nearest scoped agent instructions, factory/package.json and factory/tsconfig.json when TypeScript is in scope.
+      Choose a short kebab-case slug from the request (input slug: {{input.slug}}), list the affected Software Factory areas (viewer, engine, ops and parsers, workflows, spec and schema, scripts, agents and skills), and read AGENTS.md, the nearest scoped agent instructions, factory/package.json and factory/tsconfig.json when TypeScript is in scope.
       Check `git status --short` in the main checkout and preserve every existing unrelated change.
       End with one ```json block: {"ok": <true|false>, "reason": "<why the request is out of scope, or empty>", "slug": "<kebab-case slug>", "areas": ["<affected area>"]}
   - id: scope-stop
