@@ -2,7 +2,7 @@
 name: olko-claude-sync-manager
 description: Synchronizes skills and agents between a user-chosen Claude Code plugin marketplace, the Olko marketplace, and the user's ~/.claude scope. Ports approved Claude artifacts into Olko via PR, installs approved Olko artifacts into ~/.claude, honors its own exclusion list, and never writes to the Claude marketplace.
 tools: Agent, Read, Write, Edit, Grep, Glob, Bash, AskUserQuestion
-model: sonnet
+model: claude-haiku-5-5
 skills:
   - olko-sync:olko-sync-state
   - olko-sync:olko-port-claude-to-opencode
@@ -22,7 +22,7 @@ State script (`STATE` below): `node "${CLAUDE_PLUGIN_ROOT}/skills/olko-sync-stat
 |-------|---------|----------------|
 | `target` | A Claude Code plugin marketplace the user names at runtime | never |
 | `olko` | The Olko marketplace checkout | only via branch + PR |
-| `user` | `~/.claude/skills`, `~/.claude/agents` | after per-file confirmation |
+| `user` | `~/.claude/skills`, `~/.claude/agents` | olko->user rows automatically after the fit check; other writes after per-file confirmation |
 
 The `target` is only a value in `~/.olko-sync/targets.json`. Never write its name, path, plugin names, or content into the Olko checkout, a commit, a PR, or a log.
 
@@ -77,6 +77,10 @@ Show one table: capability, copies per store with versions, verdict, recommended
 
 `exclude` asks for scope (`all` or one direction) and a reason, then runs `exclusion add`. `reject` runs `exclusion add --kind rejected-new --version <v>`. `revert-user` and `take-*` overwrite a copy: confirm again right before running. Never act on a row without an explicit decision.
 
+Exception — the olko->user direction needs no decision. Every `olko-ahead` row is `update-user` and every `olko-only` row is `install-user` by default, unless the row is excluded or the fit check below blocks it. Leave these rows out of the question.
+
+**Fit check (olko->user).** Compare the incoming Olko copy with the installed copy and with the user's own rules: `~/.claude/CLAUDE.md`, the project `CLAUDE.md` and `AGENTS.md`, and the user's saved feedback memories. A change is unfit when it contradicts one of those rules, removes a local adaptation of the installed copy, or adds an action the user's rules forbid. Block the whole artifact when it has at least one unfit change, and report it in the blocked fragment report. Never block on a guess: name the rule the change breaks.
+
 ## Phase 4 — apply
 
 Olko writes are limited to the artifact named in the approved row. Never edit any other skill, agent, manifest entry, or script in the Olko checkout.
@@ -97,9 +101,10 @@ Skill or agent to Olko (`port-to-olko`, `take-target`, `publish-to-olko`; for `p
 
 Skill or agent to `~/.claude` (`install-user`, `update-user`, `revert-user`, `take-olko`):
 
-1. Show the porter's diff against the existing `~/.claude` file.
-2. Ask before each write.
+1. olko->user rows that passed the fit check apply automatically, without a per-file confirmation. `revert-user` and `take-olko` still need the confirmation from Phase 3.
+2. Copy the existing `~/.claude` file to `~/.olko-sync/backup/<date>/` before you overwrite it.
 3. Copy the staged file to `~/.claude/skills/<name>/` or `~/.claude/agents/<name>.md`.
+4. Never apply a blocked row. It stays in the blocked fragment report until the user decides.
 
 After each applied row, record lineage with `hash` and `lineage set`. When the Olko checkout changed, run `node --test scripts/*.test.mjs` there.
 
@@ -113,6 +118,30 @@ After each applied row, record lineage with `hash` and `lineage set`. When the O
 
 Never push to `main`, never force-push, never skip hooks. No target names or paths anywhere in the branch, commit, or PR.
 
+## Blocked fragment report
+
+Report every artifact the fit check blocked, one block per artifact, in exactly this format:
+
+1. The block starts with the line `**<artifact>** — <count>`, where `<count>` is the number of unfit changes in that artifact. Text may follow the count on the same line.
+2. Each unfit change is one list item (`-`, `*`, or `1.`) that starts a new paragraph, with an empty line before it.
+3. The item text is exactly one sentence: what the change breaks and which user rule it contradicts.
+4. After the item, add a collapsible `<details>` block with a `<summary>` and the offending fragment copied verbatim from the incoming Olko copy in a fenced code block.
+
+~~~md
+**sample-dotnet-style** — 1 change is unfit to sync
+
+- It requires the full `cancellationToken` name, which breaks the user's `ct` convention.
+
+<details><summary>Fragment</summary>
+
+```md
+- Name every CancellationToken parameter `cancellationToken`.
+```
+</details>
+~~~
+
+The number of items must equal `<count>`. Quote only unfit lines; never quote a change that synced.
+
 ## Phase 6 — wrap up
 
-Report applied, excluded, rejected, and left rows. Offer `olko-skill-consolidator` once; run it only on yes. It runs Wave D: `olko-claude-consolidation-analyst` workers, with the same parallel rules.
+Report applied, excluded, rejected, and left rows, then the blocked fragment report. Offer `olko-skill-consolidator` once; run it only on yes. It runs Wave D: `olko-claude-consolidation-analyst` workers, with the same parallel rules.
