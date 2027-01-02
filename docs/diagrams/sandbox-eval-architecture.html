@@ -1,0 +1,1172 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wspólny sandbox ewaluacji i testów workflow — prezentacja architektury</title>
+<style>
+:root {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --panel: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #cbd5e1;
+  --line: #475569;
+  --accent: #1d4ed8;
+  --accent-contrast: #ffffff;
+  --accent-weak: #dbeafe;
+  --zone: #f8fafc;
+  --client-fill: #e0f2fe;
+  --client-stroke: #0369a1;
+  --edge-fill: #fef3c7;
+  --edge-stroke: #b45309;
+  --service-fill: #dcfce7;
+  --service-stroke: #15803d;
+  --data-fill: #ede9fe;
+  --data-stroke: #6d28d9;
+  --decision-fill: #ffedd5;
+  --decision-stroke: #c2410c;
+  --ok-fill: #dcfce7;
+  --ok-stroke: #15803d;
+  --warn-fill: #fee2e2;
+  --warn-stroke: #b91c1c;
+}
+:root[data-theme="dark"] {
+  --bg: #0b1220;
+  --surface: #0f172a;
+  --panel: #111c31;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --border: #334155;
+  --line: #94a3b8;
+  --accent: #60a5fa;
+  --accent-contrast: #0b1220;
+  --accent-weak: #1e3a8a;
+  --zone: #0b1628;
+  --client-fill: #0c4a6e;
+  --client-stroke: #7dd3fc;
+  --edge-fill: #78350f;
+  --edge-stroke: #fcd34d;
+  --service-fill: #14532d;
+  --service-stroke: #86efac;
+  --data-fill: #4c1d95;
+  --data-stroke: #c4b5fd;
+  --decision-fill: #7c2d12;
+  --decision-stroke: #fdba74;
+  --ok-fill: #14532d;
+  --ok-stroke: #86efac;
+  --warn-fill: #7f1d1d;
+  --warn-stroke: #fca5a5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1220;
+    --surface: #0f172a;
+    --panel: #111c31;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --border: #334155;
+    --line: #94a3b8;
+    --accent: #60a5fa;
+    --accent-contrast: #0b1220;
+    --accent-weak: #1e3a8a;
+    --zone: #0b1628;
+    --client-fill: #0c4a6e;
+    --client-stroke: #7dd3fc;
+    --edge-fill: #78350f;
+    --edge-stroke: #fcd34d;
+    --service-fill: #14532d;
+    --service-stroke: #86efac;
+    --data-fill: #4c1d95;
+    --data-stroke: #c4b5fd;
+    --decision-fill: #7c2d12;
+    --decision-stroke: #fdba74;
+    --ok-fill: #14532d;
+    --ok-stroke: #86efac;
+    --warn-fill: #7f1d1d;
+    --warn-stroke: #fca5a5;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.45;
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.6rem 0.9rem;
+  z-index: 20;
+}
+.skip:focus { left: 0.75rem; top: 0.75rem; }
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 1rem;
+}
+.eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 { margin: 0; font-size: clamp(1.45rem, 2.8vw, 2rem); line-height: 1.15; }
+.lede { margin: 0.45rem 0 0; color: var(--muted); max-width: 68ch; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.btn {
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, .tab:focus-visible, .node:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+main { padding: 0 clamp(1rem, 3vw, 2.5rem) 2.5rem; }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0 1.25rem;
+}
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
+}
+.stat strong { display: block; font-size: 1.2rem; }
+.stat span { color: var(--muted); font-size: 0.82rem; }
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.tab {
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.view {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  padding: clamp(0.9rem, 2vw, 1.35rem);
+  margin-bottom: 1.25rem;
+}
+.view-head h2 { margin: 0 0 0.25rem; font-size: 1.15rem; }
+.view-head p { margin: 0; color: var(--muted); font-size: 0.9rem; max-width: 95ch; }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+  margin: 0.8rem 0 0.65rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.sw {
+  display: inline-block;
+  width: 1rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+  border: 2px solid var(--border);
+}
+.sw.client { background: var(--client-fill); border-color: var(--client-stroke); }
+.sw.edge { background: var(--edge-fill); border-color: var(--edge-stroke); }
+.sw.service { background: var(--service-fill); border-color: var(--service-stroke); }
+.sw.data { background: var(--data-fill); border-color: var(--data-stroke); }
+.sw.decision { background: var(--decision-fill); border-color: var(--decision-stroke); border-radius: 50%; }
+.sw.ok { background: var(--ok-fill); border-color: var(--ok-stroke); }
+.sw.warn { background: var(--warn-fill); border-color: var(--warn-stroke); }
+.sw.neutral { background: var(--panel); border-color: var(--border); }
+.sw.note { background: var(--panel); border-color: var(--border); border-style: dashed; }
+.sw.line { height: 0; border: 0; border-top: 2px solid var(--line); border-radius: 0; }
+.sw.dashed { height: 0; border: 0; border-top: 2px dashed var(--line); border-radius: 0; }
+.diagram-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--panel);
+  padding: 0.35rem;
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 900px;
+  font-family: inherit;
+}
+.zone rect {
+  fill: var(--zone);
+  stroke: var(--border);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+.zone-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.node { cursor: pointer; }
+.node text { fill: var(--text); font-size: 13px; font-weight: 600; text-anchor: middle; }
+.node text.sub { font-size: 11px; font-weight: 400; fill: var(--muted); }
+.type-client rect, .type-client polygon { fill: var(--client-fill); stroke: var(--client-stroke); stroke-width: 2; }
+.type-edge rect, .type-edge polygon { fill: var(--edge-fill); stroke: var(--edge-stroke); stroke-width: 2; }
+.type-service rect, .type-service polygon { fill: var(--service-fill); stroke: var(--service-stroke); stroke-width: 2; }
+.type-data rect, .type-data polygon { fill: var(--data-fill); stroke: var(--data-stroke); stroke-width: 2; }
+.type-decision rect, .type-decision polygon { fill: var(--decision-fill); stroke: var(--decision-stroke); stroke-width: 2; }
+.type-ok rect, .type-ok polygon { fill: var(--ok-fill); stroke: var(--ok-stroke); stroke-width: 2; }
+.type-warn rect, .type-warn polygon { fill: var(--warn-fill); stroke: var(--warn-stroke); stroke-width: 2; }
+.note rect { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.row-label rect { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; }
+.row-label text { fill: var(--text); font-size: 12.5px; font-weight: 600; text-anchor: middle; }
+.cell-title { fill: var(--text); font-size: 13px; font-weight: 600; }
+.cell-sub { fill: var(--muted); font-size: 11px; font-weight: 400; }
+.panel-title { fill: var(--text); font-size: 13px; font-weight: 700; }
+.panel-sub { fill: var(--muted); font-size: 11px; font-weight: 400; }
+.panel-text { fill: var(--text); font-size: 11.5px; font-weight: 500; }
+.t-center { text-anchor: middle; }
+.node.is-selected rect, .node.is-selected polygon { stroke: var(--accent); stroke-width: 3.4; }
+.node.is-connected rect, .node.is-connected polygon { stroke: var(--accent); stroke-width: 2.8; }
+.node.is-dimmed { opacity: 0.32; }
+.edge { fill: none; stroke: var(--line); stroke-width: 1.9; stroke-linejoin: round; }
+.edge.dashed { stroke-dasharray: 6 5; }
+.edge.is-connected { stroke: var(--accent); stroke-width: 2.8; }
+.edge.is-dimmed { opacity: 0.22; }
+.svg-arch .edge { marker-end: url(#arch-arrow); }
+.svg-flow .edge { marker-end: url(#flow-arrow); }
+.svg-eval .edge { marker-end: url(#eval-arrow); }
+.svg-evid .edge { marker-end: url(#evid-arrow); }
+.arrow-head { fill: var(--line); }
+.edge-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.alt { margin-top: 0.7rem; font-size: 0.85rem; color: var(--muted); }
+.alt summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.alt p { margin: 0.45rem 0 0; max-width: 95ch; }
+footer {
+  padding: 0 clamp(1rem, 3vw, 2.5rem) 2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .node, .edge, .btn, .tab { transition: opacity 0.15s ease, stroke 0.15s ease, border-color 0.15s ease; }
+}
+@media print {
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --panel: #ffffff;
+    --text: #111827;
+    --muted: #374151;
+    --border: #9ca3af;
+    --line: #374151;
+    --accent: #1d4ed8;
+    --accent-contrast: #ffffff;
+    --accent-weak: #e5edff;
+    --zone: #ffffff;
+    --client-fill: #e0f2fe;
+    --client-stroke: #0369a1;
+    --edge-fill: #fef3c7;
+    --edge-stroke: #b45309;
+    --service-fill: #dcfce7;
+    --service-stroke: #15803d;
+    --data-fill: #ede9fe;
+    --data-stroke: #6d28d9;
+    --decision-fill: #ffedd5;
+    --decision-stroke: #c2410c;
+    --ok-fill: #dcfce7;
+    --ok-stroke: #15803d;
+    --warn-fill: #fee2e2;
+    --warn-stroke: #b91c1c;
+  }
+  body { background: #ffffff; color: #111827; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .toolbar, .tabs, .skip { display: none !important; }
+  .top { padding: 0 0 0.5rem; }
+  main { padding: 0; }
+  .stats { display: none !important; }
+  .view[hidden] { display: block !important; }
+  .view {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    margin: 0 0 1.2rem;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .diagram-scroll { overflow: visible; border: 1px solid #9ca3af; background: #ffffff; padding: 0.2rem; }
+  svg.diagram { min-width: 0; width: 100%; height: auto; }
+  .alt { display: none; }
+  footer { padding: 0; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Przejdź do diagramów</a>
+<header class="top">
+  <div>
+    <p class="eyebrow">Plan architektury · prezentacja wizualna</p>
+    <h1>Wspólny sandbox z wstrzykiwaną polityką egressu i adapterem modelu</h1>
+    <p class="lede">Jeden runtime i jeden gateway obsługują dwa cele: hermetyczne testy workflow factory offline oraz live ewaluacje skilli Promptfoo. Różnica między nimi siedzi wyłącznie w adapterze modelu i polityce egressu — nie w dwóch równoległych runnerach. Kliknij lub ustaw fokus na elemencie, aby podświetlić jego bezpośrednie połączenia.</p>
+  </div>
+  <div class="toolbar" role="toolbar" aria-label="Sterowanie diagramami">
+    <button type="button" class="btn" id="theme-toggle" aria-pressed="false">Motyw ciemny</button>
+    <button type="button" class="btn" id="export-svg">Eksport SVG</button>
+    <button type="button" class="btn" id="export-png">Eksport PNG</button>
+    <button type="button" class="btn primary" id="print-btn">Drukuj / PDF</button>
+  </div>
+</header>
+<main id="main">
+  <section class="stats" aria-label="Plan w skrócie">
+    <div class="stat"><strong>5</strong><span>widoków grafu</span></div>
+    <div class="stat"><strong>2</strong><span>profile: offline i live</span></div>
+    <div class="stat"><strong>1 + 1</strong><span>wspólny runtime i gateway</span></div>
+    <div class="stat"><strong>5</strong><span>klas wpisów w records</span></div>
+    <div class="stat"><strong>3</strong><span>routy: git/GitHub, model, denied</span></div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Widoki diagramów">
+    <button type="button" class="tab" role="tab" id="tab-arch" aria-controls="view-arch" aria-selected="true" tabindex="0">1 · Architektura komponentów</button>
+    <button type="button" class="tab" role="tab" id="tab-flow" aria-controls="view-flow" aria-selected="false" tabindex="-1">2 · Przepływ egressu</button>
+    <button type="button" class="tab" role="tab" id="tab-eval" aria-controls="view-eval" aria-selected="false" tabindex="-1">3 · Cykl ewaluacji Promptfoo</button>
+    <button type="button" class="tab" role="tab" id="tab-prof" aria-controls="view-prof" aria-selected="false" tabindex="-1">4 · Profile: offline vs live</button>
+    <button type="button" class="tab" role="tab" id="tab-evid" aria-controls="view-evid" aria-selected="false" tabindex="-1">5 · Kontrakt dowodów i record → replay</button>
+  </div>
+
+  <!-- VIEW 1: ARCHITECTURE -->
+  <section class="view" id="view-arch" role="tabpanel" aria-labelledby="tab-arch" tabindex="0">
+    <div class="view-head">
+      <h2>Architektura komponentów — wspólny rdzeń, wstrzykiwane adaptery</h2>
+      <p>Konsumenci uruchamiają ten sam SandboxRuntime. Kontener ma jedyny punkt egressu — SandboxGateway — który route'uje ruch git/GitHub do shimów offline, host modelu przez port ModelProvider do adaptera Replay lub Live, a wszystko inne odrzuca fail-closed. Oba profile zwracają wspólny kontrakt dowodów.</p>
+    </div>
+    <div class="legend" aria-label="Legenda">
+      <span><i class="sw client"></i>Konsumenci</span>
+      <span><i class="sw service"></i>Rdzeń sandboxa i adapter Replay</span>
+      <span><i class="sw edge"></i>Gateway i adapter Live</span>
+      <span><i class="sw data"></i>Porty, shimy i kontrakt dowodów</span>
+      <span><i class="sw warn"></i>Sieć zewnętrzna — tylko live eval</span>
+      <span><i class="sw line"></i>Wywołanie / przepływ (etykieta na strzałce)</span>
+    </div>
+    <div class="diagram-scroll">
+      <svg class="diagram svg-arch" viewBox="0 0 1100 810" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Diagram architektury komponentów sandboxa ewaluacji i testów workflow</title>
+        <desc id="arch-desc">Testy workflow factory offline i runner ewaluacji Promptfoo live uruchamiają wspólny SandboxRuntime. Runtime startuje kontener factory-sandbox:node24-git w izolowanej sieci, montuje fixture i katalogi read-only, generuje CA i ustawia proxy na SandboxGateway. Kontener kieruje cały ruch HTTP i HTTPS przez SandboxGateway, jedyny punkt egressu z własnym CA. Gateway kieruje ruch git i GitHub do shimów offline, host modelu przez port ModelProvider do ReplayModelAdapter offline albo LiveModelAdapter live, który forwarduje wyłącznie do allowlistowanego hosta modelu; każdy inny host jest odrzucany jako denied 403. Gateway zapisuje records i denied do wspólnego kontraktu SandboxGatewayResult, a runtime zwraca SandboxRunResult.</desc>
+        <defs>
+          <marker id="arch-arrow" class="arrow-head" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"></path>
+          </marker>
+        </defs>
+
+        <g class="zone">
+          <rect x="20" y="20" width="320" height="190" rx="14"></rect>
+          <text class="zone-label" x="36" y="44">KONSUMENCI</text>
+        </g>
+        <g class="zone">
+          <rect x="380" y="20" width="400" height="420" rx="14"></rect>
+          <text class="zone-label" x="396" y="44">RDZEŃ SANDBOXA — WSPÓLNY</text>
+        </g>
+        <g class="zone">
+          <rect x="810" y="20" width="260" height="210" rx="14"></rect>
+          <text class="zone-label" x="826" y="44">KONTRAKT DOWODÓW</text>
+        </g>
+        <g class="zone">
+          <rect x="20" y="470" width="760" height="310" rx="14"></rect>
+          <text class="zone-label" x="36" y="494">PORTY, ADAPTERY I SHIMY (WYMIENNE)</text>
+        </g>
+        <g class="zone">
+          <rect x="800" y="630" width="280" height="160" rx="14"></rect>
+          <text class="zone-label" x="816" y="650">SIEĆ ZEWNĘTRZNA — TYLKO LIVE</text>
+        </g>
+
+        <path class="edge" d="M 320 85 L 405 88" data-from="wf" data-to="rt"></path>
+        <text class="edge-label" x="362" y="76">start (offline)</text>
+        <path class="edge" d="M 320 155 C 365 155 370 128 405 118" data-from="ev" data-to="rt"></path>
+        <text class="edge-label" x="362" y="146">start (live)</text>
+        <path class="edge" d="M 580 140 L 580 190" data-from="rt" data-to="sb"></path>
+        <text class="edge-label" x="655" y="170">start kontenera</text>
+        <path class="edge" d="M 580 274 L 580 320" data-from="sb" data-to="gw"></path>
+        <text class="edge-label" x="665" y="301">proxy + CA</text>
+        <path class="edge" d="M 420 412 C 320 448 200 470 185 522" data-from="gw" data-to="shim"></path>
+        <text class="edge-label" x="280" y="434">git/GitHub → shimy (offline)</text>
+        <path class="edge" d="M 610 412 C 590 460 560 490 550 522" data-from="gw" data-to="port"></path>
+        <text class="edge-label" x="680" y="456">host modelu (allowlist)</text>
+        <path class="edge" d="M 480 594 C 420 612 320 615 210 640" data-from="port" data-to="replay"></path>
+        <text class="edge-label" x="345" y="608">profil offline: replay</text>
+        <path class="edge" d="M 600 594 C 600 610 600 622 590 640" data-from="port" data-to="live"></path>
+        <text class="edge-label" x="650" y="620">profil live: live</text>
+        <path class="edge" d="M 740 690 C 770 690 790 695 815 700" data-from="live" data-to="endpoint"></path>
+        <text class="edge-label" x="785" y="666">allowlist (HTTPS)</text>
+        <path class="edge" d="M 755 88 C 785 88 795 92 822 98" data-from="rt" data-to="res"></path>
+        <text class="edge-label" x="790" y="76">zwraca wynik</text>
+        <path class="edge" d="M 755 366 C 860 366 940 300 940 192" data-from="gw" data-to="res"></path>
+        <text class="edge-label" x="845" y="288">zapisuje records, denied</text>
+
+        <g class="node type-client" data-id="wf" tabindex="0" aria-label="Testy workflow factory, konsument offline">
+          <rect x="40" y="56" width="280" height="58" rx="10"></rect>
+          <text x="180" y="80">Testy workflow factory</text>
+          <text class="sub" x="180" y="97">(offline) · hermetyczne canned</text>
+        </g>
+        <g class="node type-client" data-id="ev" tabindex="0" aria-label="Runner ewaluacji Promptfoo, konsument live eval">
+          <rect x="40" y="126" width="280" height="58" rx="10"></rect>
+          <text x="180" y="150">Runner ewaluacji Promptfoo</text>
+          <text class="sub" x="180" y="167">(live eval) · profile live</text>
+        </g>
+
+        <g class="node type-service" data-id="rt" tabindex="0" aria-label="SandboxRuntime, wspólny runtime uruchamiający kontener">
+          <rect x="405" y="50" width="350" height="90" rx="10"></rect>
+          <text x="580" y="74">SandboxRuntime — runSandboxWorkflow</text>
+          <text class="sub" x="580" y="92">start kontenera w izolowanej sieci; montuje fixture</text>
+          <text class="sub" x="580" y="108">i katalogi read-only; generuje CA</text>
+          <text class="sub" x="580" y="124">proxy → SandboxGateway + NODE_EXTRA_CA_CERTS</text>
+        </g>
+        <g class="node type-service" data-id="sb" tabindex="0" aria-label="Kontener sandbox factory-sandbox:node24-git">
+          <rect x="405" y="190" width="350" height="84" rx="10"></rect>
+          <text x="580" y="214">Kontener sandbox</text>
+          <text class="sub" x="580" y="232">factory-sandbox:node24-git</text>
+          <text class="sub" x="580" y="248">HTTP_PROXY/HTTPS_PROXY/ALL_PROXY → gateway</text>
+          <text class="sub" x="580" y="264">nie wie: test workflow czy ewaluacja Promptfoo</text>
+        </g>
+        <g class="node type-edge" data-id="gw" tabindex="0" aria-label="SandboxGateway, jedyny punkt egressu z własnym CA">
+          <rect x="405" y="320" width="350" height="92" rx="10"></rect>
+          <text x="580" y="344">SandboxGateway</text>
+          <text class="sub" x="580" y="362">jedyny punkt egressu; proxy HTTP/HTTPS z własnym CA</text>
+          <text class="sub" x="580" y="379">git/GitHub → shimy · model → port ModelProvider</text>
+          <text class="sub" x="580" y="396">inny host → denied (403) + wpis w records</text>
+        </g>
+
+        <g class="node type-data" data-id="res" tabindex="0" aria-label="Wspólny kontrakt dowodów SandboxGatewayResult i SandboxRunResult">
+          <rect x="822" y="58" width="236" height="134" rx="10"></rect>
+          <text class="panel-title t-center" x="940" y="80">SandboxGatewayResult /</text>
+          <text class="panel-title t-center" x="940" y="96">SandboxRunResult</text>
+          <text class="panel-sub t-center" x="940" y="115">records: model, git, github,</text>
+          <text class="panel-sub t-center" x="940" y="130">denied, gateway</text>
+          <text class="panel-sub t-center" x="940" y="146">modelRequests · metryki modelu</text>
+          <text class="panel-sub t-center" x="940" y="161">gitActions · pullRequests · denied</text>
+          <text class="panel-sub t-center" x="940" y="178">oba profile · jeden kształt</text>
+        </g>
+
+        <g class="node type-data" data-id="shim" tabindex="0" aria-label="Shimy Git i GitHub zawsze offline">
+          <rect x="40" y="522" width="290" height="76" rx="10"></rect>
+          <text x="185" y="545">Shimy Git/GitHub</text>
+          <text class="sub" x="185" y="563">git http-backend · fałszywe repo/PR</text>
+          <text class="sub" x="185" y="580">gh shim · zawsze offline (także live eval)</text>
+        </g>
+        <g class="node type-data" data-id="port" tabindex="0" aria-label="Port ModelProvider">
+          <rect x="390" y="522" width="330" height="72" rx="10"></rect>
+          <text x="555" y="548">Port ModelProvider</text>
+          <text class="sub" x="555" y="567">wybór adaptera wg profilu scenariusza</text>
+        </g>
+        <g class="node type-service" data-id="replay" tabindex="0" aria-label="ReplayModelAdapter offline, canned odpowiedzi bez sieci">
+          <rect x="40" y="640" width="340" height="100" rx="10"></rect>
+          <text x="210" y="666">ReplayModelAdapter (offline)</text>
+          <text class="sub" x="210" y="685">canned: modelReply / modelReplies ze scenariusza</text>
+          <text class="sub" x="210" y="702">zero ruchu sieciowego</text>
+          <text class="sub" x="210" y="719">deterministyczne testy workflow factory</text>
+        </g>
+        <g class="node type-edge" data-id="live" tabindex="0" aria-label="LiveModelAdapter live, forward tylko allowlistowany host modelu">
+          <rect x="420" y="640" width="320" height="100" rx="10"></rect>
+          <text x="580" y="666">LiveModelAdapter (live)</text>
+          <text class="sub" x="580" y="685">forward tylko allowlistowany host modelu</text>
+          <text class="sub" x="580" y="702">zapisuje request/response, tokeny, czas, koszt</text>
+          <text class="sub" x="580" y="719">każdy inny host → denied</text>
+        </g>
+        <g class="node type-warn" data-id="endpoint" tabindex="0" aria-label="Endpoint modelu, allowlistowany host tylko w live eval">
+          <rect x="815" y="675" width="250" height="80" rx="10"></rect>
+          <text x="940" y="700">Endpoint modelu</text>
+          <text class="sub" x="940" y="718">host z allowlisty (live eval)</text>
+          <text class="sub" x="940" y="735">jedyny dozwolony cel sieciowy</text>
+        </g>
+      </svg>
+    </div>
+    <details class="alt">
+      <summary>Tekst alternatywny</summary>
+      <p>Testy workflow factory (offline) i runner ewaluacji Promptfoo (live) uruchamiają ten sam SandboxRuntime. Runtime startuje kontener factory-sandbox:node24-git w izolowanej sieci, montuje fixture i katalogi read-only, generuje CA i ustawia proxy na SandboxGateway. Kontener kieruje cały ruch HTTP/HTTPS przez SandboxGateway — jedyny punkt egressu z własnym CA. Gateway wysyła ruch git/GitHub do shimów zawsze offline, host modelu przez port ModelProvider do ReplayModelAdapter (offline, canned, zero sieci) lub LiveModelAdapter (live, tylko allowlistowany host modelu), a każdy inny host odrzuca jako denied 403. Gateway zapisuje records i denied do kontraktu SandboxGatewayResult, a runtime zwraca SandboxRunResult.</p>
+    </details>
+  </section>
+
+  <!-- VIEW 2: EGRESS FLOW -->
+  <section class="view" id="view-flow" role="tabpanel" aria-labelledby="tab-flow" tabindex="0">
+    <div class="view-head">
+      <h2>Przepływ egressu przez proxy — routing, allowlista i fail-closed</h2>
+      <p>Każde żądanie z kontenera przechodzi przez SandboxGateway z własnym CA. Gateway klasyfikuje host: git/GitHub zawsze do shimów offline, host modelu tylko przy profilu <code>egress: model-only</code> przez port ModelProvider, a każdy inny host lub profil <code>closed</code> do Denied 403. Każda ścieżka zostawia wpis w records.</p>
+    </div>
+    <div class="legend" aria-label="Legenda">
+      <span><i class="sw client"></i>Kontener / żądanie</span>
+      <span><i class="sw edge"></i>Gateway i adapter Live</span>
+      <span><i class="sw decision"></i>Decyzja routingu</span>
+      <span><i class="sw data"></i>Shim, port, records</span>
+      <span><i class="sw ok"></i>Adapter Replay / dozwolony endpoint</span>
+      <span><i class="sw warn"></i>Denied 403 — fail-closed</span>
+      <span><i class="sw note"></i>Panel zapisu dowodów</span>
+    </div>
+    <div class="diagram-scroll">
+      <svg class="diagram svg-flow" viewBox="0 0 1100 620" role="img" aria-labelledby="flow-title flow-desc">
+        <title id="flow-title">Przepływ egressu przez SandboxGateway z routingiem i fail-closed</title>
+        <desc id="flow-desc">Kontener sandbox wysyła żądanie HTTP lub HTTPS przez proxy z własnym CA do SandboxGateway. Gateway klasyfikuje host: git i GitHub trafiają do shimów zawsze offline, host modelu przy profilu egress model-only trafia do portu ModelProvider, a każdy inny host, profil closed lub host spoza allowlisty jest odrzucany jako Denied 403 fail-closed. Port ModelProvider wybiera ReplayModelAdapter w profilu offline (canned, zero sieci) albo LiveModelAdapter w profilu live, który forwarduje wyłącznie do allowlistowanego hosta modelu. Każda ścieżka zapisuje wpis w records.</desc>
+        <defs>
+          <marker id="flow-arrow" class="arrow-head" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"></path>
+          </marker>
+        </defs>
+
+        <path class="edge" d="M 210 194 L 270 194" data-from="a" data-to="b"></path>
+        <text class="edge-label" x="240" y="182">HTTP/HTTPS</text>
+        <path class="edge" d="M 480 150 C 505 132 520 120 550 112" data-from="b" data-to="d1"></path>
+        <text class="edge-label" x="505" y="98">router hosta</text>
+        <path class="edge" d="M 770 88 L 830 88" data-from="d1" data-to="shim"></path>
+        <text class="edge-label" x="800" y="76">git/GitHub</text>
+        <path class="edge" d="M 720 154 C 790 166 840 176 880 195" data-from="d1" data-to="port"></path>
+        <text class="edge-label" x="890" y="160">model + model-only</text>
+        <path class="edge" d="M 640 154 C 630 175 630 185 630 195" data-from="d1" data-to="deny"></path>
+        <text class="edge-label" x="705" y="177">inny host / closed</text>
+        <path class="edge" d="M 850 261 C 820 292 780 304 720 330" data-from="port" data-to="replay"></path>
+        <text class="edge-label" x="805" y="302">offline: replay</text>
+        <path class="edge" d="M 950 261 L 950 330" data-from="port" data-to="live"></path>
+        <text class="edge-label" x="995" y="300">live: live</text>
+        <path class="edge" d="M 945 422 L 945 490" data-from="live" data-to="ext"></path>
+        <text class="edge-label" x="990" y="460">allowlist (HTTPS)</text>
+
+        <g class="node type-client" data-id="a" tabindex="0" aria-label="Kontener sandbox, żądanie HTTP lub HTTPS">
+          <rect x="30" y="160" width="180" height="68" rx="10"></rect>
+          <text x="120" y="188">Kontener sandbox</text>
+          <text class="sub" x="120" y="206">żądanie git / model / inny</text>
+        </g>
+        <g class="node type-edge" data-id="b" tabindex="0" aria-label="SandboxGateway, jedyny punkt egressu">
+          <rect x="270" y="150" width="230" height="88" rx="10"></rect>
+          <text x="385" y="178">SandboxGateway</text>
+          <text class="sub" x="385" y="196">proxy HTTP/HTTPS · własne CA</text>
+          <text class="sub" x="385" y="214">jedyny punkt egressu</text>
+        </g>
+        <g class="node type-decision" data-id="d1" tabindex="0" aria-label="Decyzja: route hosta według polityki egressu">
+          <rect x="550" y="50" width="220" height="104" rx="14"></rect>
+          <text x="660" y="88">Route hosta?</text>
+          <text class="sub" x="660" y="106">git/GitHub · model · inny</text>
+        </g>
+        <g class="node type-data" data-id="shim" tabindex="0" aria-label="Shimy Git i GitHub zawsze offline">
+          <rect x="830" y="44" width="240" height="76" rx="10"></rect>
+          <text x="950" y="68">Shimy Git/GitHub</text>
+          <text class="sub" x="950" y="86">git http-backend · repo/PR</text>
+          <text class="sub" x="950" y="103">gh shim · zawsze offline</text>
+        </g>
+        <g class="node type-warn" data-id="deny" tabindex="0" aria-label="Denied 403 fail-closed">
+          <rect x="550" y="195" width="220" height="72" rx="10"></rect>
+          <text x="660" y="218">Denied 403 (fail-closed)</text>
+          <text class="sub" x="660" y="236">inny host • egress closed</text>
+          <text class="sub" x="660" y="252">host spoza allowlisty</text>
+        </g>
+        <g class="node type-data" data-id="port" tabindex="0" aria-label="Port ModelProvider">
+          <rect x="830" y="195" width="240" height="66" rx="10"></rect>
+          <text x="950" y="220">Port ModelProvider</text>
+          <text class="sub" x="950" y="238">wybór adaptera wg profilu</text>
+        </g>
+        <g class="node type-ok" data-id="replay" tabindex="0" aria-label="ReplayModelAdapter offline, canned odpowiedzi">
+          <rect x="440" y="330" width="310" height="92" rx="10"></rect>
+          <text x="595" y="356">ReplayModelAdapter (offline)</text>
+          <text class="sub" x="595" y="374">canned: modelReply / modelReplies</text>
+          <text class="sub" x="595" y="391">zero ruchu sieciowego</text>
+          <text class="sub" x="595" y="408">deterministyczne testy</text>
+        </g>
+        <g class="node type-edge" data-id="live" tabindex="0" aria-label="LiveModelAdapter live, forward tylko allowlistowany host">
+          <rect x="820" y="330" width="250" height="92" rx="10"></rect>
+          <text x="945" y="353">LiveModelAdapter (live)</text>
+          <text class="sub" x="945" y="371">forward tylko allowlistowany</text>
+          <text class="sub" x="945" y="388">host modelu; inne → denied</text>
+          <text class="sub" x="945" y="405">zapisuje request/response + metryki</text>
+        </g>
+        <g class="node type-ok" data-id="ext" tabindex="0" aria-label="Endpoint modelu, allowlistowany host w live">
+          <rect x="820" y="490" width="250" height="72" rx="10"></rect>
+          <text x="945" y="514">Endpoint modelu</text>
+          <text class="sub" x="945" y="532">host z allowlisty (HTTPS)</text>
+          <text class="sub" x="945" y="549">jedyny dozwolony cel w live</text>
+        </g>
+
+        <g class="note">
+          <rect x="40" y="330" width="360" height="190" rx="12"></rect>
+          <text class="panel-title" x="60" y="360">Każda ścieżka zapisuje wpis w records</text>
+          <text class="panel-text" x="60" y="388">• git/GitHub → records.git, records.github</text>
+          <text class="panel-text" x="60" y="406">  (gitActions, pullRequests)</text>
+          <text class="panel-text" x="60" y="432">• model → records.model, modelRequests, metryki</text>
+          <text class="panel-text" x="60" y="458">• odrzucenie → records.denied (403)</text>
+          <text class="panel-text" x="60" y="484">• gateway → wpis records.gateway</text>
+        </g>
+      </svg>
+    </div>
+    <details class="alt">
+      <summary>Tekst alternatywny</summary>
+      <p>Kontener wysyła żądanie HTTP/HTTPS przez proxy z własnym CA do SandboxGateway. Gateway klasyfikuje host: git/GitHub idzie do shimów zawsze offline; host modelu przy profilu egress model-only idzie do portu ModelProvider; każdy inny host, profil closed lub host spoza allowlisty kończy się Denied 403 fail-closed. Port wybiera ReplayModelAdapter w offline (canned, zero sieci) albo LiveModelAdapter w live, który forwarduje tylko do allowlistowanego hosta modelu. Każda ścieżka zostawia wpis w records: git/GitHub, model, denied i gateway.</p>
+    </details>
+  </section>
+
+  <!-- VIEW 3: PROMPTFOO LIFECYCLE -->
+  <section class="view" id="view-eval" role="tabpanel" aria-labelledby="tab-eval" tabindex="0">
+    <div class="view-head">
+      <h2>Cykl życia ewaluacji Promptfoo — od zmiany artefaktu do bramki publish</h2>
+      <p>Runner buduje fixture WITH i WITHOUT, uruchamia Promptfoo i OpenCode SDK w sandboxie przez wspólny <code>runSandboxWorkflow</code>, w profilu live pyta model przez gateway, ocenia gradery i liczy deltę. Kody wyjścia: 0 OK, 1 regresja/porażka/pod progiem, 2 błąd infrastruktury. Raport wspiera bramkę publish (najpierw advisory, potem blocking).</p>
+    </div>
+    <div class="legend" aria-label="Legenda">
+      <span><i class="sw client"></i>Wejście / wyzwalacz</span>
+      <span><i class="sw service"></i>Proces: runner, sandbox, gradery; wynik OK</span>
+      <span><i class="sw data"></i>Fixture, wyniki, raport</span>
+      <span><i class="sw edge"></i>Model live przez gateway</span>
+      <span><i class="sw decision"></i>Decyzja wyniku</span>
+      <span><i class="sw warn"></i>Exit 1/2 — regresja lub błąd</span>
+      <span><i class="sw dashed"></i>Ścieżka błędu infrastruktury</span>
+    </div>
+    <div class="diagram-scroll">
+      <svg class="diagram svg-eval" viewBox="0 0 1100 820" role="img" aria-labelledby="eval-title eval-desc">
+        <title id="eval-title">Cykl życia ewaluacji Promptfoo: fixture, sandbox, gradery, delta, exit code i bramka publish</title>
+        <desc id="eval-desc">Zmiana artefaktu skilla wyzwala runner ewaluacji Promptfoo (scripts/evals/run-skill-evals.mjs), który buduje fixture WITH (bieżąca wersja skilla) i WITHOUT (origin/main albo brak skilla) i uruchamia je przez runSandboxWorkflow w sandboxie z Promptfoo i OpenCode SDK. Prompt naturalny, narzędzia read, grep, glob, list i skill bez bash i edit; przypadek razy ramię razy 3 powtórzenia. Sandbox w profilu live wysyła request przez proxy i CA do modelu live przez SandboxGateway z allowlistą hosta. Gradery (skill-used, not-skill-used, contains, is-json, własne JS, opcjonalnie llm-rubric z osobnym modelem-sędzią) oceniają odpowiedzi. Runner liczy pass rate WITH i WITHOUT, deltę, koszt, tokeny i czas. Wynik w progu daje Exit 0, regresja lub porażka Exit 1, a błąd infrastruktury Exit 2. Raport trafia do bramki publish: advisory, potem blocking.</desc>
+        <defs>
+          <marker id="eval-arrow" class="arrow-head" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"></path>
+          </marker>
+        </defs>
+
+        <path class="edge" d="M 210 77 L 270 77" data-from="t" data-to="r"></path>
+        <text class="edge-label" x="240" y="66">wyzwala</text>
+        <path class="edge" d="M 570 58 C 600 52 615 52 640 55" data-from="r" data-to="fw"></path>
+        <text class="edge-label" x="605" y="42">buduje</text>
+        <path class="edge" d="M 570 98 C 600 112 615 120 640 125" data-from="r" data-to="fo"></path>
+        <text class="edge-label" x="603" y="104">buduje</text>
+        <path class="edge" d="M 690 86 C 680 130 615 140 605 185" data-from="fw" data-to="sb"></path>
+        <text class="edge-label" x="628" y="144">montuje</text>
+        <path class="edge" d="M 760 156 C 760 170 730 176 710 185" data-from="fo" data-to="sb"></path>
+        <text class="edge-label" x="795" y="174">montuje</text>
+        <path class="edge" d="M 680 235 L 760 235" data-from="sb" data-to="ml"></path>
+        <text class="edge-label" x="720" y="224">proxy + CA</text>
+        <path class="edge" d="M 330 317 L 330 365" data-from="sb" data-to="gr"></path>
+        <text class="edge-label" x="425" y="344">odpowiedzi do oceny</text>
+        <path class="edge" d="M 390 420 L 440 420" data-from="gr" data-to="dl"></path>
+        <text class="edge-label" x="415" y="408">wyniki</text>
+        <path class="edge" d="M 740 420 L 800 420" data-from="dl" data-to="dec"></path>
+        <text class="edge-label" x="770" y="408">próg</text>
+        <path class="edge" d="M 840 478 C 700 530 360 522 200 560" data-from="dec" data-to="e0"></path>
+        <text class="edge-label" x="430" y="512">OK / w progu</text>
+        <path class="edge" d="M 920 478 C 850 532 720 542 620 560" data-from="dec" data-to="e1"></path>
+        <text class="edge-label" x="760" y="516">regresja / pod progiem</text>
+        <path class="edge dashed" d="M 650 317 C 740 330 780 345 780 420 L 780 505 C 780 540 850 540 935 560" data-from="sb" data-to="e2"></path>
+        <text class="edge-label" x="880" y="528">błąd infrastruktury</text>
+        <path class="edge" d="M 170 636 C 170 690 250 715 320 740" data-from="e0" data-to="rep"></path>
+        <text class="edge-label" x="230" y="690">raport</text>
+        <path class="edge" d="M 545 636 C 545 665 545 680 545 700" data-from="e1" data-to="rep"></path>
+        <text class="edge-label" x="588" y="670">raport</text>
+        <path class="edge" d="M 935 636 C 935 680 850 695 760 730" data-from="e2" data-to="rep"></path>
+        <text class="edge-label" x="880" y="672">raport błędu</text>
+
+        <g class="node type-client" data-id="t" tabindex="0" aria-label="Zmiana artefaktu skilla">
+          <rect x="30" y="45" width="180" height="64" rx="10"></rect>
+          <text x="120" y="72">Zmiana artefaktu</text>
+          <text class="sub" x="120" y="90">skilla (nowa wersja)</text>
+        </g>
+        <g class="node type-service" data-id="r" tabindex="0" aria-label="Runner ewaluacji Promptfoo">
+          <rect x="270" y="38" width="300" height="78" rx="10"></rect>
+          <text x="420" y="62">Runner ewaluacji Promptfoo</text>
+          <text class="sub" x="420" y="80">scripts/evals/run-skill-evals.mjs</text>
+          <text class="sub" x="420" y="97">runSandboxWorkflow (wspólny sandbox)</text>
+        </g>
+        <g class="node type-data" data-id="fw" tabindex="0" aria-label="Fixture WITH, bieżąca wersja skilla">
+          <rect x="640" y="28" width="230" height="58" rx="10"></rect>
+          <text x="755" y="52">Fixture WITH</text>
+          <text class="sub" x="755" y="69">bieżąca wersja skilla</text>
+        </g>
+        <g class="node type-data" data-id="fo" tabindex="0" aria-label="Fixture WITHOUT, poprzednia wersja z origin/main albo brak skilla">
+          <rect x="640" y="98" width="230" height="58" rx="10"></rect>
+          <text x="755" y="122">Fixture WITHOUT</text>
+          <text class="sub" x="755" y="139">origin/main albo brak skilla</text>
+        </g>
+        <g class="node type-service" data-id="sb" tabindex="0" aria-label="Sandbox z Promptfoo i OpenCode SDK na fixture">
+          <rect x="270" y="185" width="410" height="132" rx="10"></rect>
+          <text x="475" y="211">Sandbox: Promptfoo + OpenCode SDK</text>
+          <text class="sub" x="475" y="230">prompt naturalny (nie mówi: użyj skilla X)</text>
+          <text class="sub" x="475" y="247">narzędzia: read, grep, glob, list, skill (bez bash/edit)</text>
+          <text class="sub" x="475" y="264">przypadek × ramię × 3 powtórzenia</text>
+          <text class="sub" x="475" y="281">kontener z runSandboxWorkflow · fixture + proxy/CA</text>
+          <text class="sub" x="475" y="298">Promptfoo i OpenCode SDK działają na fixture</text>
+        </g>
+        <g class="node type-edge" data-id="ml" tabindex="0" aria-label="Model live przez SandboxGateway z allowlistą hosta">
+          <rect x="760" y="190" width="310" height="92" rx="10"></rect>
+          <text x="915" y="216">Model live przez SandboxGateway</text>
+          <text class="sub" x="915" y="234">LiveModelAdapter · allowlist hosta</text>
+          <text class="sub" x="915" y="251">profil live: egress model-only</text>
+          <text class="sub" x="915" y="268">zapis: request/response, tokeny, koszt</text>
+        </g>
+        <g class="node type-service" data-id="gr" tabindex="0" aria-label="Gradery Promptfoo">
+          <rect x="30" y="365" width="360" height="112" rx="10"></rect>
+          <text x="210" y="390">Gradery Promptfoo</text>
+          <text class="sub" x="210" y="408">skill-used / not-skill-used · contains</text>
+          <text class="sub" x="210" y="425">is-json · własne JS</text>
+          <text class="sub" x="210" y="442">opcjonalnie llm-rubric (osobny model-sędzia)</text>
+          <text class="sub" x="210" y="459">ocena odpowiedzi z obu ramion</text>
+        </g>
+        <g class="node type-data" data-id="dl" tabindex="0" aria-label="Pass rate WITH i WITHOUT, delta i metryki kosztu">
+          <rect x="440" y="370" width="300" height="102" rx="10"></rect>
+          <text x="590" y="394">Pass rate WITH i WITHOUT</text>
+          <text class="sub" x="590" y="412">delta = WITH − WITHOUT</text>
+          <text class="sub" x="590" y="429">koszt · tokeny · czas</text>
+          <text class="sub" x="590" y="446">dla przypadku × ramię × 3 powt.</text>
+        </g>
+        <g class="node type-decision" data-id="dec" tabindex="0" aria-label="Decyzja: wynik w progu i brak regresji">
+          <rect x="800" y="360" width="270" height="118" rx="14"></rect>
+          <text x="935" y="386">Wynik w progu?</text>
+          <text class="sub" x="935" y="405">delta ≥ próg i</text>
+          <text class="sub" x="935" y="422">brak regresji?</text>
+        </g>
+        <g class="node type-ok" data-id="e0" tabindex="0" aria-label="Exit 0, OK">
+          <rect x="30" y="560" width="280" height="76" rx="10"></rect>
+          <text x="170" y="588">Exit 0 — OK</text>
+          <text class="sub" x="170" y="608">w progu · raport</text>
+        </g>
+        <g class="node type-warn" data-id="e1" tabindex="0" aria-label="Exit 1, regresja, porażka lub wynik pod progiem">
+          <rect x="380" y="560" width="330" height="76" rx="10"></rect>
+          <text x="545" y="588">Exit 1 — regresja / porażka</text>
+          <text class="sub" x="545" y="608">pod progiem</text>
+        </g>
+        <g class="node type-warn" data-id="e2" tabindex="0" aria-label="Exit 2, błąd infrastruktury">
+          <rect x="800" y="560" width="270" height="76" rx="10"></rect>
+          <text x="935" y="588">Exit 2 — błąd infrastruktury</text>
+          <text class="sub" x="935" y="608">sandbox / gateway / runner</text>
+        </g>
+        <g class="node type-data" data-id="rep" tabindex="0" aria-label="Raport do bramki publish, advisory potem blocking">
+          <rect x="320" y="700" width="440" height="88" rx="10"></rect>
+          <text x="540" y="728">Raport do bramki publish</text>
+          <text class="sub" x="540" y="746">advisory → potem blocking</text>
+          <text class="sub" x="540" y="763">exit 0 OK · exit 1 regresja/porażka/próg · exit 2 błąd infrastruktury</text>
+        </g>
+      </svg>
+    </div>
+    <details class="alt">
+      <summary>Tekst alternatywny</summary>
+      <p>Zmiana artefaktu skilla wyzwala runner ewaluacji Promptfoo (scripts/evals/run-skill-evals.mjs), który buduje fixture WITH (bieżąca wersja) i WITHOUT (origin/main albo brak skilla) i uruchamia je przez runSandboxWorkflow w sandboxie z Promptfoo i OpenCode SDK (prompt naturalny, narzędzia read/grep/glob/list/skill bez bash/edit, przypadek × ramię × 3 powtórzenia). W live sandbox pyta model przez SandboxGateway z allowlistą hosta. Gradery (skill-used/not-skill-used, contains, is-json, własne JS, opcjonalnie llm-rubric z osobnym modelem-sędzią) oceniają odpowiedzi; runner liczy pass rate WITH i WITHOUT, deltę = WITH − WITHOUT, koszt, tokeny i czas. Wynik w progu → Exit 0, regresja lub pod progiem → Exit 1, błąd infrastruktury → Exit 2. Raport trafia do bramki publish (advisory, potem blocking).</p>
+    </details>
+  </section>
+
+  <!-- VIEW 4: PROFILES COMPARISON -->
+  <section class="view" id="view-prof" role="tabpanel" aria-labelledby="tab-prof" tabindex="0">
+    <div class="view-head">
+      <h2>Profile scenariusza: offline vs live eval — decyzja i porównanie</h2>
+      <p>Profil to deklaratywny parametr środowiska testowego (fail-closed): <code>egress: closed | model-only</code> i <code>model: replay | live</code>. To nie jest shadow mode produkcji — to wybór między hermetycznym testem workflow a płatną ewaluacją skilla. Oba profile używają tego samego runtime'u i kontraktu dowodów.</p>
+    </div>
+    <div class="legend" aria-label="Legenda">
+      <span><i class="sw ok"></i>Profil offline — testy workflow</span>
+      <span><i class="sw edge"></i>Profil live eval — Promptfoo</span>
+      <span><i class="sw neutral"></i>Etykieta wiersza (parametr)</span>
+    </div>
+    <div class="diagram-scroll">
+      <svg class="diagram svg-prof" viewBox="0 0 1100 500" role="img" aria-labelledby="prof-title prof-desc">
+        <title id="prof-title">Macierz porównania profili scenariusza offline i live eval</title>
+        <desc id="prof-desc">Tabela porównuje dwa profile scenariusza w pięciu wierszach. Profil offline: egress closed i model replay, adapter ReplayModelAdapter z canned odpowiedziami bez sieci, konsument to testy workflow factory, sprawdza hermetyczność i dowody z gateway, brak ruchu na zewnątrz, git i GitHub przez shimy, brak kosztu i deterministyczne wyniki. Profil live eval: egress model-only i model live, adapter LiveModelAdapter forwardujący tylko do allowlistowanego hosta, konsument to runner ewaluacji Promptfoo, sprawdza pass rate WITH i WITHOUT, deltę, koszt, tokeny i czas, sieć tylko do hosta modelu z shimami git/GitHub, płatny i zmienny.</desc>
+        <g class="row-label">
+          <rect x="30" y="30" width="200" height="70" rx="10"></rect>
+          <text x="130" y="70">Parametr</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="30" width="400" height="70" rx="10"></rect>
+          <text class="cell-title" x="266" y="58">Profil offline — testy workflow</text>
+          <text class="cell-sub" x="266" y="78">egress: closed · model: replay</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="30" width="400" height="70" rx="10"></rect>
+          <text class="cell-title" x="686" y="58">Profil live eval — Promptfoo</text>
+          <text class="cell-sub" x="686" y="78">egress: model-only · model: live</text>
+        </g>
+
+        <g class="row-label">
+          <rect x="30" y="115" width="200" height="64" rx="10"></rect>
+          <text x="130" y="153">Adapter modelu</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="115" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="266" y="139">ReplayModelAdapter</text>
+          <text class="cell-sub" x="266" y="157">canned modelReply / modelReplies</text>
+          <text class="cell-sub" x="266" y="172">zero ruchu sieciowego · deterministyczny</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="115" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="686" y="139">LiveModelAdapter</text>
+          <text class="cell-sub" x="686" y="157">forward tylko allowlistowany host modelu</text>
+          <text class="cell-sub" x="686" y="172">zapis request/response i metryk</text>
+        </g>
+
+        <g class="row-label">
+          <rect x="30" y="185" width="200" height="64" rx="10"></rect>
+          <text x="130" y="223">Konsument</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="185" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="266" y="209">Testy workflow factory</text>
+          <text class="cell-sub" x="266" y="227">hermetyczne, canned odpowiedzi</text>
+          <text class="cell-sub" x="266" y="242">wspólny runtime i gateway</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="185" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="686" y="209">Runner ewaluacji Promptfoo</text>
+          <text class="cell-sub" x="686" y="227">scripts/evals/run-skill-evals.mjs</text>
+          <text class="cell-sub" x="686" y="242">ten sam runSandboxWorkflow</text>
+        </g>
+
+        <g class="row-label">
+          <rect x="30" y="255" width="200" height="64" rx="10"></rect>
+          <text x="130" y="293">Co sprawdza</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="255" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="266" y="279">hermetyczność workflow</text>
+          <text class="cell-sub" x="266" y="297">dowody z gateway (records, denied)</text>
+          <text class="cell-sub" x="266" y="312">denied tylko tam, gdzie powinien</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="255" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="686" y="279">pass rate WITH vs WITHOUT, delta</text>
+          <text class="cell-sub" x="686" y="297">koszt · tokeny · czas</text>
+          <text class="cell-sub" x="686" y="312">regresje skilla; raport do publish</text>
+        </g>
+
+        <g class="row-label">
+          <rect x="30" y="325" width="200" height="64" rx="10"></rect>
+          <text x="130" y="363">Sieć i hosty</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="325" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="266" y="349">brak ruchu na zewnątrz</text>
+          <text class="cell-sub" x="266" y="367">git/GitHub → shimy (offline)</text>
+          <text class="cell-sub" x="266" y="382">żaden host nie wychodzi</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="325" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="686" y="349">tylko allowlistowany host modelu</text>
+          <text class="cell-sub" x="686" y="367">git/GitHub → shimy (offline)</text>
+          <text class="cell-sub" x="686" y="382">inne hosty → denied 403</text>
+        </g>
+
+        <g class="row-label">
+          <rect x="30" y="395" width="200" height="64" rx="10"></rect>
+          <text x="130" y="433">Koszt / charakter</text>
+        </g>
+        <g class="type-ok">
+          <rect x="250" y="395" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="266" y="419">brak kosztu · offline</text>
+          <text class="cell-sub" x="266" y="437">deterministyczne wyniki</text>
+          <text class="cell-sub" x="266" y="452">powtarzalne testy workflow</text>
+        </g>
+        <g class="type-edge">
+          <rect x="670" y="395" width="400" height="64" rx="10"></rect>
+          <text class="cell-title" x="686" y="419">płatny · zmienny</text>
+          <text class="cell-sub" x="686" y="437">metryki: tokeny, czas, koszt</text>
+          <text class="cell-sub" x="686" y="452">raport do bramki publish</text>
+        </g>
+      </svg>
+    </div>
+    <details class="alt">
+      <summary>Tekst alternatywny</summary>
+      <p>Macierz porównuje pięć parametrów. Profil offline: egress closed + model replay, ReplayModelAdapter z canned odpowiedziami bez sieci, konsument — testy workflow factory, sprawdza hermetyczność i dowody z gateway (records, denied), zero ruchu na zewnątrz (git/GitHub przez shimy), brak kosztu i deterministyczne wyniki. Profil live eval: egress model-only + model live, LiveModelAdapter z forwardem tylko do allowlistowanego hosta modelu, konsument — runner ewaluacji Promptfoo, sprawdza pass rate WITH vs WITHOUT, deltę, koszt/tokeny/czas, sieć tylko do hosta modelu (git/GitHub nadal przez shimy), płatny i zmienny.</p>
+    </details>
+  </section>
+
+  <!-- VIEW 5: EVIDENCE CONTRACT + RECORD -> REPLAY -->
+  <section class="view" id="view-evid" role="tabpanel" aria-labelledby="tab-evid" tabindex="0">
+    <div class="view-head">
+      <h2>Wspólny kontrakt dowodów i pętla record → replay</h2>
+      <p>Oba profile zwracają ten sam kształt <code>SandboxGatewayResult / SandboxRunResult</code>. LiveModelAdapter może nagrać odpowiedzi (z redakcją sekretów) jako fixture, a ReplayModelAdapter odtworzy je offline bez kosztu i sieci. Testy kontraktowe pilnują granic: allowlisty w live, braku egressu w replay i tego, że <code>denied</code> rośnie tylko tam, gdzie powinien.</p>
+    </div>
+    <div class="legend" aria-label="Legenda">
+      <span><i class="sw data"></i>Kontrakt dowodów / fixture</span>
+      <span><i class="sw edge"></i>Live — record (nagrywa)</span>
+      <span><i class="sw ok"></i>Rdzeń i odtworzenie offline (replay)</span>
+      <span><i class="sw decision"></i>Kontrola granic — testy kontraktowe</span>
+    </div>
+    <div class="diagram-scroll">
+      <svg class="diagram svg-evid" viewBox="0 0 1100 480" role="img" aria-labelledby="evid-title evid-desc">
+        <title id="evid-title">Wspólny kontrakt dowodów i pętla record do replay między profilem live i offline</title>
+        <desc id="evid-desc">Kontrakt dowodów SandboxGatewayResult i SandboxRunResult zawiera records (model, git, github, denied, gateway), modelRequests, metryki modelu (requests, systemChars, toolCount, requestBytes, estimatedTokens), gitActions, pullRequests i denied. Wspólny rdzeń SandboxRuntime i SandboxGateway zwraca i zapisuje ten kontrakt dla obu profili. LiveModelAdapter nagrywa odpowiedzi z redakcją sekretów jako fixture odpowiedzi JSON; ReplayModelAdapter odtwarza je offline bez sieci, zasilając testy regresyjne bez kosztu. Kontrola granic — testy kontraktowe — weryfikuje: live odrzuca host spoza allowlisty, replay nie wychodzi na zewnątrz, denied rośnie tylko tam, gdzie powinien, a oba profile używają tego samego runtime'u i tego samego kontraktu wyniku.</desc>
+        <defs>
+          <marker id="evid-arrow" class="arrow-head" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" class="arrow-head"></path>
+          </marker>
+        </defs>
+
+        <path class="edge" d="M 730 82 L 790 82" data-from="live" data-to="fix"></path>
+        <text class="edge-label" x="760" y="72">record</text>
+        <path class="edge" d="M 880 121 C 880 155 650 145 610 175" data-from="fix" data-to="replay"></path>
+        <text class="edge-label" x="760" y="136">odtwarza (replay)</text>
+        <path class="edge" d="M 730 217 L 790 217" data-from="replay" data-to="reg"></path>
+        <text class="edge-label" x="760" y="207">zasila</text>
+        <path class="edge" d="M 225 350 L 225 310" data-from="core" data-to="contract"></path>
+        <text class="edge-label" x="335" y="334">zwraca / zapisuje</text>
+
+        <g class="type-data" data-id="contract">
+          <rect x="30" y="40" width="390" height="270" rx="12"></rect>
+          <text class="panel-title t-center" x="225" y="68">Kontrakt dowodów</text>
+          <text class="panel-title t-center" x="225" y="86">SandboxGatewayResult / SandboxRunResult</text>
+          <text class="panel-text" x="52" y="116">• records: model, git, github, denied, gateway</text>
+          <text class="panel-text" x="52" y="140">• modelRequests: zapytania do modelu</text>
+          <text class="panel-text" x="52" y="164">• metryki modelu: requests, systemChars,</text>
+          <text class="panel-text" x="52" y="181">  toolCount, requestBytes, estimatedTokens</text>
+          <text class="panel-text" x="52" y="206">• gitActions, pullRequests</text>
+          <text class="panel-text" x="52" y="228">• denied: odrzucone hosty (403 fail-closed)</text>
+          <text class="panel-text" x="52" y="252">• wspólny kształt wyniku dla obu profili</text>
+        </g>
+        <g class="node type-service" data-id="core" tabindex="0" aria-label="Wspólny rdzeń SandboxRuntime i SandboxGateway">
+          <rect x="30" y="350" width="390" height="86" rx="10"></rect>
+          <text x="225" y="374">Wspólny rdzeń — oba profile</text>
+          <text class="sub" x="225" y="392">SandboxRuntime (runSandboxWorkflow)</text>
+          <text class="sub" x="225" y="409">SandboxGateway — ten sam gateway i CA</text>
+          <text class="sub" x="225" y="425">oba profile → ten sam kontrakt wyniku</text>
+        </g>
+        <g class="node type-edge" data-id="live" tabindex="0" aria-label="LiveModelAdapter nagrywa odpowiedzi z redakcją sekretów">
+          <rect x="470" y="40" width="260" height="84" rx="10"></rect>
+          <text x="600" y="66">LiveModelAdapter (live)</text>
+          <text class="sub" x="600" y="84">nagrywa request/response modelu</text>
+          <text class="sub" x="600" y="101">redakcja sekretów → fixture</text>
+        </g>
+        <g class="node type-data" data-id="fix" tabindex="0" aria-label="Fixture odpowiedzi JSON z redakcją sekretów">
+          <rect x="790" y="45" width="280" height="76" rx="10"></rect>
+          <text x="930" y="70">Fixture odpowiedzi (JSON)</text>
+          <text class="sub" x="930" y="88">record z redakcją sekretów</text>
+          <text class="sub" x="930" y="105">dane do odtworzenia offline</text>
+        </g>
+        <g class="node type-ok" data-id="replay" tabindex="0" aria-label="ReplayModelAdapter odtwarza odpowiedzi z fixture offline">
+          <rect x="470" y="175" width="260" height="84" rx="10"></rect>
+          <text x="600" y="201">ReplayModelAdapter (offline)</text>
+          <text class="sub" x="600" y="219">odtwarza canned z fixture</text>
+          <text class="sub" x="600" y="236">zero ruchu sieciowego</text>
+        </g>
+        <g class="node type-ok" data-id="reg" tabindex="0" aria-label="Testy regresyjne offline bez kosztu i sieci">
+          <rect x="790" y="175" width="280" height="84" rx="10"></rect>
+          <text x="930" y="201">Testy regresyjne offline</text>
+          <text class="sub" x="930" y="219">odtwarzane z fixture</text>
+          <text class="sub" x="930" y="236">bez kosztu i bez sieci</text>
+        </g>
+        <g class="type-decision">
+          <rect x="470" y="300" width="600" height="150" rx="12"></rect>
+          <text class="panel-title" x="490" y="326">Kontrola granic — testy kontraktowe obu profili</text>
+          <text class="panel-text" x="490" y="350">• live: host spoza allowlisty → denied</text>
+          <text class="panel-text" x="490" y="372">• replay: zero wyjścia na zewnątrz</text>
+          <text class="panel-text" x="490" y="394">• denied rośnie tylko tam, gdzie powinien</text>
+          <text class="panel-text" x="490" y="416">• oba profile: ten sam SandboxRuntime i ten sam kontrakt wyniku</text>
+        </g>
+      </svg>
+    </div>
+    <details class="alt">
+      <summary>Tekst alternatywny</summary>
+      <p>Wspólny kontrakt dowodów SandboxGatewayResult i SandboxRunResult ma pola: records (model, git, github, denied, gateway), modelRequests, metryki modelu (requests, systemChars, toolCount, requestBytes, estimatedTokens), gitActions, pullRequests i denied. Wspólny rdzeń SandboxRuntime i SandboxGateway zwraca i zapisuje ten kontrakt dla obu profili. LiveModelAdapter nagrywa odpowiedzi z redakcją sekretów jako fixture JSON, a ReplayModelAdapter odtwarza je w offline bez sieci i kosztu, zasilając testy regresyjne. Testy kontraktowe sprawdzają granice: live odrzuca host spoza allowlisty, replay nie wychodzi na zewnątrz, denied rośnie tylko tam, gdzie powinien, a oba profile używają tego samego runtime'u i kontraktu wyniku.</p>
+    </details>
+  </section>
+</main>
+<footer>Prezentacja planu architektury wygenerowana przez <code>olko-plan-graphs</code>. Plik samowystarczalny, offline, bez zewnętrznych zasobów; diagramy są wektorowe (inline SVG), a teksty pozostają prawdziwym tekstem. Dostępne: eksport SVG/PNG, druk/PDF i motyw jasny/ciemny. Zakres: wspólny sandbox z wstrzykiwaną polityką egressu i adapterem modelu; założenia i szczegóły zabezpieczeń: patrz plan źródłowy.</footer>
+<script>
+(() => {
+  const root = document.documentElement;
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const views = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+  let activeView = views[0];
+
+  const activateTab = (tab, focus = false) => {
+    const targetId = tab.getAttribute("aria-controls");
+    tabs.forEach((candidate) => {
+      const selected = candidate === tab;
+      candidate.setAttribute("aria-selected", selected ? "true" : "false");
+      candidate.tabIndex = selected ? 0 : -1;
+    });
+    views.forEach((view) => {
+      const active = view.id === targetId;
+      view.hidden = !active;
+      if (active) activeView = view;
+    });
+    if (focus) tab.focus();
+  };
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const index = tabs.indexOf(tab);
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (next) {
+        event.preventDefault();
+        activateTab(next, true);
+      }
+    });
+  });
+  activateTab(tabs[0]);
+
+  document.querySelectorAll("svg.diagram").forEach((svg) => {
+    const nodes = Array.from(svg.querySelectorAll(".node[data-id]"));
+    const edges = Array.from(svg.querySelectorAll(".edge[data-from]"));
+    const clear = () => {
+      nodes.forEach((node) => node.classList.remove("is-selected", "is-connected", "is-dimmed"));
+      edges.forEach((edge) => edge.classList.remove("is-connected", "is-dimmed"));
+    };
+    const select = (node) => {
+      const id = node.getAttribute("data-id");
+      const already = node.classList.contains("is-selected");
+      clear();
+      if (already) return;
+      const connected = new Set([id]);
+      edges.forEach((edge) => {
+        const from = edge.getAttribute("data-from");
+        const to = edge.getAttribute("data-to");
+        if (from === id || to === id) {
+          edge.classList.add("is-connected");
+          connected.add(from);
+          connected.add(to);
+        } else {
+          edge.classList.add("is-dimmed");
+        }
+      });
+      nodes.forEach((candidate) => {
+        const candidateId = candidate.getAttribute("data-id");
+        if (candidate === node) candidate.classList.add("is-selected", "is-connected");
+        else if (connected.has(candidateId)) candidate.classList.add("is-connected");
+        else candidate.classList.add("is-dimmed");
+      });
+    };
+    nodes.forEach((node) => {
+      node.addEventListener("click", () => select(node));
+      node.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select(node);
+        }
+      });
+      node.addEventListener("blur", clear);
+    });
+  });
+
+  const themeToggle = document.getElementById("theme-toggle");
+  const isDark = () => root.dataset.theme
+    ? root.dataset.theme === "dark"
+    : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const syncThemeButton = () => {
+    const dark = isDark();
+    themeToggle.textContent = dark ? "Motyw jasny" : "Motyw ciemny";
+    themeToggle.setAttribute("aria-pressed", dark ? "true" : "false");
+  };
+  themeToggle.addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    syncThemeButton();
+  });
+  syncThemeButton();
+
+  const allCss = Array.from(document.querySelectorAll("style")).map((el) => el.textContent).join("\n");
+  const variableNames = Array.from(new Set(allCss.match(/--[a-z0-9-]+(?=\s*:)/g) || []));
+  const currentViewName = () => activeView.id.replace(/^view-/, "");
+
+  const standaloneSvg = (svg) => {
+    const clone = svg.cloneNode(true);
+    const computed = getComputedStyle(root);
+    const declarations = variableNames.map((name) => `${name}:${computed.getPropertyValue(name).trim()};`).join("");
+    clone.setAttribute("data-theme", isDark() ? "dark" : "light");
+    clone.setAttribute("style", declarations);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    style.textContent = allCss;
+    clone.insertBefore(style, clone.firstChild);
+    const box = svg.viewBox.baseVal;
+    clone.setAttribute("width", String(Math.round(box.width)));
+    clone.setAttribute("height", String(Math.round(box.height)));
+    return new XMLSerializer().serializeToString(clone);
+  };
+
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const activeSvg = () => activeView.querySelector("svg.diagram");
+
+  document.getElementById("export-svg").addEventListener("click", () => {
+    const svg = activeSvg();
+    if (!svg) return;
+    const blob = new Blob([standaloneSvg(svg)], { type: "image/svg+xml;charset=utf-8" });
+    downloadBlob(blob, `sandbox-eval-architecture-${currentViewName()}.svg`);
+  });
+
+  document.getElementById("export-png").addEventListener("click", () => {
+    const svg = activeSvg();
+    if (!svg) return;
+    const text = standaloneSvg(svg);
+    const blob = new Blob([text], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      const box = svg.viewBox.baseVal;
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(box.width * scale);
+      canvas.height = Math.round(box.height * scale);
+      const context = canvas.getContext("2d");
+      context.fillStyle = getComputedStyle(root).getPropertyValue("--surface").trim() || "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((png) => {
+        if (png) downloadBlob(png, `sandbox-eval-architecture-${currentViewName()}.png`);
+      }, "image/png");
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      window.alert("Eksport PNG nie wyszedł w tej przeglądarce; użyj Eksport SVG albo Drukuj / PDF.");
+    };
+    image.src = url;
+  });
+
+  document.getElementById("print-btn").addEventListener("click", () => window.print());
+})();
+</script>
+</body>
+</html>
