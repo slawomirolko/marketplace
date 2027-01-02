@@ -66,6 +66,8 @@ command. For the user's own PR it routes to `olko-review-feedback-handler`,
 which agrees a plan per review comment before changing code and never resolves
 threads.
 
+`olko-plan-graph` is a lightweight, user-invocable visual presenter. It loads only `olko-plan-graphs`, accepts a plan/notes/files and generates self-contained interactive HTML diagrams plus optional Markdown with Mermaid under `docs/diagrams/` by default. It never runs Feature/Task planning, grilling, trackers, acceptance manifests, commit, push, PR or network commands; its shell permission is limited to the bundled diagram validator and an optional local `mmdc` render check.
+
 The marketplace `registry.json` remains skill-only. Before adopting a newer
 OpenCode major version, update the manifest format and agent permission syntax
 as a compatibility change.

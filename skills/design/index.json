@@ -2,6 +2,46 @@
   "registrySchemaVersion": 1,
   "skills": [
     {
+      "name": "olko-plan-graphs",
+      "category": "design",
+      "version": "1.0.0",
+      "description": "Present plans and architecture as visual graphs: self-contained interactive HTML (inline SVG) and optional Markdown Mermaid. Lightweight; no planning, grilling, tracker or acceptance. Triggers: 'plan graph', 'visualize plan', 'architecture diagram', 'rysuj plan', 'graf planu', 'olko-plan-graphs'.",
+      "tags": [
+        "design",
+        "plan",
+        "graphs"
+      ],
+      "capabilities": [
+        "design",
+        "design.plan.graphs"
+      ],
+      "cost": 3,
+      "files": [
+        "SKILL.md",
+        "edge-cases.md",
+        "examples.md",
+        "examples/sample-plan.html",
+        "examples/sample-plan.md",
+        "overview.md",
+        "references/diagram-patterns.md",
+        "references/html-contract.md",
+        "references/mermaid-contract.md",
+        "references/security-and-validation.md",
+        "scripts/validate-diagrams.mjs",
+        "workflow.md"
+      ],
+      "loading": {
+        "mode": "progressive",
+        "first": "overview.md",
+        "sections": [
+          "overview",
+          "workflow",
+          "examples",
+          "edge-cases"
+        ]
+      }
+    },
+    {
       "name": "web-design-guidelines",
       "category": "design",
       "origin": "vendored",
