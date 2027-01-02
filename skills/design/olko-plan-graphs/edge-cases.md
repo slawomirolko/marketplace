@@ -1,0 +1,22 @@
+# Olko Plan Graphs Edge Cases
+
+- **No usable input** — ask one concise question for the plan/source and stop; do not invent a domain.
+- **No project adapter** — run with marketplace defaults from `overview.md`.
+- **`projectAdapter: false`** — ignore `.agents/skills/olko-plan-graphs/project.md` even if it exists.
+- **Oversized graph (>20 elements or hairball)** — split into an overview plus focused detail view at the same abstraction level; collapse unrelated long-tail items into an explicit "Other" group rather than silently dropping them.
+- **Missing facts** — use neutral labels ("calls", "stores", "event") and mark assumptions in the view/legend or final message; do not invent protocols, providers or thresholds.
+- **Contradictory facts in input** — keep the majority/current statement, list the conflict briefly in the final message. Ask only if the conflict changes the whole diagram.
+- **Secrets/PII/private URLs** — redact or replace with placeholders before generating; report the redaction count without echoing values.
+- **Long or non-Latin labels** — wrap/shorten labels, keep text as real text, set `<html lang>` and Mermaid plain text; never convert text to paths/images.
+- **Unicode/special characters in Mermaid** — quote labels; replace inner quotes with `#quot;`; avoid characters that break shape parsing.
+- **`mmdc` unavailable or sandbox blocks browser** — structural validation still runs; say clearly that real render check was not performed. Do not install browsers/dependencies.
+- **Mermaid parse error** — fix the offending block using the error line; revalidate up to 3 times; if still broken, report the block/error and do not claim success.
+- **Different Mermaid versions across hosts** — use stable syntax (avoid beta types/features), note renderer assumptions for GitHub/Obsidian/etc.
+- **HTML fails validation (external URL, missing a11y, missing print CSS, unbalanced tag)** — fix and revalidate; never deliver a failing HTML.
+- **User asks for one specific format** — honor it; do not generate the other unless asked.
+- **User asks to place diagrams in a specific path** — use that path; otherwise `<outputDir>/<slug>.{html,md}` from config/default `docs/diagrams`.
+- **Output directory has existing file** — do not silently overwrite unrelated user files; if same generated name exists, confirm or write a versioned suffix if the user asked to update it directly.
+- **User mentions `plans/` explicitly** — read only the named file(s), not the whole directory tree.
+- **Request to commit/push/open PR or use network** — out of scope for this lightweight skill/agent: decline and point to the delivery workflow; never bypass permission deny rules.
+- **Multi-plan input** — produce one output pair per distinct plan, or ask one short grouping question if unclear.
+- **Diagram request is actually heavy planning** — stay a visualizer: do not run `olko-plan-editor`, grill or create Feature/Task documents; visualize the supplied material only.

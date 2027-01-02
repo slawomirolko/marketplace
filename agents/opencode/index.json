@@ -861,6 +861,16 @@
       "skills": [
         "olko-opencode-cache-audit"
       ]
+    },
+    {
+      "name": "olko-plan-graph",
+      "version": "1.0.0",
+      "file": "olko-plan-graph.md",
+      "stack": "cross-stack",
+      "role": "writer",
+      "skills": [
+        "olko-plan-graphs"
+      ]
     }
   ]
 }

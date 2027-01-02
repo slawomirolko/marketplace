@@ -187,10 +187,22 @@
     {
       "id": "design",
       "skills": [
+        "olko-plan-graphs",
         "web-design-guidelines"
       ],
       "related": [
-        "design.review"
+        "design.review",
+        "design.plan.graphs"
+      ],
+      "prerequisites": []
+    },
+    {
+      "id": "design.plan.graphs",
+      "skills": [
+        "olko-plan-graphs"
+      ],
+      "related": [
+        "design"
       ],
       "prerequisites": []
     },
