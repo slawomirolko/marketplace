@@ -150,10 +150,7 @@ Apply these defaults unless config, adapter, or project docs override them.
 - Use tolerances for approximate numeric assertions, for example `result.ShouldBe(0.5, 0.001)`.
 
 ### Test doubles
-- Unit tests should use NSubstitute for dependency mocks.
-- Integration tests must not use NSubstitute.
-- Integration tests must not use mocks, stubs, fakes, substitutes, or test-only internal implementations.
-- Integration tests should use only real implementations wired through `WebApplicationFactory`, Testcontainers, or documented integration fixtures.
+- Unit tests should use NSubstitute for dependency mocks. Integration tests must not use NSubstitute, mocks, stubs, fakes, substitutes, or test-only internal implementations, and should use only real implementations wired through `WebApplicationFactory`, Testcontainers, or documented integration fixtures.
 
 ### What not to test
 - Do not write tests that only assert a mock received the exact arguments the test itself passed in; assert the observable outcome instead.

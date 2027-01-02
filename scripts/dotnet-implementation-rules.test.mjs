@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1206,4 +1208,144 @@ test("implementer, auditor and style docs carry the simplifiable-name rule", () 
     assert.match(doc, /IDE0001/, `${file} must name IDE0001`);
     assert.match(doc, /simplifiable-name/, `${file} must name the evaluator rule`);
   }
+});
+
+function skillGuardViolations(markdown) {
+  const violations = [];
+  if (!markdown.includes("Never add `DynamicProxyGenAssembly2` to `InternalsVisibleTo`")) {
+    violations.push("dynamic-proxy-internals-visible-to");
+  }
+  if (
+    !markdown.includes(
+      "These three markers are the ONLY comments allowed in test code; no XML docs, no `#region`, no other narration",
+    )
+  ) {
+    violations.push("aaa-markers-only-comments");
+  }
+  if (
+    !markdown.includes(
+      "The evaluator rule `test-name-shape` rejects any test method name that is not exactly three non-empty underscore-separated segments with a PascalCase first segment",
+    )
+  ) {
+    violations.push("test-name-shape");
+  }
+  return violations;
+}
+
+test("testing skill bans DynamicProxyGenAssembly2 and its guard flags text that permits it", () => {
+  assert.deepEqual(skillGuardViolations(testingWorkflow), []);
+  assert.match(testingWorkflow, /Declare `InternalsVisibleTo` for the real test project only/);
+  const mutated = testingWorkflow.replace(
+    "Never add `DynamicProxyGenAssembly2` to `InternalsVisibleTo`",
+    "You may add `DynamicProxyGenAssembly2` to `InternalsVisibleTo`",
+  );
+  assert.notEqual(mutated, testingWorkflow);
+  assert.deepEqual(skillGuardViolations(mutated), ["dynamic-proxy-internals-visible-to"]);
+});
+
+test("testing skill allows only AAA marker comments and its guard flags text that permits others", () => {
+  assert.deepEqual(skillGuardViolations(testingWorkflow), []);
+  assert.match(testingWorkflow, /These three markers are the ONLY comments allowed in test code/);
+  const mutated = testingWorkflow.replace(
+    "These three markers are the ONLY comments allowed in test code; no XML docs, no `#region`, no other narration",
+    "Explanatory comments in a test body are optional",
+  );
+  assert.notEqual(mutated, testingWorkflow);
+  assert.deepEqual(skillGuardViolations(mutated), ["aaa-markers-only-comments"]);
+});
+
+test("testing skill requires three-segment test names and its guard flags text that drops the rule", () => {
+  assert.deepEqual(skillGuardViolations(testingWorkflow), []);
+  assert.doesNotMatch(testingWorkflow, /MethodUnderTest__/);
+  const mutated = testingWorkflow.replace(
+    "The evaluator rule `test-name-shape` rejects any test method name that is not exactly three non-empty underscore-separated segments with a PascalCase first segment",
+    "Test method names are free-form",
+  );
+  assert.notEqual(mutated, testingWorkflow);
+  assert.deepEqual(skillGuardViolations(mutated), ["test-name-shape"]);
+});
+
+const rulesCli = path.join(scriptsDir, "dotnet-implementation-rules.mjs");
+
+function runRulesCli(args) {
+  return spawnSync(process.execPath, [rulesCli, ...args], { encoding: "utf8" });
+}
+
+function writeRulesFixture(t, name, lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dotnet-rules-cli-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, lines.join("\n"));
+  return file;
+}
+
+test("rules CLI prints PASS and exits 0 for a clean test file", (t) => {
+  const file = writeRulesFixture(t, "SampleTests.cs", [
+    "public sealed class SampleTests",
+    "{",
+    "    [Fact]",
+    "    public void Create_validInput_returnsValue()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ]);
+  const run = runRulesCli([file]);
+  assert.equal(run.stdout, `PASS ${file}\n`);
+  assert.equal(run.stderr, "");
+  assert.equal(run.status, 0);
+});
+
+test("rules CLI reports file, line, rule and fix hint and exits 1 for a violation", (t) => {
+  const file = writeRulesFixture(t, "SampleTests.cs", [
+    "public sealed class SampleTests",
+    "{",
+    "    [Fact]",
+    "    public void Create__case_passes()",
+    "    {",
+    "        // Arrange",
+    "        // Act",
+    "        // Assert",
+    "    }",
+    "}",
+  ]);
+  const run = runRulesCli([file]);
+  const lines = run.stderr.trimEnd().split("\n");
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith(`${file}:4: test-name-shape: `), lines[0]);
+  assert.match(lines[0], /MethodUnderTest_Scenario_ExpectedResult/);
+  assert.equal(run.stdout, "");
+  assert.equal(run.status, 1);
+});
+
+test("rules CLI exits 2 with a usage message when no file is given", () => {
+  const run = runRulesCli([]);
+  assert.equal(
+    run.stderr,
+    "usage: node dotnet-implementation-rules.mjs <source-file> [--test]\n",
+  );
+  assert.equal(run.stdout, "");
+  assert.equal(run.status, 2);
+});
+
+test("rules CLI applies test naming rules to an arbitrary path only with --test", (t) => {
+  const file = writeRulesFixture(t, "Sample.cs", [
+    "public sealed class Sample",
+    "{",
+    "    [Fact]",
+    "    public void Create__case_passes()",
+    "    {",
+    "    }",
+    "}",
+  ]);
+  const withoutFlag = runRulesCli([file]);
+  assert.equal(withoutFlag.stdout, `PASS ${file}\n`);
+  assert.equal(withoutFlag.stderr, "");
+  assert.equal(withoutFlag.status, 0);
+  const withFlag = runRulesCli([file, "--test"]);
+  assert.ok(withFlag.stderr.startsWith(`${file}:4: test-name-shape: `), withFlag.stderr);
+  assert.equal(withFlag.stdout, "");
+  assert.equal(withFlag.status, 1);
 });

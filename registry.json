@@ -4,7 +4,7 @@
     {
       "name": "olko-agents-optimizer",
       "category": "ai",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "description": "Optimize agent context files (AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, .windsurfrules, codex.md, etc.), agent prompts, and SKILL.md files using Addy Osmani's agents-md methodology plus a token and cache audit (stable prefix, examples over rules, split plan). Triggers: 'optimize CLAUDE.md', 'streamline CLAUDE.md', 'agents-md', 'discoverability filter', 'add gotchas', 'optimize AGENTS.md', 'optimize context file', 'optimize .windsurfrules', 'optimize copilot-instructions', 'optimize codex.md', 'optimize agent prompt', 'reduce agent tokens', 'prompt caching'.",
       "tags": [
         "ai",
@@ -632,7 +632,7 @@
     {
       "name": "olko-dotnet-testing",
       "category": "dotnet",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "description": "Check .NET test conventions for changed C# projects with marketplace defaults. Reads project docs/adapters, maps source changes to test projects, verifies InternalsVisibleTo usage without DynamicProxyGenAssembly2, test visibility boundaries, required Arrange/Act/Assert markers, production-type reuse over local DTO duplicates, internal test-data builders, three-segment MethodUnderTest_Scenario_ExpectedResult naming under test-name-shape, smart enum coverage, saga JSON/ErrorOr assertion conventions, performance validation expectations, and proves a production change green in an isolated copy when a test file does not compile; reports violations with rule sources. Use when validating .NET tests, before commit/test gates, or when olko-test delegates .NET test-convention checks.",
       "tags": [
         "dotnet",
