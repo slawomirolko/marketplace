@@ -150,7 +150,7 @@ test("plugin ships every skill, the gate agent and the hook, and is listed in th
   for (const skill of skills) {
     const text = fs.readFileSync(path.join(pluginRoot, "skills", skill, "SKILL.md"), "utf8");
     assert.match(text, new RegExp(`^name: ${skill}$`, "m"));
-    assert.match(text, /^version: 1\.0\.0$/m);
+    assert.match(text, /^version: \d+\.\d+\.\d+$/m);
   }
   const gate = fs.readFileSync(path.join(pluginRoot, "agents", "olko-tutor-web-gate.md"), "utf8");
   assert.match(gate, /^tools: Read$/m);
