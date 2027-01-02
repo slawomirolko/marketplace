@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import {
   addGateLesson,
+  addQueuedQuestions,
+  clearQueue,
   dueItems,
   gateMemoryPath,
   idPattern,
@@ -9,9 +11,11 @@ import {
   learningDir,
   readIndex,
   readProgress,
+  readQueue,
   readText,
   recordCheck,
   setLevel,
+  takeNextQuestion,
   today,
   VERDICTS,
 } from "./store.ts";
@@ -49,6 +53,29 @@ function gateMemory(root: string, args: string[]): unknown {
   throw new Error("Usage: gate-memory show | gate-memory add - (lesson on stdin)");
 }
 
+function queue(root: string, args: string[]): unknown {
+  const [action, slugArg, ...extra] = args;
+  const usage = "Usage: queue add <slug> - (JSON question or array on stdin) | queue next <slug> | queue list <slug> | queue clear <slug>";
+  if (action === "add" && extra.length === 1 && extra[0] === "-") {
+    return addQueuedQuestions(root, requireId("Topic slug", slugArg), JSON.parse(fs.readFileSync(0, "utf8")));
+  }
+  if (extra.length > 0) {
+    throw new Error(usage);
+  }
+  switch (action) {
+    case "next":
+      return takeNextQuestion(root, requireId("Topic slug", slugArg));
+    case "list": {
+      const questions = readQueue(root, requireId("Topic slug", slugArg));
+      return { count: questions.length, questions };
+    }
+    case "clear":
+      return clearQueue(root, requireId("Topic slug", slugArg));
+    default:
+      throw new Error(usage);
+  }
+}
+
 function run(args: string[]): unknown {
   const root = learningDir();
   const [command, ...rest] = args;
@@ -65,8 +92,10 @@ function run(args: string[]): unknown {
       return rest[0] === undefined ? { root, topics: readIndex(root).topics } : readProgress(root, requireId("Topic slug", rest[0]));
     case "gate-memory":
       return gateMemory(root, rest);
+    case "queue":
+      return queue(root, rest);
     default:
-      throw new Error("Commands: init, record, level, due, status, gate-memory");
+      throw new Error("Commands: init, record, level, due, status, gate-memory, queue");
   }
 }
 

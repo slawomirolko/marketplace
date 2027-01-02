@@ -67,7 +67,10 @@ The learner's material stays local; queries carry public concepts only.
 
 ## 5. Teach
 
-Run the protocol's question loop per subskill, lowest level first. Give short
+Run the protocol's question loop per subskill, lowest level first. Take each
+question from the queue (protocol section "Question queue"): `queue next`, ask
+it as stored right after grading the previous answer, and refill to 3 in one
+batch only after that question is out. Give short
 explanations only for material the learner cannot derive, then return to
 questions. Interleave earlier subskills without warning. The plan ends when
 every subskill reaches level 4 (5 if the learner asked for mastery); then run a

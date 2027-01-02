@@ -26,5 +26,6 @@ Recognized keys:
 3. Ask whether to review now. On yes, read
    `${CLAUDE_PLUGIN_ROOT}/skills/olko-tutor-state/references/tutoring-protocol.md` and ask one recall
    question per due subskill, oldest due first, graded and recorded with
-   `--recall`. After a failed review, lower that subskill's level by one with `tutor.ts level`.
+   `--recall`. Prepare the questions ahead in that topic's queue and read each
+   one with `queue next` (protocol section "Question queue"). After a failed review, lower that subskill's level by one with `tutor.ts level`.
 4. End with the updated map and the next review date.
