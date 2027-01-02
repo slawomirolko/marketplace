@@ -114,23 +114,7 @@ Present findings:
 
 Scan project source code for optimization opportunities, extension opportunities, and error prediction. Use the checklist in [`references/code-assessment.md`](references/code-assessment.md).
 
-Key Grep patterns to run on the codebase (via the Grep tool):
-
-```
-\.Result|\.Wait\(\)|\.GetAwaiter\(\)\.GetResult\(\)   → sync over async (blocking)
-async\s+void                                          → async void (exception swallowing)
-foreach.*DbContext|foreach.*\.Query                    → N+1 query suspicion
-const\s+\d+|static\s+readonly\s+\w+\s+=\s+"[^"]*"     → hardcoded values (config candidates)
-catch\s*\(\s*\)|catch\s*\(\s*Exception\s*\)            → broad catch (swallowed errors)
-timeout|retry|Polly                                    → timeout/retry exhaustion
-\.SendAsync|\.Publish\(|\.Produce\(                    → external calls (idempotency check)
-\^node|\.test\(command\)|child_process|--eval          → security: command allowlists and process launch
-AskUserQuestion|cancel|writeFileSync\(|watermark        → side effects before the approval gate
-splitAt\(|\.filter\(|\.has\(                             → text transformation boundaries
-earlier run|write \*\*nothing\*\*                        → reruns and stale output
-```
-
-The full lists per category are in the reference; run all seven categories on every source type (.NET, JavaScript/Node, shell, agent instructions).
+Run the Grep patterns for all seven categories from [`references/code-assessment.md`](references/code-assessment.md) with the Grep tool on every source type (.NET, JavaScript/Node, shell, agent instructions).
 
 For each finding, decide:
 - **Document as gotcha** — non-obvious operational constraint or error contract that changes agent behavior
