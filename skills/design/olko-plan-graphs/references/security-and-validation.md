@@ -16,11 +16,11 @@
    ```bash
    node <skill-dir>/scripts/validate-diagrams.mjs <file.html> [file.md ...]
    ```
-2. If `mmdc` is available and the format includes Markdown, run the real renderer check:
+2. If `mmdc` or a configured `planGraphsMermaidRenderer` is available and the format includes Markdown, run the real renderer check:
    ```bash
    node <skill-dir>/scripts/validate-diagrams.mjs --mmdc <file.md>
    ```
-   Without `mmdc`, report structural validation only. Do not install a browser or dependencies just to validate.
+   Without a renderer, report structural validation only. Do not install a browser or dependencies just to validate.
 3. On failure: read the reported file/block/line, fix the cause, re-run. Loop at most 3 times; if still failing, report the failing block and parser message instead of shipping broken output.
 
 ## HTML validator checks
@@ -45,7 +45,7 @@
 
 ## Validator output
 
-The script prints one line per file: `PASS <path>` or `FAIL <path>` with indented reasons, then a summary `N valid, M invalid`. Exit code 0 only when every file passes. `--mmdc` runs `mmdc` against each Markdown block (writing to an OS temp dir and cleaning up); if `mmdc` is missing it prints a notice and still passes structural checks, while `--require-mmdc` turns a missing renderer into a failure when the runner knows one is required.
+The script prints one line per file: `PASS <path>` or `FAIL <path>` with indented reasons, then a summary `N valid, M invalid`. Exit code 0 only when every file passes. `--mmdc` resolves the renderer from `MMDC_PATH`, `planGraphsMermaidRenderer` (`.agents/skill-config.md`, project adapter or `AGENTS.md`), or `mmdc` on PATH, then runs it against each Markdown block (writing to an OS temp dir and cleaning up); if none is available it prints a notice and still passes structural checks, while `--require-mmdc` turns a missing renderer into a failure when the runner knows one is required.
 
 ## Final acceptance checklist
 

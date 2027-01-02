@@ -46,7 +46,7 @@ Check syntax against the Mermaid docs when unsure; keep to widely supported synt
 
 - GitHub renders Mermaid blocks natively (including inside issues, PRs and wikis); Obsidian and VS Code also render them, but versions differ.
 - Avoid newest/beta syntax; a diagram that renders locally can fail on an older host reader. Report renderer-specific assumptions if the user names a platform.
-- Structural validation is always available via the bundled validator. Real render validation uses `mmdc` when installed (`--mmdc`):
+- Structural validation is always available via the bundled validator. Real render validation uses `mmdc` when installed or configured (`--mmdc`):
   ```bash
   mmdc -i input.mmd -o /tmp/check.svg
   ```

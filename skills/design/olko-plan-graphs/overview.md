@@ -40,7 +40,7 @@ With no config and no adapter, the defaults below apply unchanged. Project-speci
 | `planGraphsDefaultFormat` | `html` | `html`, `md` or `both` |
 | `planGraphsTheme` | `auto` | `auto`, `light` or `dark`; HTML follows OS in `auto` |
 | `planGraphsMaxNodesPerDiagram` | `15` | Soft cap per diagram; never exceed `20` |
-| `planGraphsMermaidRenderer` | none | Optional executable path for `mmdc`; if unavailable, structural validation runs |
+| `planGraphsMermaidRenderer` | none | Optional executable path for `mmdc` (absolute or project-root-relative); `MMDC_PATH` overrides it; if unavailable, structural validation runs |
 | `planGraphsSplitHtml` | `false` | `false` = one multi-view HTML; `true` = one HTML per diagram |
 
 ## Core rules

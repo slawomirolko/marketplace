@@ -10,7 +10,7 @@ const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const skillDir = path.join(repoRoot, "skills", "design", "olko-plan-graphs");
 const validator = path.join(skillDir, "scripts", "validate-diagrams.mjs");
 
-const runValidator = (args) => spawnSync(process.execPath, [validator, ...args], { encoding: "utf8" });
+const runValidator = (args, options = {}) => spawnSync(process.execPath, [validator, ...args], { encoding: "utf8", ...options });
 
 const withTempDir = (callback) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plan-graphs-test-"));
@@ -263,4 +263,25 @@ test("agent manifest declares olko-plan-graph with only olko-plan-graphs", () =>
   assert.ok(entry);
   assert.equal(entry.file, "olko-plan-graph.md");
   assert.deepEqual(entry.skills, ["olko-plan-graphs"]);
+});
+
+test("configured planGraphsMermaidRenderer is used by --mmdc", { skip: process.platform === "win32" ? "POSIX shell stub" : false }, () => {
+  withTempDir((dir) => {
+    const binDir = path.join(dir, "bin");
+    fs.mkdirSync(binDir);
+    const bin = path.join(binDir, "fake-mmdc");
+    fs.writeFileSync(
+      bin,
+      '#!/bin/sh\ncase "$1" in\n  --version) echo "10.0.0"; exit 0 ;;\n  *) echo "render stub failed" >&2; exit 1 ;;\nesac\n',
+      { mode: 0o755 },
+    );
+    fs.mkdirSync(path.join(dir, ".agents"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".agents", "skill-config.md"), "planGraphsMermaidRenderer: bin/fake-mmdc\n");
+    const result = runValidator(["--mmdc", path.join(skillDir, "examples", "sample-plan.md")], {
+      cwd: dir,
+      env: { ...process.env, MMDC_PATH: "" },
+    });
+    assert.match(result.stdout, /mmdc render failed for block #1: render stub failed/);
+    assert.notEqual(result.status, 0);
+  });
 });

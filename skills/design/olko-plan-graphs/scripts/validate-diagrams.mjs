@@ -54,7 +54,7 @@ const usage = () => {
     "  --mmdc          also render Mermaid blocks with mmdc when it is available",
     "  --require-mmdc  fail when mmdc is required but not available",
     "",
-    "Environment: MMDC_PATH overrides the mmdc executable path.",
+    "Renderer: MMDC_PATH override, planGraphsMermaidRenderer from project config, or mmdc on PATH.",
   ].join("\n"));
 };
 
@@ -298,8 +298,48 @@ const validateMmd = (text) => {
   return { errors: result.errors, warnings: result.warnings, blocks: [text] };
 };
 
+const findProjectRoot = (start) => {
+  let dir = path.resolve(start);
+  let agentRoot = null;
+  while (true) {
+    if (fs.existsSync(path.join(dir, ".git")) || fs.existsSync(path.join(dir, ".agents"))) return dir;
+    if (!agentRoot && fs.existsSync(path.join(dir, "AGENTS.md"))) agentRoot = dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return agentRoot ?? path.resolve(start);
+    dir = parent;
+  }
+};
+
+const readConfiguredRenderer = (file) => {
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, "utf8");
+  const match = /^\s*planGraphsMermaidRenderer\s*:\s*(.+?)\s*$/m.exec(text);
+  if (!match) return null;
+  let value = match[1].trim();
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    value = value.slice(1, -1).trim();
+  }
+  if (!value || ["none", "null", "~"].includes(value.toLowerCase())) return null;
+  return value;
+};
+
+const resolveConfiguredRenderer = () => {
+  const root = findProjectRoot(process.cwd());
+  const sources = [
+    path.join(root, ".agents", "skill-config.md"),
+    path.join(root, ".agents", "skills", "olko-plan-graphs", "project.md"),
+    path.join(root, "AGENTS.md"),
+  ];
+  for (const file of sources) {
+    const value = readConfiguredRenderer(file);
+    if (!value) continue;
+    return path.isAbsolute(value) ? value : path.resolve(root, value);
+  }
+  return null;
+};
+
 const resolveMmdc = () => {
-  const bin = process.env.MMDC_PATH?.trim() || "mmdc";
+  const bin = process.env.MMDC_PATH?.trim() || resolveConfiguredRenderer() || "mmdc";
   const probe = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 15000 });
   if (probe.error || probe.status !== 0) return null;
   return bin;
@@ -375,7 +415,7 @@ const main = () => {
 
   options.mmdcBin = options.mmdc ? resolveMmdc() : null;
   if (options.mmdc && !options.mmdcBin && options.requireMmdc) {
-    console.error("FAIL mmdc is required but was not found (set MMDC_PATH or install it on PATH)");
+    console.error("FAIL mmdc is required but was not found (set MMDC_PATH, configure planGraphsMermaidRenderer, or install it on PATH)");
     process.exitCode = 1;
     return;
   }

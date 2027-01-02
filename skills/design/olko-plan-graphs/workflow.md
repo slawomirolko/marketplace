@@ -74,7 +74,7 @@ Optional real Mermaid render check:
 node <validator> --mmdc <out.md>
 ```
 
-`--mmdc` uses `planGraphsMermaidRenderer` or `mmdc` from PATH when available; if unavailable, report that structural validation ran instead. If `mmdc` is available and fails, fix the block and re-run, up to 3 attempts. Never ship an invalid HTML file or broken Mermaid block.
+`--mmdc` resolves the renderer from `MMDC_PATH`, `planGraphsMermaidRenderer` (`.agents/skill-config.md`, project adapter or `AGENTS.md`), or `mmdc` on PATH; if unavailable, report that structural validation ran instead. If a renderer is available and fails, fix the block and re-run, up to 3 attempts. Never ship an invalid HTML file or broken Mermaid block.
 
 Also self-check: titles/legends present, no color-only meaning, no external resources, no secrets, diagrams stay within element limits, all promised formats exist.
 
